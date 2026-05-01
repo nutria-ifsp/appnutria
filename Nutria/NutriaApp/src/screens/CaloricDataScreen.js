@@ -157,7 +157,10 @@ export default function CaloricDataScreen({ navigation }) {
     return Object.keys(e).length === 0;
   };
 
-  // ── Submit: calcula e salva no Supabase ───────────────────────────────────
+  // ── Submit: calcula e navega — NÃO salva calorie_target ainda ────────────
+  // O calorie_target só é salvo no ProfilePicScreen (último passo do onboarding).
+  // Isso evita que o App.js detecte hasCompletedSetup=true prematuramente
+  // e troque de grupo antes de passar por Welcome e ProfilePic.
   const handleContinue = async () => {
     if (!validateAll()) return;
 
@@ -166,13 +169,16 @@ export default function CaloricDataScreen({ navigation }) {
     const tdee   = calcTDEE(tmb, activity);
     const target = calcTarget(tdee, goal);
 
+    // Salva apenas tdee — calorie_target vem no último passo
     setSaving(true);
-    const { error } = await updateProfile({ goal, tdee, calorie_target: target });
+    const { error } = await updateProfile({ tdee });
     setSaving(false);
 
     if (error) { setErrors({ global: 'Erro ao salvar. Tente novamente.' }); return; }
 
-    navigation.navigate('Welcome');
+    // Passa os valores calculados como params — WelcomeScreen os exibe,
+    // ProfilePicScreen os persiste ao finalizar o onboarding
+    navigation.navigate('Welcome', { tdee, calorieTarget: target, goal });
   };
 
   return (
@@ -190,7 +196,7 @@ export default function CaloricDataScreen({ navigation }) {
         >
           {/* ── Logo ──────────────────────────────────────────────────── */}
           <Image
-            source={{ uri: 'https://i.imgur.com/pPL5jeX.png' }}
+            source={require('../../assets/images/logo.png')}
             style={styles.logo}
             resizeMode="contain"
           />

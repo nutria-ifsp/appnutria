@@ -19,7 +19,7 @@ import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { COLORS, FONTS, SPACING, RADIUS } from '../../theme';
 
-const DEFAULT_AVATAR = 'https://i.imgur.com/lOsEl90.png';
+const DEFAULT_AVATAR = require('../../../assets/images/avatar-default.png');
 
 // ── Componentes auxiliares (fora da função principal — regra permanente) ───────
 
@@ -161,7 +161,7 @@ export default function PublicProfileScreen({ route, navigation }) {
         <View style={styles.profileHeader}>
           {/* Avatar clicável — mas é perfil de outro, então não faz nada extra */}
           <Image
-            source={{ uri: targetProfile.avatar_url ?? DEFAULT_AVATAR }}
+            source={targetProfile.avatar_url ? { uri: targetProfile.avatar_url } : DEFAULT_AVATAR}
             style={styles.avatar}
           />
           <View style={styles.statsRow}>

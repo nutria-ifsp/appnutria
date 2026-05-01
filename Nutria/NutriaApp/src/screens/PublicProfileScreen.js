@@ -2,14 +2,14 @@
 //
 // ⚠️  REGRA PERMANENTE — nenhum componente declarado dentro da função principal.
 //
-// Tela de perfil público de qualquer usuário.
-// Acessada ao clicar no avatar de um post ou em um resultado de busca.
-// Exibe: foto, username, stats (posts/seguidores/seguindo), grid de posts e botão Seguir.
+// Exibe o perfil de OUTRO usuário.
+// Se o userId recebido for o próprio usuário logado,
+// redireciona imediatamente para a aba de perfil (ProfileTab).
 
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, Image, TouchableOpacity, StyleSheet,
-  ScrollView, ActivityIndicator, FlatList,
+  ScrollView, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,9 +19,9 @@ import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { COLORS, FONTS, SPACING, RADIUS } from '../../theme';
 
-const DEFAULT_AVATAR = 'https://i.imgur.com/lOsEl90.png';
+const DEFAULT_AVATAR = require('../../../assets/images/avatar-default.png');
 
-// ── Componentes auxiliares — fora da função principal (regra permanente) ──────
+// ── Componentes auxiliares (fora da função principal — regra permanente) ───────
 
 function HeaderBar({ onBack, username }) {
   return (
@@ -60,36 +60,43 @@ export default function PublicProfileScreen({ route, navigation }) {
 
   const { fetchFollowCounts, fetchIsFollowing, toggleFollow } = useFollows(currentUserId);
 
-  const [targetProfile, setTargetProfile]   = useState(null);
-  const [posts,          setPosts]           = useState([]);
-  const [followCounts,   setFollowCounts]    = useState({ followers: 0, following: 0 });
-  const [isFollowing,    setIsFollowing]     = useState(false);
-  const [loadingProfile, setLoadingProfile]  = useState(true);
-  const [followLoading,  setFollowLoading]   = useState(false);
+  const [targetProfile, setTargetProfile]  = useState(null);
+  const [posts,         setPosts]          = useState([]);
+  const [followCounts,  setFollowCounts]   = useState({ followers: 0, following: 0 });
+  const [isFollowing,   setIsFollowing]    = useState(false);
+  const [loadingProfile,setLoadingProfile] = useState(true);
+  const [followLoading, setFollowLoading]  = useState(false);
 
-  const isOwnProfile = currentUserId === targetId;
-
+  // ── Redireciona se for o próprio usuário ──────────────────────────────────
   useEffect(() => {
+    if (targetId === currentUserId) {
+      // Não exibe o PublicProfile para si mesmo — vai para a aba de perfil
+      navigation.replace('TabsRoot', { switchTab: 'profile' });
+      return;
+    }
     loadAll();
   }, [targetId]);
 
   const loadAll = async () => {
     setLoadingProfile(true);
-    await Promise.all([
-      loadProfile(),
-      loadPosts(),
-      loadFollowData(),
-    ]);
+    await Promise.all([ loadProfile(), loadPosts(), loadFollowData() ]);
     setLoadingProfile(false);
   };
 
   const loadProfile = async () => {
     const { data } = await supabase
       .from('profiles')
-      .select('id, username, avatar_url, goal, streak, calorie_target')
+      .select('id, username, avatar_url, goal, streak, calorie_target, last_streak_update')
       .eq('id', targetId)
       .single();
-    if (data) setTargetProfile(data);
+
+    if (data) {
+      // Corrige streak via RPC antes de exibir — garante valor real
+      const { data: correctedStreak } = await supabase
+        .rpc('get_corrected_streak', { p_user_id: targetId });
+
+      setTargetProfile({ ...data, streak: correctedStreak ?? data.streak });
+    }
   };
 
   const loadPosts = async () => {
@@ -113,7 +120,6 @@ export default function PublicProfileScreen({ route, navigation }) {
   // ── Seguir / Deixar de seguir (otimista) ─────────────────────────────────
   const handleToggleFollow = useCallback(async () => {
     setFollowLoading(true);
-    // Atualiza UI imediatamente
     const wasFollowing = isFollowing;
     setIsFollowing(!wasFollowing);
     setFollowCounts(prev => ({
@@ -124,19 +130,28 @@ export default function PublicProfileScreen({ route, navigation }) {
     setFollowLoading(false);
   }, [isFollowing, targetId, toggleFollow]);
 
+  // ── Ao clicar em post: abre o feed scrollado até aquele post ─────────────
+  const handlePostPress = useCallback((post) => {
+    navigation.navigate('TabsRoot', { scrollToPostId: post.id });
+  }, [navigation]);
+
   if (loadingProfile) {
     return (
-      <View style={styles.loaderContainer}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-      </View>
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+        <View style={styles.loader}>
+          <ActivityIndicator size="large" color={COLORS.primary} />
+        </View>
+      </SafeAreaView>
     );
   }
 
   if (!targetProfile) {
     return (
-      <View style={styles.loaderContainer}>
-        <Text style={styles.errorText}>Perfil não encontrado.</Text>
-      </View>
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+        <View style={styles.loader}>
+          <Text style={styles.errorText}>Perfil não encontrado.</Text>
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -149,10 +164,11 @@ export default function PublicProfileScreen({ route, navigation }) {
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
 
-        {/* ── Avatar + stats ──────────────────────────────────────────── */}
+        {/* ── Avatar + stats ────────────────────────────────────────── */}
         <View style={styles.profileHeader}>
+          {/* Avatar clicável — mas é perfil de outro, então não faz nada extra */}
           <Image
-            source={{ uri: targetProfile.avatar_url ?? DEFAULT_AVATAR }}
+            source={targetProfile.avatar_url ? { uri: targetProfile.avatar_url } : DEFAULT_AVATAR}
             style={styles.avatar}
           />
           <View style={styles.statsRow}>
@@ -178,7 +194,7 @@ export default function PublicProfileScreen({ route, navigation }) {
           </View>
         </View>
 
-        {/* ── Info do usuário ──────────────────────────────────────────── */}
+        {/* ── Info ──────────────────────────────────────────────────── */}
         <View style={styles.infoBlock}>
           <Text style={styles.username}>@{targetProfile.username}</Text>
           {targetProfile.streak > 0 && (
@@ -191,33 +207,27 @@ export default function PublicProfileScreen({ route, navigation }) {
           )}
         </View>
 
-        {/* ── Botão Seguir / Seguindo ──────────────────────────────────── */}
-        {!isOwnProfile && (
-          <View style={styles.followBtnContainer}>
-            <TouchableOpacity
-              style={[styles.followBtn, isFollowing && styles.followBtnActive]}
-              onPress={handleToggleFollow}
-              disabled={followLoading}
-              activeOpacity={0.8}
-            >
-              {followLoading
-                ? <ActivityIndicator size="small" color={isFollowing ? COLORS.textStrong : COLORS.background} />
-                : <Text style={[styles.followBtnText, isFollowing && styles.followBtnTextActive]}>
-                    {isFollowing ? 'Seguindo' : 'Seguir'}
-                  </Text>
-              }
-            </TouchableOpacity>
-          </View>
-        )}
+        {/* ── Botão Seguir / Seguindo ───────────────────────────────── */}
+        <View style={styles.followBtnContainer}>
+          <TouchableOpacity
+            style={[styles.followBtn, isFollowing && styles.followBtnActive]}
+            onPress={handleToggleFollow}
+            disabled={followLoading}
+            activeOpacity={0.8}
+          >
+            {followLoading
+              ? <ActivityIndicator size="small" color={isFollowing ? COLORS.textStrong : COLORS.background} />
+              : <Text style={[styles.followBtnText, isFollowing && styles.followBtnTextActive]}>
+                  {isFollowing ? 'Seguindo' : 'Seguir'}
+                </Text>
+            }
+          </TouchableOpacity>
+        </View>
 
-        {/* ── Grid de posts ────────────────────────────────────────────── */}
+        {/* ── Grid de posts ─────────────────────────────────────────── */}
         <View style={gridStyles.grid}>
           {posts.map(post => (
-            <PostGridItem
-              key={post.id}
-              post={post}
-              onPress={(p) => navigation.navigate('TabsRoot', { scrollToPostId: p.id })}
-            />
+            <PostGridItem key={post.id} post={post} onPress={handlePostPress} />
           ))}
           {posts.length === 0 && (
             <View style={styles.noPosts}>
@@ -233,7 +243,7 @@ export default function PublicProfileScreen({ route, navigation }) {
 
 const styles = StyleSheet.create({
   container:          { flex: 1, backgroundColor: COLORS.background },
-  loaderContainer:    { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background },
+  loader:             { flex: 1, justifyContent: 'center', alignItems: 'center' },
   errorText:          { fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textSubtitle },
 
   headerBar:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
@@ -241,7 +251,6 @@ const styles = StyleSheet.create({
 
   profileHeader:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingTop: SPACING.lg, paddingBottom: SPACING.sm, gap: SPACING.lg },
   avatar:             { width: 86, height: 86, borderRadius: 43, borderWidth: 3, borderColor: COLORS.primary, backgroundColor: COLORS.lightGray },
-
   statsRow:           { flex: 1, flexDirection: 'row', justifyContent: 'space-evenly' },
   statItem:           { alignItems: 'center' },
   statCount:          { fontFamily: FONTS.bold, fontSize: 18, color: COLORS.textStrong },
@@ -258,7 +267,7 @@ const styles = StyleSheet.create({
   followBtnText:      { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.background },
   followBtnTextActive:{ color: COLORS.textStrong },
 
-  noPosts:            { flex: 1, alignItems: 'center', paddingVertical: SPACING.xl },
+  noPosts:            { width: '100%', alignItems: 'center', paddingVertical: SPACING.xl },
   noPostsText:        { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle },
 });
 

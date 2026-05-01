@@ -1,33 +1,44 @@
 {
   "expo": {
     "name": "NutriaApp",
-    "slug": "NutriaApp",
+    "slug": "nutria-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "scheme": "nutria",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
+    "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.nutria.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "O Nutria precisa acessar sua câmera para registrar suas refeições.",
+        "NSPhotoLibraryUsageDescription": "O Nutria precisa acessar sua galeria para escolher fotos das suas refeições."
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
-    },
-    "web": {
-      "favicon": "./assets/favicon.png"
+        "backgroundColor": "#FE4A01"
+      },
+      "package": "com.nutria.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
     },
     "plugins": [
-      "expo-font",
-      "expo-web-browser"
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "O Nutria precisa acessar sua câmera para registrar suas refeições."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O Nutria precisa acessar sua galeria para escolher fotos das suas refeições."
+        }
+      ]
     ]
   }
 }

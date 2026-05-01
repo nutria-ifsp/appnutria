@@ -194,7 +194,7 @@ export default function RegisterScreen({ navigation }) {
           showsVerticalScrollIndicator={false}
         >
           <Image
-            source={{ uri: 'https://i.imgur.com/pPL5jeX.png' }}
+            source={require('../../assets/images/logo.png')}
             style={styles.logo}
             resizeMode="contain"
           />

@@ -15,8 +15,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS } from '../theme';
 
-const DEFAULT_AVATAR = 'https://i.imgur.com/lOsEl90.png';
-const STREAK_BADGE   = 'https://i.imgur.com/gBaznSm.png';
+const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
+const STREAK_BADGE      = require('../../assets/images/streak-badge.png');
+const STREAK_BADGE_GRAY = require('../../assets/images/streak-badge-gray.png');
 
 // ── CommentItem — fora do PostCard (regra permanente) ─────────────────────────
 function CommentItem({ comment, onProfilePress }) {
@@ -24,7 +25,7 @@ function CommentItem({ comment, onProfilePress }) {
     <View style={styles.commentRow}>
       <TouchableOpacity onPress={() => onProfilePress?.(comment.profiles?.id)} activeOpacity={0.8}>
         <Image
-          source={{ uri: comment.profiles?.avatar_url ?? DEFAULT_AVATAR }}
+          source={comment.profiles?.avatar_url ? { uri: comment.profiles.avatar_url } : DEFAULT_AVATAR}
           style={styles.commentAvatar}
         />
       </TouchableOpacity>
@@ -120,7 +121,7 @@ export default function PostCard({
         <View style={styles.userRow}>
           <TouchableOpacity onPress={() => onProfilePress?.(authorId)} activeOpacity={0.8}>
             <Image
-              source={{ uri: author?.avatar_url ?? DEFAULT_AVATAR }}
+              source={author?.avatar_url ? { uri: author.avatar_url } : DEFAULT_AVATAR}
               style={styles.avatar}
             />
           </TouchableOpacity>
@@ -132,10 +133,15 @@ export default function PostCard({
           </View>
         </View>
 
-        {streak > 0 && (
+        {streak >= 0 && (
           <View style={styles.streakBadge}>
-            <Image source={{ uri: STREAK_BADGE }} style={styles.streakImg} />
-            <Text style={styles.streakNumber}>{streak}</Text>
+            <Image
+              source={streak > 0 ? STREAK_BADGE : STREAK_BADGE_GRAY}
+              style={[styles.streakImg, streak === 0 && styles.streakImgInactive]}
+            />
+            <Text style={[styles.streakNumber, streak === 0 && styles.streakNumberGray]}>
+              {streak}
+            </Text>
           </View>
         )}
       </View>
@@ -190,7 +196,7 @@ export default function PostCard({
             }
             <View style={styles.commentInputRow}>
               <Image
-                source={{ uri: currentUserAvatar ?? DEFAULT_AVATAR }}
+                source={currentUserAvatar ? { uri: currentUserAvatar } : DEFAULT_AVATAR}
                 style={styles.commentInputAvatar}
               />
               <TextInput
@@ -254,7 +260,9 @@ const styles = StyleSheet.create({
   timeAgo:             { fontFamily: FONTS.regular, fontSize: 11, color: COLORS.textSubtitle },
   streakBadge:         { width: 50, height: 50, alignItems: 'center', justifyContent: 'center' },
   streakImg:           { position: 'absolute', width: 50, height: 50, resizeMode: 'contain' },
-  streakNumber:        { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.primary, marginBottom: 3 },
+  streakNumber:        { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.primary, marginTop: -4, marginLeft: 3 },
+  streakNumberGray:    { color: '#AAAAAA' },
+  streakImgInactive:   { opacity: 0.5 },
   postImage:           { width: '100%', height: 380, backgroundColor: COLORS.lightGray },
   footer:              { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12 },
   interactions:        { flexDirection: 'row', gap: 4, marginBottom: 6 },

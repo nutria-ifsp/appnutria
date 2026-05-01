@@ -66,7 +66,7 @@ export default function Onboarding2Screen({ navigation }) {
       <View style={styles.container}>
 
         <Image
-          source={{ uri: 'https://i.imgur.com/pPL5jeX.png' }}
+          source={require('../../assets/images/logo.png')}
           style={styles.logo}
           resizeMode="contain"
         />

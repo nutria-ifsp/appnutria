@@ -2,7 +2,8 @@
 //
 // ⚠️  REGRA PERMANENTE — nenhum componente declarado dentro da função principal.
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Dimensions } from 'react-native';
 import {
   View, Text, Image, TouchableOpacity, StyleSheet,
   ScrollView, ActivityIndicator, Alert,
@@ -11,13 +12,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../../context/UserContext';
 import { useAuth } from '../../hooks/useAuth';
 import { useFollows } from '../../hooks/useFollows';
+import { useStreakValidation } from '../../hooks/useStreakValidation';
+import StreakLostPopup from '../../components/StreakLostPopup';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { COLORS, FONTS, SPACING, RADIUS } from '../../theme';
 
-const DEFAULT_AVATAR = 'https://i.imgur.com/lOsEl90.png';
+const DEFAULT_AVATAR = require('../../../assets/images/avatar-default.png');
 
-// ── PostGridItem clicável ─────────────────────────────────────────────────────
+// ── PostGridItem ──────────────────────────────────────────────────────────────
 function PostGridItem({ post, onPress }) {
   return (
     <TouchableOpacity style={gridStyles.item} onPress={() => onPress(post)} activeOpacity={0.85}>
@@ -26,35 +29,53 @@ function PostGridItem({ post, onPress }) {
   );
 }
 
-// ── StatColumn clicável (para seguindo/seguidores) ────────────────────────────
+// ── StatColumn ────────────────────────────────────────────────────────────────
 function StatColumn({ count, label, onPress }) {
   return (
-    <TouchableOpacity
-      style={styles.statItem}
-      onPress={onPress}
-      activeOpacity={onPress ? 0.7 : 1}
-      disabled={!onPress}
-    >
+    <TouchableOpacity style={styles.statItem} onPress={onPress} activeOpacity={onPress ? 0.7 : 1} disabled={!onPress}>
       <Text style={styles.statCount}>{count}</Text>
       <Text style={styles.statLabel}>{label}</Text>
     </TouchableOpacity>
   );
 }
 
-// ── Tela principal ────────────────────────────────────────────────────────────
+// ── StreakBadge ───────────────────────────────────────────────────────────────
+// Sempre visível — laranja se ativo, cinza se streak = 0 (incentivo ao retorno)
+function StreakBadge({ streak }) {
+  const active = streak > 0;
+  return (
+    <View style={[styles.streakRow, !active && styles.streakRowInactive]}>
+      <Ionicons
+        name="flame"
+        size={16}
+        color={active ? COLORS.primary : '#BBBBBB'}
+      />
+      <Text style={[styles.streakText, !active && styles.streakTextInactive]}>
+        {active
+          ? `${streak} ${streak === 1 ? 'dia' : 'dias'} em sequência`
+          : 'Nenhuma sequência ativa — poste hoje!'}
+      </Text>
+    </View>
+  );
+}
+
+// ── ProfileTab ────────────────────────────────────────────────────────────────
 export default function ProfileTab({ navigation }) {
   const { profile, session } = useUser();
   const { signOut }          = useAuth();
   const { fetchFollowCounts } = useFollows(session?.user?.id);
+  const { validateStreak, showStreakPopup, dismissStreakPopup } = useStreakValidation();
 
-  const [userPosts,     setUserPosts]     = useState([]);
-  const [followCounts,  setFollowCounts]  = useState({ followers: 0, following: 0 });
-  const [postsLoading,  setPostsLoading]  = useState(true);
+  const [userPosts,    setUserPosts]    = useState([]);
+  const [followCounts, setFollowCounts] = useState({ followers: 0, following: 0 });
+  const [postsLoading, setPostsLoading] = useState(true);
 
   useEffect(() => {
     if (!session?.user?.id) return;
     fetchUserPosts(session.user.id);
     loadFollowCounts(session.user.id);
+    // Validação on-entry — verifica se o streak deve ser zerado
+    validateStreak();
   }, [session?.user?.id]);
 
   const fetchUserPosts = async (userId) => {
@@ -90,10 +111,10 @@ export default function ProfileTab({ navigation }) {
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingBottom: 100 }}
     >
-      {/* ── Avatar + stats inline (estilo Instagram) ─────────────────── */}
+      {/* ── Avatar + stats ────────────────────────────────────────────── */}
       <View style={styles.profileHeader}>
         <Image
-          source={{ uri: profile?.avatar_url ?? DEFAULT_AVATAR }}
+          source={profile?.avatar_url ? { uri: profile.avatar_url } : DEFAULT_AVATAR}
           style={styles.avatar}
         />
         <View style={styles.statsRow}>
@@ -101,33 +122,23 @@ export default function ProfileTab({ navigation }) {
           <StatColumn
             count={followCounts.followers}
             label="Seguidores"
-            onPress={() => navigation.navigate('FollowList', {
-              userId,
-              type: 'followers',
-              username: profile?.username ?? '',
-            })}
+            onPress={() => navigation.navigate('FollowList', { userId, type: 'followers', username: profile?.username ?? '' })}
           />
           <StatColumn
             count={followCounts.following}
             label="Seguindo"
-            onPress={() => navigation.navigate('FollowList', {
-              userId,
-              type: 'following',
-              username: profile?.username ?? '',
-            })}
+            onPress={() => navigation.navigate('FollowList', { userId, type: 'following', username: profile?.username ?? '' })}
           />
         </View>
       </View>
 
-      {/* ── Info ─────────────────────────────────────────────────────── */}
+      {/* ── Info ──────────────────────────────────────────────────────── */}
       <View style={styles.infoBlock}>
         <Text style={styles.username}>@{profile?.username ?? '...'}</Text>
-        {streak > 0 && (
-          <View style={styles.streakRow}>
-            <Text style={styles.streakEmoji}>🔥</Text>
-            <Text style={styles.streakText}>{streak} dias em sequência</Text>
-          </View>
-        )}
+
+        {/* Streak sempre visível — laranja ou cinza */}
+        <StreakBadge streak={streak} />
+
         <Text style={styles.goalText}>
           <Text style={styles.goalLabel}>Objetivo: </Text>{goalLabel}
         </Text>
@@ -138,26 +149,18 @@ export default function ProfileTab({ navigation }) {
         )}
       </View>
 
-      {/* ── Botões de ação ───────────────────────────────────────────── */}
+      {/* ── Botões de ação ────────────────────────────────────────────── */}
       <View style={styles.actionsRow}>
-        <TouchableOpacity
-          style={[styles.actionBtn, styles.actionBtnOutline]}
-          onPress={() => navigation?.navigate('Goal')}
-          activeOpacity={0.8}
-        >
+        <TouchableOpacity style={[styles.actionBtn, styles.actionBtnOutline]} onPress={() => navigation?.navigate('Goal')} activeOpacity={0.8}>
           <Text style={styles.actionBtnOutlineText}>Alterar Objetivo</Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.actionBtn, styles.actionBtnPremium]}
-          activeOpacity={0.8}
-          onPress={() => Alert.alert('Em breve', 'Tela Premium chegando na próxima entrega!')}
-        >
+        <TouchableOpacity style={[styles.actionBtn, styles.actionBtnPremium]} activeOpacity={0.8} onPress={() => Alert.alert('Em breve', 'Tela Premium chegando na próxima entrega!')}>
           <Ionicons name="star-outline" size={14} color="#FFF" style={{ marginRight: 4 }} />
           <Text style={styles.actionBtnPremiumText}>Assinar Premium</Text>
         </TouchableOpacity>
       </View>
 
-      {/* ── Grid de posts clicável ───────────────────────────────────── */}
+      {/* ── Grid de posts ─────────────────────────────────────────────── */}
       <View style={styles.postsSection}>
         <Text style={styles.sectionTitle}>Minhas Postagens</Text>
         {postsLoading ? (
@@ -170,17 +173,16 @@ export default function ProfileTab({ navigation }) {
         ) : (
           <View style={gridStyles.grid}>
             {userPosts.map(post => (
-              <PostGridItem
-                key={post.id}
-                post={post}
-                onPress={(p) => navigation.navigate('PostDetail', { postId: p.id })}
-              />
+              <PostGridItem key={post.id} post={post} onPress={(p) => navigation.navigate('PostDetail', { postId: p.id })} />
             ))}
           </View>
         )}
       </View>
 
-      {/* ── Logout ───────────────────────────────────────────────────── */}
+      {/* ── Popup de streak perdida ──────────────────────────────────── */}
+      <StreakLostPopup visible={showStreakPopup} onDismiss={dismissStreakPopup} />
+
+      {/* ── Logout ────────────────────────────────────────────────────── */}
       <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.8}>
         <Ionicons name="log-out-outline" size={18} color={COLORS.danger} />
         <Text style={styles.logoutText}>Sair da conta</Text>
@@ -188,6 +190,9 @@ export default function ProfileTab({ navigation }) {
     </ScrollView>
   );
 }
+
+// Largura exata do item do grid: (largura da tela - gap entre 3 colunas) / 3
+const GRID_ITEM_SIZE = Math.floor((Dimensions.get('window').width - 4) / 3);
 
 const styles = StyleSheet.create({
   container:    { flex: 1, backgroundColor: COLORS.background },
@@ -201,9 +206,12 @@ const styles = StyleSheet.create({
 
   infoBlock:    { paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm },
   username:     { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.textStrong, marginBottom: 4 },
-  streakRow:    { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 },
-  streakEmoji:  { fontSize: 14 },
-  streakText:   { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.primary },
+
+  streakRow:         { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 },
+  streakRowInactive: { opacity: 0.6 },
+  streakText:        { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.primary },
+  streakTextInactive:{ fontFamily: FONTS.regular, fontSize: 13, color: '#BBBBBB' },
+
   goalText:     { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle, marginBottom: 2 },
   goalLabel:    { fontFamily: FONTS.bold, color: COLORS.textStrong },
   calorieText:  { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle },
@@ -227,7 +235,7 @@ const styles = StyleSheet.create({
 });
 
 const gridStyles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 2 },
-  item: { width: '33.1%', aspectRatio: 1 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, paddingHorizontal: 0 },
+  item: { width: GRID_ITEM_SIZE, height: GRID_ITEM_SIZE },
   img:  { width: '100%', height: '100%', backgroundColor: COLORS.lightGray },
 });

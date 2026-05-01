@@ -13,15 +13,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
+import { supabase } from '../../supabase';
 import { useFollows } from '../hooks/useFollows';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
 
-const DEFAULT_AVATAR = 'https://i.imgur.com/lOsEl90.png';
+const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
 
 function UserSearchRow({ user, isFollowing, onToggleFollow, onPress }) {
   return (
     <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.8}>
-      <Image source={{ uri: user.avatar_url ?? DEFAULT_AVATAR }} style={styles.avatar} />
+      <Image source={user.avatar_url ? { uri: user.avatar_url } : DEFAULT_AVATAR} style={styles.avatar} />
       <View style={styles.userInfo}>
         <Text style={styles.username}>@{user.username}</Text>
         {user.streak > 0 && (
@@ -62,9 +63,18 @@ export default function SearchScreen({ navigation }) {
 
     debounceTimer.current = setTimeout(async () => {
       const users = await searchUsers(text);
-      setResults(users);
+
+      // Corrige streak de cada resultado via RPC antes de exibir
+      const corrected = await Promise.all(
+        users.map(async (u) => {
+          const { data: streak } = await supabase.rpc('get_corrected_streak', { p_user_id: u.id });
+          return { ...u, streak: streak ?? u.streak };
+        })
+      );
+
+      setResults(corrected);
       const checks = await Promise.all(
-        users.map(u => fetchIsFollowing(u.id).then(f => ({ id: u.id, f })))
+        corrected.map(u => fetchIsFollowing(u.id).then(f => ({ id: u.id, f })))
       );
       setFollowingSet(new Set(checks.filter(c => c.f).map(c => c.id)));
     }, 400);

@@ -19,7 +19,7 @@ export default function Onboarding1Screen({ navigation }) {
         <Text style={styles.welcomeTitle}>Seja bem vindo(a)</Text>
 
         <Image
-          source={{ uri: 'https://i.imgur.com/pPL5jeX.png' }}
+          source={require('../../assets/images/logo.png')}
           style={styles.logo}
           resizeMode="contain"
         />
