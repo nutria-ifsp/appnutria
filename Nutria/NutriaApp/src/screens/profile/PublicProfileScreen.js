@@ -86,10 +86,17 @@ export default function PublicProfileScreen({ route, navigation }) {
   const loadProfile = async () => {
     const { data } = await supabase
       .from('profiles')
-      .select('id, username, avatar_url, goal, streak, calorie_target')
+      .select('id, username, avatar_url, goal, streak, calorie_target, last_streak_update, full_name')
       .eq('id', targetId)
       .single();
-    if (data) setTargetProfile(data);
+
+    if (data) {
+      // Corrige streak via RPC antes de exibir — garante valor real
+      const { data: correctedStreak } = await supabase
+        .rpc('get_corrected_streak', { p_user_id: targetId });
+
+      setTargetProfile({ ...data, streak: correctedStreak ?? data.streak });
+    }
   };
 
   const loadPosts = async () => {
@@ -189,6 +196,9 @@ export default function PublicProfileScreen({ route, navigation }) {
 
         {/* ── Info ──────────────────────────────────────────────────── */}
         <View style={styles.infoBlock}>
+          {targetProfile.full_name ? (
+            <Text style={styles.fullName}>{targetProfile.full_name}</Text>
+          ) : null}
           <Text style={styles.username}>@{targetProfile.username}</Text>
           {targetProfile.streak > 0 && (
             <Text style={styles.streak}>🔥 {targetProfile.streak} dias em sequência</Text>
@@ -250,7 +260,8 @@ const styles = StyleSheet.create({
   statLabel:          { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle, marginTop: 2 },
 
   infoBlock:          { paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm },
-  username:           { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.textStrong },
+  fullName:           { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong, marginBottom: 1 },
+  username:           { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle },
   streak:             { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.primary, marginTop: 2 },
   goal:               { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle, marginTop: 2 },
 

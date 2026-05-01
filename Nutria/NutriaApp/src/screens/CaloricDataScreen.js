@@ -24,7 +24,8 @@
 //   }
 // ─────────────────────────────────────────────────────────────────────────────
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View, Text, Image, TextInput, TouchableOpacity,
   StyleSheet, SafeAreaView, StatusBar, ScrollView,
@@ -73,14 +74,25 @@ function NumericField({ label, value, onChange, placeholder, fieldKey, unit, err
   );
 }
 
-// ── Selector customizado (substitui <select> do HTML) ────────────────────────
-function OptionSelector({ label, options, selected, onSelect }) {
+// ── Dropdown de nível de atividade ───────────────────────────────────────────
+// IMPORTANTE: os values são sempre NUMBER (ex: 1.2, 1.375...).
+// O banco pode retornar string — por isso usamos parseActivityValue()
+// para garantir coerção antes de qualquer comparação.
+function parseActivityValue(v) {
+  if (v === null || v === undefined) return null;
+  const n = parseFloat(v);
+  return isNaN(n) ? null : n;
+}
+
+function ActivityDropdown({ selected, onSelect }) {
   const [open, setOpen] = useState(false);
-  const current = options.find(o => o.value === selected);
+  // Garante que a comparação seja sempre number === number
+  const selectedNum = parseActivityValue(selected);
+  const current     = ACTIVITY_OPTIONS.find(o => o.value === selectedNum);
 
   return (
     <View style={selStyles.wrapper}>
-      <Text style={selStyles.label}>{label}</Text>
+      <Text style={styles.label}>Nível de atividade física</Text>
       <TouchableOpacity
         style={selStyles.trigger}
         onPress={() => setOpen(v => !v)}
@@ -98,28 +110,31 @@ function OptionSelector({ label, options, selected, onSelect }) {
 
       {open && (
         <View style={selStyles.dropdown}>
-          {options.map((o, i) => (
-            <TouchableOpacity
-              key={o.value}
-              style={[
-                selStyles.option,
-                selected === o.value && selStyles.optionActive,
-                i < options.length - 1 && selStyles.optionBorder,
-              ]}
-              onPress={() => { onSelect(o.value); setOpen(false); }}
-              activeOpacity={0.7}
-            >
-              <Text style={[
-                selStyles.optionText,
-                selected === o.value && selStyles.optionTextActive,
-              ]}>
-                {o.label}
-              </Text>
-              {selected === o.value && (
-                <Ionicons name="checkmark" size={16} color={COLORS.primary} />
-              )}
-            </TouchableOpacity>
-          ))}
+          {ACTIVITY_OPTIONS.map((o, i) => {
+            const isSelected = o.value === selectedNum;
+            return (
+              <TouchableOpacity
+                key={o.value}
+                style={[
+                  selStyles.option,
+                  isSelected && selStyles.optionActive,
+                  i < ACTIVITY_OPTIONS.length - 1 && selStyles.optionBorder,
+                ]}
+                onPress={() => {
+                  onSelect(o.value); // salva sempre como number
+                  setOpen(false);
+                }}
+                activeOpacity={0.7}
+              >
+                <Text style={[selStyles.optionText, isSelected && selStyles.optionTextActive]}>
+                  {o.label}
+                </Text>
+                {isSelected && (
+                  <Ionicons name="checkmark" size={16} color={COLORS.primary} />
+                )}
+              </TouchableOpacity>
+            );
+          })}
         </View>
       )}
     </View>
@@ -129,16 +144,39 @@ function OptionSelector({ label, options, selected, onSelect }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // TELA PRINCIPAL
 // ─────────────────────────────────────────────────────────────────────────────
-export default function CaloricDataScreen({ navigation }) {
+export default function CaloricDataScreen({ navigation, route }) {
   const { profile, updateProfile } = useUser();
+  const editMode = route.params?.editMode ?? false;
 
-  const [gender,   setGender]   = useState('male');
-  const [age,      setAge]      = useState('');
-  const [height,   setHeight]   = useState('');
-  const [weight,   setWeight]   = useState('');
-  const [activity, setActivity] = useState(ACTIVITY_OPTIONS[0].value);
+  // Pré-preenche com dados salvos no perfil — evita redigitar tudo ao editar
+  const [gender,   setGender]   = useState(profile?.gender   ?? 'male');
+  const [age,      setAge]      = useState(profile?.age      ? String(profile.age)    : '');
+  const [height,   setHeight]   = useState(profile?.height   ? String(profile.height) : '');
+  const [weight,   setWeight]   = useState(profile?.weight   ? String(profile.weight) : '');
+  // activity: inicializa do profile toda vez que o componente monta
+  // usamos uma ref para garantir que o valor inicial seja sempre o do banco
+  // Coerção para number no estado inicial — banco pode retornar string
+  const initialActivity = ACTIVITY_OPTIONS.find(o => o.value === parseFloat(profile?.activity))?.value ?? ACTIVITY_OPTIONS[0].value;
+  const [activity, setActivity] = useState(initialActivity);
   const [errors,   setErrors]   = useState({});
   const [saving,   setSaving]   = useState(false);
+
+  // useFocusEffect: roda toda vez que a tela entra em foco
+  // Isso garante que ao abrir a tela novamente após salvar,
+  // todos os campos — incluindo activity — reflitam o banco.
+  useFocusEffect(
+    useCallback(() => {
+      if (!profile) return;
+      if (profile.gender) setGender(profile.gender);
+      if (profile.age)    setAge(String(profile.age));
+      if (profile.height) setHeight(String(profile.height));
+      if (profile.weight) setWeight(String(profile.weight));
+      // Coerção para number — banco pode retornar string
+      const actNum = parseFloat(profile.activity);
+      const saved  = ACTIVITY_OPTIONS.find(o => o.value === actNum);
+      setActivity(saved ? saved.value : ACTIVITY_OPTIONS[0].value);
+    }, [profile])
+  );
 
   // Limpa o erro de um campo específico (passado via prop para NumericField)
   const clearFieldError = (fieldKey) =>
@@ -169,16 +207,29 @@ export default function CaloricDataScreen({ navigation }) {
     const tdee   = calcTDEE(tmb, activity);
     const target = calcTarget(tdee, goal);
 
-    // Salva apenas tdee — calorie_target vem no último passo
+    // Dados biométricos — salvos sempre para pré-preencher na próxima edição
+    const biometrics = {
+      gender,
+      age:      parseFloat(age),
+      height:   parseFloat(height),
+      weight:   parseFloat(weight),
+      activity,
+    };
+
     setSaving(true);
-    const { error } = await updateProfile({ tdee });
-    setSaving(false);
-
-    if (error) { setErrors({ global: 'Erro ao salvar. Tente novamente.' }); return; }
-
-    // Passa os valores calculados como params — WelcomeScreen os exibe,
-    // ProfilePicScreen os persiste ao finalizar o onboarding
-    navigation.navigate('Welcome', { tdee, calorieTarget: target, goal });
+    if (editMode) {
+      // Modo edição: salva tudo direto e volta para o perfil
+      const { error } = await updateProfile({ tdee, calorie_target: target, goal, ...biometrics });
+      setSaving(false);
+      if (error) { setErrors({ global: 'Erro ao salvar. Tente novamente.' }); return; }
+      navigation.popToTop();
+    } else {
+      // Onboarding: salva biometrics + tdee — calorie_target vem no último passo
+      const { error } = await updateProfile({ tdee, ...biometrics });
+      setSaving(false);
+      if (error) { setErrors({ global: 'Erro ao salvar. Tente novamente.' }); return; }
+      navigation.navigate('Welcome', { tdee, calorieTarget: target, goal });
+    }
   };
 
   return (
@@ -249,12 +300,12 @@ export default function CaloricDataScreen({ navigation }) {
           />
 
           {/* ── Nível de atividade ────────────────────────────────────── */}
-          <OptionSelector
-            label="Nível de Atividade Física"
-            options={ACTIVITY_OPTIONS}
-            selected={activity}
-            onSelect={setActivity}
-          />
+          <View style={styles.formGroup}>
+            <ActivityDropdown
+              selected={activity}
+              onSelect={setActivity}
+            />
+          </View>
 
           {/* ── Erro global ───────────────────────────────────────────── */}
           {errors.global && (
@@ -316,15 +367,15 @@ const styles = StyleSheet.create({
 });
 
 const selStyles = StyleSheet.create({
-  wrapper:          { width: '100%', maxWidth: 320, marginBottom: SPACING.md },
-  label:            { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textStrong, marginBottom: SPACING.xs },
-  trigger:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 14, borderWidth: 1, borderColor: '#CCCCCC', borderRadius: RADIUS.sm, backgroundColor: COLORS.background },
-  triggerText:      { fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textStrong, flex: 1, marginRight: 8 },
-  placeholder:      { color: COLORS.textSubtitle },
-  dropdown:         { borderWidth: 1, borderColor: '#CCCCCC', borderRadius: RADIUS.sm, marginTop: 4, backgroundColor: COLORS.background, overflow: 'hidden', elevation: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 4 },
-  option:           { paddingVertical: 13, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  optionBorder:     { borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
-  optionActive:     { backgroundColor: '#FFF5F2' },
-  optionText:       { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle, flex: 1, marginRight: 8 },
-  optionTextActive: { color: COLORS.primary, fontFamily: FONTS.medium },
+  // Espelha styles.input e styles.label para consistência visual
+  wrapper:         { width: '100%' },
+  trigger:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: '#CCCCCC', borderRadius: RADIUS.sm, paddingVertical: 14, paddingHorizontal: 14, backgroundColor: COLORS.background },
+  triggerText:     { fontFamily: FONTS.regular, fontSize: 16, color: COLORS.textStrong, flex: 1 },
+  placeholder:     { color: COLORS.textSubtitle },
+  dropdown:        { borderWidth: 1, borderColor: '#CCCCCC', borderRadius: RADIUS.sm, marginTop: 4, backgroundColor: COLORS.background, overflow: 'hidden' },
+  option:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 14 },
+  optionBorder:    { borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
+  optionActive:    { backgroundColor: '#FFF6F3' },
+  optionText:      { fontFamily: FONTS.regular, fontSize: 16, color: COLORS.textStrong, flex: 1 },
+  optionTextActive:{ fontFamily: FONTS.bold, color: COLORS.primary },
 });

@@ -27,6 +27,9 @@ import PostDetailScreen    from './profile/PostDetailScreen';
 import FollowListScreen    from './profile/FollowListScreen';
 import SearchScreen        from './SearchScreen';
 import AddMealScreen       from './AddMealScreen';
+import EditProfileScreen   from './EditProfileScreen';
+import GoalScreen          from './GoalScreen';
+import CaloricDataScreen   from './CaloricDataScreen';
 import { useUser }         from '../context/UserContext';
 import { processStreak }   from '../hooks/useStreak';
 import { supabase }        from '../../supabase';
@@ -306,6 +309,9 @@ export default function MainAppScreen() {
       <Stack.Screen name="FollowList"    component={FollowListScreen} />
       <Stack.Screen name="Search"        component={SearchScreen} options={{ animation: 'fade' }} />
       <Stack.Screen name="AddMeal"        component={AddMealScreen} options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="EditProfile"    component={EditProfileScreen} options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="Goal"            component={GoalScreen} />
+      <Stack.Screen name="CaloricData"     component={CaloricDataScreen} />
     </Stack.Navigator>
   );
 }
