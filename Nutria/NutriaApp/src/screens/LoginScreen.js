@@ -61,7 +61,7 @@ export default function LoginScreen({ navigation }) {
               HTML: .logo-container img → max-width: 250px, margin-bottom: 24px
           */}
           <Image
-            source={{ uri: 'https://i.imgur.com/pPL5jeX.png' }}
+            source={require('../../assets/images/logo.png')}
             style={styles.logo}
             resizeMode="contain"
           />

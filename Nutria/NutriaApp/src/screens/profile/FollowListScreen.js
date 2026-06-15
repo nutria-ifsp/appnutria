@@ -11,18 +11,20 @@ import {
   View, Text, Image, TouchableOpacity,
   StyleSheet, FlatList, ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { supabase } from '../../../supabase';
 import { useUser } from '../../context/UserContext';
 import { useFollows } from '../../hooks/useFollows';
 import { COLORS, FONTS, SPACING, RADIUS } from '../../theme';
 
-const DEFAULT_AVATAR = 'https://i.imgur.com/lOsEl90.png';
+const DEFAULT_AVATAR = require('../../../assets/images/avatar-default.png');
 
 // ── UserRow — fora da função principal (regra permanente) ─────────────────────
 function UserRow({ user, isFollowing, isOwnProfile, onToggleFollow, onPress }) {
   return (
     <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.8}>
-      <Image source={{ uri: user.avatar_url ?? DEFAULT_AVATAR }} style={styles.avatar} />
+      <Image source={user.avatar_url ? { uri: user.avatar_url } : DEFAULT_AVATAR} style={styles.avatar} />
       <View style={styles.userInfo}>
         <Text style={styles.username}>@{user.username}</Text>
         {user.streak > 0 && (
@@ -60,9 +62,17 @@ export default function FollowListScreen({ route, navigation }) {
   useEffect(() => { loadList(); }, [userId, type]);
 
   const loadList = async () => {
-    const list = type === 'followers'
+    const raw = type === 'followers'
       ? await fetchFollowers(userId)
       : await fetchFollowing(userId);
+
+    // Corrige streak de cada usuário via RPC antes de exibir
+    const list = await Promise.all(
+      raw.map(async (u) => {
+        const { data: streak } = await supabase.rpc('get_corrected_streak', { p_user_id: u.id });
+        return { ...u, streak: streak ?? u.streak };
+      })
+    );
     setUsers(list);
 
     // Verifica quais desses usuários o logado já segue
@@ -101,7 +111,7 @@ export default function FollowListScreen({ route, navigation }) {
   ), [followingSet, currentUserId, handleToggleFollow, navigation]);
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       {/* Header */}
       <View style={styles.headerBar}>
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -131,7 +141,7 @@ export default function FollowListScreen({ route, navigation }) {
           showsVerticalScrollIndicator={false}
         />
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 

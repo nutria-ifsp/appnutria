@@ -27,10 +27,14 @@ import { supabase } from '../../supabase';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
 
 // Avatar padrão (mesmo do protótipo HTML)
-const DEFAULT_AVATAR = 'https://i.imgur.com/lOsEl90.png';
+const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
 
-export default function ProfilePicScreen({ navigation }) {
+export default function ProfilePicScreen({ navigation, route }) {
   const { profile, updateProfile, session } = useUser();
+
+  // Valores calculados vindo do CaloricDataScreen via WelcomeScreen
+  const pendingCalorieTarget = route.params?.calorieTarget;
+  const pendingGoal          = route.params?.goal;
 
   const [imageUri,  setImageUri]  = useState(profile?.avatar_url ?? null);
   const [uploading, setUploading] = useState(false);
@@ -97,11 +101,21 @@ export default function ProfilePicScreen({ navigation }) {
     }
   };
 
-  // ── Pula para o app sem foto ──────────────────────────────────────────────
-  const handleSkip = () => navigation.replace('MainApp');
+  // ── Finaliza o onboarding — salva calorie_target e vai para MainApp ──────
+  // Este é o único ponto onde calorie_target é persistido.
+  // O App.js detecta hasCompletedSetup=true aqui e troca para o grupo MainApp.
+  const finishOnboarding = async () => {
+    if (pendingCalorieTarget) {
+      await updateProfile({
+        calorie_target: pendingCalorieTarget,
+        goal: pendingGoal,
+      });
+    }
+    // navigation.replace não é necessário — App.js troca de grupo automaticamente
+  };
 
-  // ── Navega para o app com foto já salva ──────────────────────────────────
-  const handleContinue = () => navigation.replace('MainApp');
+  const handleSkip     = () => finishOnboarding();
+  const handleContinue = () => finishOnboarding();
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -129,7 +143,7 @@ export default function ProfilePicScreen({ navigation }) {
           disabled={uploading}
         >
           <Image
-            source={{ uri: imageUri ?? DEFAULT_AVATAR }}
+            source={imageUri ? { uri: imageUri } : DEFAULT_AVATAR}
             style={styles.avatar}
           />
           {/* Overlay de câmera sobre o avatar */}

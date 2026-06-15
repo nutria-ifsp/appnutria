@@ -49,8 +49,9 @@ export function useFeed(currentUserId) {
 
       if (error) throw error;
 
-      const withLikes = await enrichWithUserLikes(data, currentUserId);
-      setPosts(withLikes);
+      const withLikes   = await enrichWithUserLikes(data, currentUserId);
+      const withStreaks = await enrichWithCorrectedStreaks(withLikes);
+      setPosts(withStreaks);
       setPage(1);
       setHasMore(data.length === PAGE_SIZE);
     } catch (err) {
@@ -77,12 +78,13 @@ export function useFeed(currentUserId) {
 
       if (error) throw error;
 
-      const withLikes = await enrichWithUserLikes(data, currentUserId);
+      const withLikes   = await enrichWithUserLikes(data, currentUserId);
+      const withStreaks = await enrichWithCorrectedStreaks(withLikes);
 
       // Deduplicação defensiva: garante que não entram IDs já presentes
       setPosts(prev => {
         const existingIds = new Set(prev.map(p => p.id));
-        const newOnly = withLikes.filter(p => !existingIds.has(p.id));
+        const newOnly = withStreaks.filter(p => !existingIds.has(p.id));
         return [...prev, ...newOnly];
       });
 
@@ -234,6 +236,38 @@ export function useFeed(currentUserId) {
     addComment,
     prependPost,
   };
+}
+
+// ── Helper: corrige streak de cada autor via RPC ─────────────────────────────
+// A RPC get_corrected_streak é chamada para cada autor único nos posts.
+// Isso garante que o feed exibe sempre o streak correto,
+// mesmo que o dono do post não tenha logado hoje.
+async function enrichWithCorrectedStreaks(posts) {
+  if (posts.length === 0) return posts;
+
+  // Autores únicos — evita chamadas duplicadas para o mesmo usuário
+  const authorIds = [...new Set(posts.map(p => p.profiles?.id).filter(Boolean))];
+
+  // Busca streak corrigido para cada autor em paralelo
+  const corrections = await Promise.all(
+    authorIds.map(async (authorId) => {
+      const { data } = await supabase.rpc('get_corrected_streak', { p_user_id: authorId });
+      return { authorId, streak: data ?? 0 };
+    })
+  );
+
+  const streakMap = {};
+  corrections.forEach(({ authorId, streak }) => { streakMap[authorId] = streak; });
+
+  // Aplica as correções nos posts
+  return posts.map(p => {
+    const authorId = p.profiles?.id;
+    if (!authorId || streakMap[authorId] === undefined) return p;
+    return {
+      ...p,
+      profiles: { ...p.profiles, streak: streakMap[authorId] },
+    };
+  });
 }
 
 // ── Helper: anota userLiked em cada post ──────────────────────────────────────

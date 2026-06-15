@@ -10,9 +10,10 @@
 import React, { useState } from 'react';
 import {
   View, Text, Image, TouchableOpacity,
-  StyleSheet, SafeAreaView, StatusBar, ScrollView,
+  StyleSheet, SafeAreaView, StatusBar, ScrollView, ActivityIndicator,
 } from 'react-native';
 import { useUser } from '../context/UserContext';
+import { calcTMB, calcTDEE, calcTarget } from '../utils/caloricCalc';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
 
 // Opções do protótipo:
@@ -23,18 +24,42 @@ const GOALS = [
   { key: 'definir',       label: 'Manutenção calórica',     emoji: '⚖️' },
 ];
 
-export default function GoalScreen({ navigation }) {
-  const { profile, setProfile } = useUser();
+export default function GoalScreen({ navigation, route }) {
+  const editMode = route.params?.editMode ?? false;
+  const { profile, setProfile, updateProfile } = useUser();
+  const [saving, setSaving] = useState(false);
   // Pré-seleciona o objetivo já salvo, se houver
   const [selected, setSelected] = useState(profile?.goal ?? null);
   const [error, setError]       = useState(false);
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     if (!selected) { setError(true); return; }
 
-    // Salva localmente no contexto (será persistido no Supabase pela CaloricDataScreen)
-    setProfile(prev => ({ ...prev, goal: selected }));
-    navigation.navigate('CaloricData');
+    if (editMode) {
+      // Modo edição: recalcula a meta com os dados biométricos já salvos
+      // e persiste direto — sem ir para CaloricDataScreen
+      setSaving(true);
+      try {
+        const { gender, age, height, weight, activity } = profile ?? {};
+        let newTarget = profile?.calorie_target ?? 0;
+        if (gender && age && height && weight && activity) {
+          const tmb  = calcTMB(gender, parseFloat(weight), parseFloat(height), parseFloat(age));
+          const tdee = calcTDEE(tmb, parseFloat(activity));
+          newTarget  = calcTarget(tdee, selected);
+          await updateProfile({ goal: selected, calorie_target: newTarget, tdee });
+        } else {
+          // Dados biométricos incompletos — salva só o objetivo
+          await updateProfile({ goal: selected });
+        }
+        navigation.goBack();
+      } finally {
+        setSaving(false);
+      }
+    } else {
+      // Onboarding: salva localmente e vai para CaloricData
+      setProfile(prev => ({ ...prev, goal: selected }));
+      navigation.navigate('CaloricData');
+    }
   };
 
   return (
@@ -47,7 +72,7 @@ export default function GoalScreen({ navigation }) {
       >
         {/* ── Logo ────────────────────────────────────────────────────── */}
         <Image
-          source={{ uri: 'https://i.imgur.com/pPL5jeX.png' }}
+          source={require('../../assets/images/logo.png')}
           style={styles.logo}
           resizeMode="contain"
         />
@@ -103,9 +128,13 @@ export default function GoalScreen({ navigation }) {
           <TouchableOpacity
             style={[styles.btn, styles.btnPrimary]}
             onPress={handleContinue}
+            disabled={saving}
             activeOpacity={0.8}
           >
-            <Text style={styles.btnPrimaryText}>Continuar</Text>
+            {saving
+              ? <ActivityIndicator color={COLORS.background} />
+              : <Text style={styles.btnPrimaryText}>{editMode ? 'Salvar' : 'Continuar'}</Text>
+            }
           </TouchableOpacity>
         </View>
 

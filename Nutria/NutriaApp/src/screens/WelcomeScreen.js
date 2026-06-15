@@ -16,13 +16,16 @@ import { useUser } from '../context/UserContext';
 import { GOAL_LABELS } from '../utils/caloricCalc';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
 
-export default function WelcomeScreen({ navigation }) {
+export default function WelcomeScreen({ navigation, route }) {
   const { profile } = useUser();
 
-  const username     = profile?.username     ?? 'usuário';
-  const goalLabel    = GOAL_LABELS[profile?.goal] ?? 'seu objetivo';
-  const tdee         = profile?.tdee          ?? 0;
-  const calorieTarget= profile?.calorie_target ?? 0;
+  // Prioriza os params passados pelo CaloricDataScreen
+  // (profile ainda não tem calorie_target neste momento)
+  const username      = profile?.username ?? 'usuário';
+  const goal          = route.params?.goal ?? profile?.goal;
+  const goalLabel     = GOAL_LABELS[goal] ?? 'seu objetivo';
+  const tdee          = route.params?.tdee ?? profile?.tdee ?? 0;
+  const calorieTarget = route.params?.calorieTarget ?? profile?.calorie_target ?? 0;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -93,7 +96,11 @@ export default function WelcomeScreen({ navigation }) {
         {/* HTML: <button class="btn btn-primary" id="welcomeStartBtn">Começar</button> */}
         <TouchableOpacity
           style={[styles.btn, styles.btnPrimary]}
-          onPress={() => navigation.navigate('ProfilePic')}
+          onPress={() => navigation.navigate('ProfilePic', {
+            calorieTarget: route.params?.calorieTarget,
+            tdee: route.params?.tdee,
+            goal: route.params?.goal,
+          })}
           activeOpacity={0.8}
         >
           <Text style={styles.btnPrimaryText}>Começar 🚀</Text>
