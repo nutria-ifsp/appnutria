@@ -73,6 +73,65 @@ function EmptyState({ icon, message }) {
   );
 }
 
+// ── WelcomeGroupPopup — popup de boas-vindas ao entrar em um grupo ─────────────
+function WelcomeGroupPopup({ visible, groupName, onDismiss }) {
+  const scaleAnim   = useRef(new Animated.Value(0.78)).current;
+  const opacityAnim = useRef(new Animated.Value(0)).current;
+  const [isRendered, setIsRendered] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      setIsRendered(true);
+      Animated.parallel([
+        Animated.spring(scaleAnim, {
+          toValue: 1, tension: 65, friction: 7, useNativeDriver: true,
+        }),
+        Animated.timing(opacityAnim, {
+          toValue: 1, duration: 200, useNativeDriver: true,
+        }),
+      ]).start();
+    } else {
+      Animated.parallel([
+        Animated.spring(scaleAnim, {
+          toValue: 0.78, tension: 80, friction: 10, useNativeDriver: true,
+        }),
+        Animated.timing(opacityAnim, {
+          toValue: 0, duration: 180, useNativeDriver: true,
+        }),
+      ]).start(({ finished }) => {
+        if (finished) setIsRendered(false);
+      });
+    }
+  }, [visible]);
+
+  if (!isRendered) return null;
+
+  return (
+    <Modal visible={isRendered} transparent animationType="none" onRequestClose={onDismiss}>
+      <Animated.View style={[welcomePopS.backdrop, { opacity: opacityAnim }]}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onDismiss} />
+        <Animated.View
+          style={[welcomePopS.card, { transform: [{ scale: scaleAnim }], opacity: opacityAnim }]}
+        >
+          <TouchableOpacity activeOpacity={1} onPress={() => {}}>
+            <View style={welcomePopS.emojiWrap}>
+              <Text style={welcomePopS.emoji}>🎉</Text>
+            </View>
+            <Text style={welcomePopS.title}>Você entrou no grupo</Text>
+            <Text style={welcomePopS.groupName} numberOfLines={2}>{groupName}</Text>
+            <Text style={welcomePopS.message}>
+              Seja bem-vindo(a)! Lembre-se de ser respeitoso(a), incentivar os colegas e manter o espírito positivo da comunidade. Bora arrasar juntos! 💪
+            </Text>
+            <TouchableOpacity style={welcomePopS.btn} onPress={onDismiss} activeOpacity={0.85}>
+              <Text style={welcomePopS.btnText}>Começar agora!</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Animated.View>
+      </Animated.View>
+    </Modal>
+  );
+}
+
 // ── GroupSelectorSheet — bottom sheet para trocar de grupo ────────────────────
 function GroupSelectorSheet({ visible, groups, activeGroupId, onSelect, onClose, onNew }) {
   return (
@@ -132,7 +191,7 @@ function GroupSelectorSheet({ visible, groups, activeGroupId, onSelect, onClose,
 }
 
 // ── RankingItem ───────────────────────────────────────────────────────────────
-function RankingItem({ item, position, isCurrentUser }) {
+function RankingItem({ item, position, isCurrentUser, isAdmin, onRemove }) {
   const streak      = item.profiles?.streak ?? 0;
   const isTop3      = position <= 3;
   const medalColors = ['#FFD700', '#C0C0C0', '#CD7F32'];
@@ -164,6 +223,15 @@ function RankingItem({ item, position, isCurrentUser }) {
         <Image source={streak > 0 ? STREAK_BADGE : STREAK_BADGE_GRAY} style={rankS.streakImg} />
         <Text style={[rankS.streakNum, streak === 0 && rankS.streakGray]}>{streak}</Text>
       </View>
+      {isAdmin && !isCurrentUser && (
+        <TouchableOpacity
+          onPress={() => onRemove?.(item)}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          style={rankS.removeBtn}
+        >
+          <Ionicons name="person-remove-outline" size={17} color={COLORS.danger} />
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -213,7 +281,7 @@ function CreateGroupModal({ visible, onClose, onCreated, userId }) {
           invite_code: generateInviteCode(),
           created_by: userId,
           admin_id: userId,
-          requires_approval: privacy === 'private',
+          requires_approval: false,
         })
         .select().single();
       if (groupErr) throw groupErr;
@@ -293,7 +361,7 @@ function CreateGroupModal({ visible, onClose, onCreated, userId }) {
               <View style={modal.infoBanner}>
                 <Ionicons name="information-circle-outline" size={16} color={COLORS.primary} />
                 <Text style={modal.infoBannerText}>
-                  Grupos privados exigem aprovação. O código de convite será gerado automaticamente.
+                  Grupos privados usam código de convite para controlar o acesso. Compartilhe o código apenas com quem deseja incluir.
                 </Text>
               </View>
             )}
@@ -348,21 +416,16 @@ function JoinGroupModal({ visible, onClose, onJoined, userId }) {
     return () => clearTimeout(timer);
   }, [query, tab]);
 
+  // Entrada direta sem aprovação — o código é a autorização
   const requestJoin = async (group) => {
-    const status = group.requires_approval ? 'pending' : 'approved';
     const { error } = await supabase.from('group_members')
-      .insert({ group_id: group.id, user_id: userId, status });
+      .insert({ group_id: group.id, user_id: userId, status: 'approved' });
     if (error?.code === '23505') {
-      Alert.alert('Já membro', 'Você já faz parte deste grupo ou seu pedido está pendente.'); return;
+      Alert.alert('Já membro', 'Você já faz parte deste grupo.'); return;
     }
     if (error) throw error;
-    Alert.alert(
-      status === 'approved' ? 'Entrou no grupo!' : 'Pedido enviado!',
-      status === 'approved' ? `Bem-vindo ao ${group.name}!` : 'Aguarde a aprovação do administrador.'
-    );
-    // Passa o grupo e status para o pai poder selecionar como ativo
     reset();
-    onJoined(status === 'approved' ? group : null);
+    onJoined(group);
     onClose();
   };
 
@@ -388,6 +451,15 @@ function JoinGroupModal({ visible, onClose, onJoined, userId }) {
       Alert.alert('Erro', err.message ?? 'Não foi possível entrar no grupo.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handlePasteCode = async () => {
+    try {
+      const text = await Clipboard.getStringAsync();
+      if (text) setInvCode(text.trim().toUpperCase());
+    } catch {
+      // silently ignore
     }
   };
 
@@ -436,10 +508,18 @@ function JoinGroupModal({ visible, onClose, onJoined, userId }) {
           ) : (
             <View style={{ gap: 12, paddingTop: 8 }}>
               <Text style={modal.label}>Código de convite</Text>
-              <View style={styles.searchBar}>
+              <View style={[styles.searchBar, { paddingRight: 4 }]}>
                 <Ionicons name="key-outline" size={18} color={COLORS.textSubtitle} />
-                <TextInput style={styles.searchInput} value={invCode} onChangeText={setInvCode}
+                <TextInput style={[styles.searchInput, { flex: 1 }]} value={invCode} onChangeText={v => setInvCode(v.toUpperCase())}
                   placeholder="Ex: ABC-123" placeholderTextColor={COLORS.textSubtitle} autoCapitalize="characters" />
+                <TouchableOpacity
+                  onPress={handlePasteCode}
+                  style={joinS.pasteBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="clipboard-outline" size={16} color={COLORS.primary} />
+                  <Text style={joinS.pasteBtnText}>Colar</Text>
+                </TouchableOpacity>
               </View>
               <TouchableOpacity style={styles.primaryBtn} onPress={handleJoinByCode} disabled={loading}>
                 {loading ? <ActivityIndicator color="#FFF" size="small" />
@@ -628,7 +708,7 @@ function ChatView({ groupId, userId }) {
 
 // ── GroupView — ranking + feed do grupo ativo ─────────────────────────────────
 // Toda a lógica de detalhe do grupo DENTRO da tab (sem navegar para nova tela)
-function GroupView({ group, userId, navigation, onMembersLoaded }) {
+function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup }) {
   const [activeTab,     setActiveTab]     = useState('feed');
   const [members,       setMembers]       = useState([]);
   const [posts,         setPosts]         = useState([]);
@@ -860,12 +940,12 @@ function GroupView({ group, userId, navigation, onMembersLoaded }) {
   const handleJoin = async () => {
     setJoining(true);
     try {
-      const status = group.requires_approval ? 'pending' : 'approved';
       const { error } = await supabase.from('group_members')
-        .insert({ group_id: group.id, user_id: userId, status });
+        .insert({ group_id: group.id, user_id: userId, status: 'approved' });
       if (error) throw error;
-      setMembership(status);
-      if (status === 'approved') fetchRanking();
+      setMembership('approved');
+      fetchRanking();
+      onJoinedGroup?.(group);
     } catch (err) { Alert.alert('Erro', err.message); }
     finally { setJoining(false); }
   };
@@ -878,6 +958,27 @@ function GroupView({ group, userId, navigation, onMembersLoaded }) {
         setMembership(null);
       }},
     ]);
+  };
+
+  const handleRemoveMember = (member) => {
+    const name = member.profiles?.full_name || `@${member.profiles?.username ?? 'membro'}`;
+    Alert.alert(
+      'Remover membro',
+      `Remover ${name} do grupo?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Remover', style: 'destructive', onPress: async () => {
+          const { error } = await supabase
+            .from('group_members')
+            .delete()
+            .eq('group_id', group.id)
+            .eq('user_id', member.user_id);
+          if (error) { Alert.alert('Erro', 'Não foi possível remover o membro.'); return; }
+          setMembers(prev => prev.filter(m => m.user_id !== member.user_id));
+          onMembersLoaded?.(members.length - 1);
+        }},
+      ]
+    );
   };
 
   const handleDeleteGroup = () => {
@@ -927,25 +1028,26 @@ function GroupView({ group, userId, navigation, onMembersLoaded }) {
     return { filteredMembers: filtered, userPosition: userPos, userEntry: userMember, visibleMembers: visible, userBeyondLimit: beyond };
   }, [members, rankSearch, showAll, userId]);
 
-  const renderActionButton = () => {
-    if (isAdmin) return null;
-    if (membership === 'approved') return (
-      <TouchableOpacity style={[gvS.actionBtn, gvS.actionBtnOutline]} onPress={handleLeave}>
-        <Text style={gvS.actionBtnOutlineText}>Sair do grupo</Text>
-      </TouchableOpacity>
-    );
-    if (membership === 'pending') return (
-      <View style={[gvS.actionBtn, gvS.actionBtnDisabled]}>
-        <Text style={gvS.actionBtnDisabledText}>Solicitação enviada</Text>
-      </View>
-    );
-    return (
-      <TouchableOpacity style={gvS.actionBtn} onPress={handleJoin} disabled={joining}>
-        {joining ? <ActivityIndicator size="small" color="#FFF" />
-                 : <Text style={gvS.actionBtnText}>{group.requires_approval ? 'Pedir para entrar' : 'Entrar no grupo'}</Text>}
-      </TouchableOpacity>
-    );
+  const [menuVisible, setMenuVisible] = useState(false);
+
+  const handleCopyCode = async () => {
+    try {
+      await Clipboard.setStringAsync(group.invite_code ?? '');
+      Alert.alert('Código de entrada do grupo copiado');
+    } catch {
+      Alert.alert('Erro', 'Não foi possível copiar o código.');
+    }
   };
+
+  // Itens do menu contextual — variam por papel
+  const menuItems = isAdmin
+    ? [
+        { icon: 'copy-outline',   label: 'Copiar código de convite', color: COLORS.textStrong, onPress: handleCopyCode,   show: group.privacy === 'private' && !!group.invite_code },
+        { icon: 'trash-outline',  label: 'Excluir grupo',            color: COLORS.danger,     onPress: handleDeleteGroup, show: true },
+      ].filter(i => i.show)
+    : membership === 'approved'
+      ? [{ icon: 'exit-outline', label: 'Sair do grupo', color: COLORS.danger, onPress: handleLeave, show: true }]
+      : [];
 
   const renderPost = useCallback(({ item, index }) => (
     <PostCard post={item} currentUserId={userId} onLike={handleLike}
@@ -953,51 +1055,67 @@ function GroupView({ group, userId, navigation, onMembersLoaded }) {
       flatListRef={flatListRef} postIndex={index} onProfilePress={handleProfilePress} />
   ), [userId, handleLike, addComment, fetchComments, handleProfilePress]);
 
-  // ── Copiar chave de convite ──────────────────────────────────────────────
-  const handleCopyCode = async () => {
-    try {
-      await Clipboard.setStringAsync(group.invite_code ?? '');
-      Alert.alert('Copiado!', 'O código de convite foi copiado para a área de transferência.');
-    } catch (err) {
-      Alert.alert('Erro', 'Não foi possível copiar o código.');
-    }
-  };
-
   return (
     <View style={{ flex: 1 }}>
-      {/* Info + ação */}
+      {/* ── Info bar ───────────────────────────────────────────────────────── */}
       <View style={gvS.infoBar}>
-        {group.description ? <Text style={gvS.desc} numberOfLines={2}>{group.description}</Text> : null}
         <View style={gvS.metaRow}>
           <Ionicons name={group.privacy === 'private' ? 'lock-closed-outline' : 'globe-outline'} size={12} color={COLORS.textSubtitle} />
           <Text style={gvS.metaText}>{group.privacy === 'private' ? 'Privado' : 'Público'}</Text>
           <Text style={gvS.metaDot}>·</Text>
           <Text style={gvS.metaText}>{loadRank ? '...' : members.length} membros</Text>
-          {/* Menu de admin — discreto, sem chamar atenção */}
-          {isAdmin && (
+
+          {/* Botão três pontinhos — admin sempre vê, membro aprovado também */}
+          {menuItems.length > 0 && (
             <TouchableOpacity
-              onPress={handleDeleteGroup}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={() => setMenuVisible(true)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               style={{ marginLeft: 'auto' }}
             >
-              <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.textSubtitle} />
+              <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.textSubtitle} />
+            </TouchableOpacity>
+          )}
+
+          {/* Visitante: botão entrar direto na metaRow */}
+          {!isAdmin && membership !== 'approved' && (
+            <TouchableOpacity
+              style={gvS.joinInline}
+              onPress={handleJoin}
+              disabled={joining}
+            >
+              {joining
+                ? <ActivityIndicator size="small" color="#FFF" />
+                : <Text style={gvS.joinInlineText}>Entrar no grupo</Text>
+              }
             </TouchableOpacity>
           )}
         </View>
-        {renderActionButton()}
 
-        {/* Chave de convite — visível só para admin de grupo privado */}
-        {isAdmin && group.privacy === 'private' && group.invite_code && (
-          <View style={gvS.inviteBox}>
-            <Ionicons name="key-outline" size={14} color={COLORS.primary} />
-            <Text style={gvS.inviteLabel}>Código de convite:</Text>
-            <Text style={gvS.inviteCode}>{group.invite_code}</Text>
-            <TouchableOpacity onPress={handleCopyCode} hitSlop={{top:8,bottom:8,left:8,right:8}}>
-              <Ionicons name="copy-outline" size={16} color={COLORS.primary} />
+        {group.description ? <Text style={gvS.desc} numberOfLines={2}>{group.description}</Text> : null}
+      </View>
+
+      {/* ── Menu contextual (bottom sheet leve) ────────────────────────────── */}
+      <Modal visible={menuVisible} transparent animationType="fade" onRequestClose={() => setMenuVisible(false)}>
+        <TouchableOpacity style={menuS.backdrop} activeOpacity={1} onPress={() => setMenuVisible(false)}>
+          <View style={menuS.sheet}>
+            <View style={menuS.handle} />
+            {menuItems.map((item, idx) => (
+              <TouchableOpacity
+                key={idx}
+                style={[menuS.row, idx < menuItems.length - 1 && menuS.rowBorder]}
+                onPress={() => { setMenuVisible(false); setTimeout(item.onPress, 200); }}
+                activeOpacity={0.7}
+              >
+                <Ionicons name={item.icon} size={20} color={item.color} />
+                <Text style={[menuS.rowText, { color: item.color }]}>{item.label}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity style={menuS.cancelRow} onPress={() => setMenuVisible(false)}>
+              <Text style={menuS.cancelText}>Cancelar</Text>
             </TouchableOpacity>
           </View>
-        )}
-      </View>
+        </TouchableOpacity>
+      </Modal>
 
       {/* Segmented control com sublinhado animado */}
       <View style={gvS.tabs}>
@@ -1017,7 +1135,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded }) {
             },
           ]}
         />
-        {[{ key: 'feed', label: 'Posts' }, { key: 'ranking', label: 'Ranking' }].map(t => (
+        {[{ key: 'feed', label: 'Posts' }, { key: 'ranking', label: 'Membros' }].map(t => (
           <TouchableOpacity key={t.key} style={gvS.tab}
             onPress={() => {
               setActiveTab(t.key);
@@ -1072,6 +1190,19 @@ function GroupView({ group, userId, navigation, onMembersLoaded }) {
             ? <ActivityIndicator color={COLORS.primary} style={{ marginTop: 32 }} />
             : (
               <View style={{ flex: 1 }}>
+                {/* Cabeçalho da seção membros */}
+                <View style={gvS.membersHeader}>
+                  <View style={gvS.membersHeaderLeft}>
+                    <Ionicons name="people" size={16} color={COLORS.primary} />
+                    <Text style={gvS.membersHeaderTitle}>{members.length} membro{members.length !== 1 ? 's' : ''}</Text>
+                  </View>
+                  {isAdmin && (
+                    <View style={gvS.adminBadge}>
+                      <Ionicons name="shield-checkmark-outline" size={12} color={COLORS.primary} />
+                      <Text style={gvS.adminBadgeText}>Modo admin</Text>
+                    </View>
+                  )}
+                </View>
                 <View style={gvS.rankSearch}>
                   <Ionicons name="search-outline" size={15} color={COLORS.textSubtitle} />
                   <TextInput style={gvS.rankSearchInput} value={rankSearch}
@@ -1088,7 +1219,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded }) {
                   keyExtractor={item => item.user_id}
                   renderItem={({ item }) => {
                     const pos = filteredMembers.indexOf(item) + 1;
-                    return <RankingItem item={item} position={pos} isCurrentUser={item.user_id === userId} />;
+                    return <RankingItem item={item} position={pos} isCurrentUser={item.user_id === userId} isAdmin={isAdmin} onRemove={handleRemoveMember} />;
                   }}
                   ListEmptyComponent={<EmptyState icon="trophy-outline" message="Nenhum membro encontrado." />}
                   ListFooterComponent={() => (
@@ -1134,6 +1265,7 @@ export default function GroupsTab({ navigation }) {
   const [showCreate,    setShowCreate]    = useState(false);
   const [showJoin,      setShowJoin]      = useState(false);
   const [memberCount,   setMemberCount]   = useState(null);
+  const [welcomeGroup,  setWelcomeGroup]  = useState(null); // popup boas-vindas
 
   useEffect(() => {
     if (!userId) return;
@@ -1177,9 +1309,10 @@ export default function GroupsTab({ navigation }) {
 
   const handleJoined = async (joinedGroup) => {
     await loadGroups();
-    // Se entrou em um grupo aprovado, seleciona ele como grupo principal
+    // Se entrou em um grupo aprovado, seleciona ele e mostra boas-vindas
     if (joinedGroup) {
       selectGroup(joinedGroup);
+      setWelcomeGroup(joinedGroup);
     }
   };
 
@@ -1222,15 +1355,6 @@ export default function GroupsTab({ navigation }) {
         ) : (
           <Text style={styles.headerTitle}>Grupos</Text>
         )}
-
-        {/* Botão + contextual */}
-        <TouchableOpacity
-          style={styles.headerAction}
-          onPress={() => activeGroup ? setSelectorOpen(true) : setShowCreate(true)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Ionicons name="add-circle-outline" size={26} color={COLORS.primary} />
-        </TouchableOpacity>
       </View>
 
       {/* ── Conteúdo ────────────────────────────────────────────────────── */}
@@ -1255,6 +1379,7 @@ export default function GroupsTab({ navigation }) {
           userId={userId}
           navigation={navigation}
           onMembersLoaded={handleMembersLoaded}
+          onJoinedGroup={(g) => setWelcomeGroup(g)}
         />
       )}
 
@@ -1273,6 +1398,11 @@ export default function GroupsTab({ navigation }) {
         onCreated={handleGroupCreated} userId={userId} />
       <JoinGroupModal visible={showJoin} onClose={() => setShowJoin(false)}
         onJoined={handleJoined} userId={userId} />
+      <WelcomeGroupPopup
+        visible={!!welcomeGroup}
+        groupName={welcomeGroup?.name ?? ''}
+        onDismiss={() => setWelcomeGroup(null)}
+      />
     </View>
   );
 }
@@ -1310,12 +1440,6 @@ const gvS = StyleSheet.create({
   metaRow:              { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 8 },
   metaText:             { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle },
   metaDot:              { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle },
-  actionBtn:            { backgroundColor: COLORS.primary, paddingVertical: 9, borderRadius: RADIUS.sm, alignItems: 'center' },
-  actionBtnText:        { fontFamily: FONTS.bold, fontSize: 14, color: '#FFF' },
-  actionBtnOutline:     { backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.lightGray },
-  actionBtnOutlineText: { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.danger },
-  actionBtnDanger:      { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' },
-  actionBtnDangerText:  { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.danger },
   actionBtnDisabled:    { backgroundColor: COLORS.lightGray },
   actionBtnDisabledText:{ fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textSubtitle },
   tabs:                 { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: COLORS.lightGray, position: 'relative' },
@@ -1326,14 +1450,25 @@ const gvS = StyleSheet.create({
   tabTextActive:        { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.primary },
   rankSearch:           { flexDirection: 'row', alignItems: 'center', gap: 8, margin: SPACING.sm, backgroundColor: '#F4F4F4', borderRadius: RADIUS.full, paddingHorizontal: 12, paddingVertical: 7 },
   rankSearchInput:      { flex: 1, fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textStrong, padding: 0 },
-  inviteBox:            { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, backgroundColor: '#FFF6F3', borderRadius: RADIUS.sm, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: '#FFD9CC' },
-  inviteLabel:          { fontFamily: FONTS.medium, fontSize: 12, color: COLORS.textSubtitle },
-  inviteCode:           { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.primary, flex: 1, letterSpacing: 1 },
+  inviteBanner:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, backgroundColor: '#FFF6F3', borderRadius: RADIUS.md, paddingHorizontal: 12, paddingVertical: 11, borderWidth: 1.5, borderColor: COLORS.primary },
+  inviteBannerLeft:     { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  inviteIconWrap:       { width: 34, height: 34, borderRadius: 10, backgroundColor: '#FFE8DF', alignItems: 'center', justifyContent: 'center' },
+  inviteBannerLabel:    { fontFamily: FONTS.medium, fontSize: 11, color: COLORS.textSubtitle, marginBottom: 2 },
+  inviteBannerCode:     { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.primary, letterSpacing: 2 },
+  inviteCopyBtn:        { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.primary, paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADIUS.sm },
+  inviteCopyText:       { fontFamily: FONTS.bold, fontSize: 12, color: '#FFF' },
+  joinInline:           { marginLeft: 'auto', backgroundColor: COLORS.primary, paddingHorizontal: 12, paddingVertical: 5, borderRadius: RADIUS.full },
+  joinInlineText:       { fontFamily: FONTS.bold, fontSize: 12, color: '#FFF' },
   showMore:             { alignItems: 'center', paddingVertical: 14, borderTopWidth: 1, borderTopColor: COLORS.lightGray },
   showMoreText:         { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.primary },
   userDivider:          { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: SPACING.md, paddingVertical: 8 },
   divLine:              { flex: 1, height: 1, backgroundColor: COLORS.lightGray },
   divLabel:             { fontFamily: FONTS.medium, fontSize: 12, color: COLORS.textSubtitle },
+  membersHeader:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingTop: SPACING.sm, paddingBottom: 4 },
+  membersHeaderLeft:    { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  membersHeaderTitle:   { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.textStrong },
+  adminBadge:           { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FFF3EE', paddingHorizontal: 8, paddingVertical: 4, borderRadius: RADIUS.full, borderWidth: 1, borderColor: '#FFD9CC' },
+  adminBadgeText:       { fontFamily: FONTS.medium, fontSize: 11, color: COLORS.primary },
 });
 
 // Ranking styles
@@ -1355,6 +1490,7 @@ const rankS = StyleSheet.create({
   streakImg:  { position: 'absolute', width: 44, height: 44, resizeMode: 'contain' },
   streakNum:  { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary, marginTop: -3, marginLeft: 3 },
   streakGray: { color: '#AAAAAA' },
+  removeBtn:  { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
 });
 
 // Sheet styles
@@ -1443,4 +1579,35 @@ const transferS = StyleSheet.create({
   btnCancelText: { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textSubtitle },
   btnConfirm:    { flex: 1, paddingVertical: 11, borderRadius: RADIUS.sm, backgroundColor: COLORS.danger, alignItems: 'center' },
   btnConfirmText:{ fontFamily: FONTS.bold, fontSize: 14, color: '#FFF' },
+});
+
+// Welcome popup styles
+const welcomePopS = StyleSheet.create({
+  backdrop:   { flex: 1, backgroundColor: 'rgba(0,0,0,0.52)', alignItems: 'center', justifyContent: 'center', padding: 32 },
+  card:       { backgroundColor: COLORS.background, borderRadius: 24, paddingHorizontal: 28, paddingTop: 28, paddingBottom: 28, alignItems: 'center', width: '100%', shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.18, shadowRadius: 22, elevation: 14 },
+  emojiWrap:  { width: 72, height: 72, borderRadius: 36, backgroundColor: '#FFF3EE', alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  emoji:      { fontSize: 36 },
+  title:      { fontFamily: FONTS.bold, fontSize: 18, color: COLORS.textStrong, marginBottom: 4, textAlign: 'center' },
+  groupName:  { fontFamily: FONTS.bold, fontSize: 22, color: COLORS.primary, textAlign: 'center', marginBottom: 14 },
+  message:    { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle, textAlign: 'center', lineHeight: 22, marginBottom: 24 },
+  btn:        { backgroundColor: COLORS.primary, paddingVertical: 14, paddingHorizontal: 28, borderRadius: 14, alignSelf: 'stretch', alignItems: 'center' },
+  btnText:    { fontFamily: FONTS.bold, fontSize: 15, color: '#FFF' },
+});
+
+// Join group paste button styles
+const joinS = StyleSheet.create({
+  pasteBtn:     { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#FFF3EE', borderRadius: RADIUS.sm, borderWidth: 1, borderColor: '#FFD9CC' },
+  pasteBtnText: { fontFamily: FONTS.bold, fontSize: 12, color: COLORS.primary },
+});
+
+// Context menu (3-dots) styles
+const menuS = StyleSheet.create({
+  backdrop:   { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
+  sheet:      { backgroundColor: COLORS.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 32, paddingTop: 6 },
+  handle:     { width: 40, height: 4, borderRadius: 2, backgroundColor: '#DDD', alignSelf: 'center', marginBottom: 8 },
+  row:        { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: SPACING.md, paddingVertical: 16 },
+  rowBorder:  { borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
+  rowText:    { fontFamily: FONTS.medium, fontSize: 15 },
+  cancelRow:  { marginTop: 8, marginHorizontal: SPACING.md, paddingVertical: 14, borderRadius: RADIUS.sm, backgroundColor: COLORS.lightGray, alignItems: 'center' },
+  cancelText: { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.textSubtitle },
 });
