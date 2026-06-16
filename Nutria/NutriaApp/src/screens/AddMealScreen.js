@@ -6,7 +6,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
   ScrollView, TextInput, ActivityIndicator,
-  Alert, Image, Dimensions, Animated, Easing,
+  Alert, Image, Dimensions, Animated,
   KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,6 +17,8 @@ import { useUser } from '../context/UserContext';
 import { processStreak } from '../hooks/useStreak';
 import { supabase } from '../../supabase';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
+
+const STREAK_BADGE      = require('../../assets/images/streak-badge.png');
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CAMERA_SIZE = SCREEN_WIDTH - 48; // margem de 24px em cada lado
@@ -46,33 +48,14 @@ function HeaderBar({ onBack, onPublish, publishing, canPublish }) {
 }
 
 // ── StreakWidget ──────────────────────────────────────────────────────────────
-// Widget animado de streak + meta calórica.
-// A chama pulsa suavemente em loop, e o número de dias faz um fade-in ao montar.
+// Widget de streak + meta calórica — usa o raio com número (identidade do app).
 function StreakWidget({ streak, calorieTarget }) {
-  const flameScale  = useRef(new Animated.Value(1)).current;
-  const fadeIn      = useRef(new Animated.Value(0)).current;
+  const fadeIn = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // Fade-in ao montar
     Animated.timing(fadeIn, {
       toValue: 1, duration: 500, useNativeDriver: true,
     }).start();
-
-    // Pulso contínuo da chama
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(flameScale, {
-          toValue: 1.18, duration: 700,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(flameScale, {
-          toValue: 1, duration: 700,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
   }, []);
 
   if (!streak && !calorieTarget) return null;
@@ -81,11 +64,10 @@ function StreakWidget({ streak, calorieTarget }) {
     <Animated.View style={[styles.streakWidget, { opacity: fadeIn }]}>
       {streak > 0 && (
         <View style={styles.streakBlock}>
-          <Animated.Text
-            style={[styles.streakFlame, { transform: [{ scale: flameScale }] }]}
-          >
-            🔥
-          </Animated.Text>
+          <View style={styles.streakBadge}>
+            <Image source={STREAK_BADGE} style={styles.streakImg} />
+            <Text style={styles.streakBadgeNumber}>{streak}</Text>
+          </View>
           <View>
             <Text style={styles.streakNumber}>{streak}</Text>
             <Text style={styles.streakLabel}>dias seguidos</Text>
@@ -371,7 +353,9 @@ const styles = StyleSheet.create({
     gap: 0,
   },
   streakBlock:  { flexDirection: 'row', alignItems: 'center' },
-  streakFlame:  { fontSize: 28, marginRight: 8 },
+  streakBadge:  { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
+  streakImg:    { position: 'absolute', width: 40, height: 40, resizeMode: 'contain' },
+  streakBadgeNumber: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.primary, marginTop: -6, marginLeft: -2 },
   streakNumber: { fontFamily: FONTS.bold, fontSize: 20, color: COLORS.textStrong, lineHeight: 24 },
   streakLabel:  { fontFamily: FONTS.regular, fontSize: 11, color: COLORS.textSubtitle },
   streakDivider:{ width: 1, height: 32, backgroundColor: '#FFD0B8', marginHorizontal: 20 },

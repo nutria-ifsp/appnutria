@@ -32,9 +32,11 @@ export function useFeed(currentUserId) {
   //   Isso garante que o estado começa limpo independente do que havia antes.
   //   Também resetamos `page` e `hasMore` para manter consistência com a paginação.
 
-  const fetchPosts = useCallback(async () => {
-    setLoading(true);
-    setPosts([]);         // ← limpa antes de carregar — elimina duplicatas
+  const fetchPosts = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setPosts([]);         // ← limpa antes de carregar — elimina duplicatas
+    }
     setPage(0);
     setHasMore(true);
     try {
@@ -57,11 +59,11 @@ export function useFeed(currentUserId) {
     } catch (err) {
       console.warn('useFeed.fetchPosts:', err.message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [currentUserId]);
 
-  // ── Realtime: novos posts aparecem no topo do feed automaticamente ─────────
+  // ── Realtime: novos posts aparecem no topo / posts excluídos somem ─────────
   useEffect(() => {
     const channel = supabase
       .channel('feed_posts')
@@ -82,6 +84,12 @@ export function useFeed(currentUserId) {
           if (prev.some(p => p.id === data.id)) return prev;
           return [withStreak[0], ...prev];
         });
+      })
+      .on('postgres_changes', {
+        event: 'DELETE', schema: 'public', table: 'posts',
+      }, (payload) => {
+        // Post excluído some do feed para todos os usuários
+        setPosts(prev => prev.filter(p => p.id !== payload.old.id));
       })
       .subscribe();
     return () => supabase.removeChannel(channel);

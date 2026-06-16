@@ -62,11 +62,18 @@ export default function GroupChatScreen({ route, navigation }) {
           .select('id, content, created_at, user_id, profiles ( id, username, avatar_url )')
           .eq('id', payload.new.id)
           .single();
-        if (data) setMessages(prev => [data, ...prev]);
+        // Dedup por ID — nunca insere a mesma mensagem duas vezes
+        if (data) setMessages(prev => prev.some(m => m.id === data.id) ? prev : [data, ...prev]);
       })
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    // ── Polling de fallback: a cada 3s garante sincronia mesmo se Realtime falhar
+    const pollInterval = setInterval(() => { loadMessages(); }, 3000);
+
+    return () => {
+      supabase.removeChannel(channel);
+      clearInterval(pollInterval);
+    };
   }, [group.id]);
 
   const loadMessages = async () => {
@@ -76,7 +83,17 @@ export default function GroupChatScreen({ route, navigation }) {
       .eq('group_id', group.id)
       .order('created_at', { ascending: false })
       .limit(100);
-    setMessages(data ?? []);
+    if (!data) return;
+    // Merge inteligente: mantém mensagens otimistas que ainda não foram persistidas
+    setMessages(prev => {
+      const optimistic = prev.filter(m => String(m.id).startsWith('optimistic_'));
+      const serverIds = new Set(data.map(m => m.id));
+      // Remove otimistas que já foram persistidas (mesmo conteúdo no servidor)
+      const stillPending = optimistic.filter(o =>
+        !data.some(d => d.content === o.content && d.user_id === o.user_id)
+      );
+      return [...stillPending, ...data];
+    });
   };
 
   const handleSend = async () => {

@@ -83,7 +83,15 @@ export default function FeedTab({ navigation, feedRef }) {
     subscribeToComments, unsubscribeFromComments,
   } = useFeed(userId);
 
-  useImperativeHandle(feedRef, () => ({ prependPost }), [prependPost]);
+  useImperativeHandle(feedRef, () => ({
+    prependPost,
+    scrollToTopAndRefresh: () => {
+      // 1. Slide animado até o topo
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+      // 2. Após a animação, refresh silencioso (sem piscar/spinner)
+      setTimeout(() => fetchPosts(true), 350);
+    },
+  }), [prependPost, fetchPosts]);
 
   const handleDeletePost = useCallback((postId) => {
     // Remove o post do feed imediatamente após exclusão

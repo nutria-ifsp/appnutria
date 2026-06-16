@@ -8,7 +8,7 @@
 //   - Seletor compacto no header para trocar de grupo
 //   - Botão + contextual para criar/entrar
 
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo, useImperativeHandle } from 'react';
 import { useWindowDimensions } from 'react-native';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
@@ -708,7 +708,7 @@ function ChatView({ groupId, userId }) {
 
 // ── GroupView — ranking + feed do grupo ativo ─────────────────────────────────
 // Toda a lógica de detalhe do grupo DENTRO da tab (sem navegar para nova tela)
-function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup }) {
+function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, refreshSignal }) {
   const [activeTab,     setActiveTab]     = useState('feed');
   const [members,       setMembers]       = useState([]);
   const [posts,         setPosts]         = useState([]);
@@ -730,6 +730,18 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup }
   const groupScrollRef = useRef(null);
   const { width: GRP_WIDTH } = useWindowDimensions();
   const groupScrollX = useRef(new Animated.Value(0)).current;
+  const groupProgrammatic = useRef(false);
+
+  // Reage ao re-tap na aba Grupos: slide até o topo + refresh silencioso
+  useEffect(() => {
+    if (refreshSignal > 0) {
+      flatListRef.current?.scrollToOffset?.({ offset: 0, animated: true });
+      setTimeout(() => {
+        fetchFeed(true);     // silent — sem piscar spinner
+        fetchRanking(true);
+      }, 350);
+    }
+  }, [refreshSignal]);
 
   useEffect(() => {
     fetchMembership();
@@ -792,10 +804,17 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup }
       })
       .subscribe();
 
+    // ── Polling de fallback: garante feed e ranking vivos mesmo sem Realtime ──
+    const pollInterval = setInterval(() => {
+      fetchFeed(true);    // silent — não pisca spinner
+      fetchRanking(true);
+    }, 4000);
+
     return () => {
       supabase.removeChannel(postsChannel);
       supabase.removeChannel(rankChannel);
       supabase.removeChannel(memberChannel);
+      clearInterval(pollInterval);
     };
   }, [group.id]);
 
@@ -810,23 +829,23 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup }
     setIsAdmin(data?.role === 'admin' || group.admin_id === userId);
   };
 
-  const fetchRanking = useCallback(async () => {
-    setLoadRank(true);
+  const fetchRanking = useCallback(async (silent = false) => {
+    if (!silent) setLoadRank(true);
     const { data } = await supabase.from('group_members')
       .select('user_id, role, status, profiles ( id, username, full_name, avatar_url, streak )')
       .eq('group_id', group.id).eq('status', 'approved');
     const sorted = (data ?? []).sort((a, b) => (b.profiles?.streak ?? 0) - (a.profiles?.streak ?? 0));
     setMembers(sorted);
     onMembersLoaded?.(sorted.length);
-    setLoadRank(false);
+    if (!silent) setLoadRank(false);
   }, [group.id]);
 
-  const fetchFeed = useCallback(async () => {
-    setLoadFeed(true);
+  const fetchFeed = useCallback(async (silent = false) => {
+    if (!silent) setLoadFeed(true);
     const { data: memberData } = await supabase.from('group_members')
       .select('user_id').eq('group_id', group.id).eq('status', 'approved');
     const memberIds = (memberData ?? []).map(m => m.user_id);
-    if (!memberIds.length) { setPosts([]); setLoadFeed(false); return; }
+    if (!memberIds.length) { setPosts([]); if (!silent) setLoadFeed(false); return; }
     const { data } = await supabase.from('posts')
       .select('id, image_url, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak )')
       .in('user_id', memberIds).order('created_at', { ascending: false }).limit(30);
@@ -834,7 +853,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup }
     const { data: likes } = await supabase.from('likes').select('post_id').eq('user_id', userId).in('post_id', postIds);
     const likedSet = new Set((likes ?? []).map(l => l.post_id));
     setPosts((data ?? []).map(p => ({ ...p, userLiked: likedSet.has(p.id) })));
-    setLoadFeed(false);
+    if (!silent) setLoadFeed(false);
   }, [group.id, userId]);
 
   // ── Chat: busca histórico e subscreve Realtime ───────────────────────────
@@ -1065,12 +1084,22 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup }
           <Text style={gvS.metaDot}>·</Text>
           <Text style={gvS.metaText}>{loadRank ? '...' : members.length} membros</Text>
 
+          {/* Botão de chat — empurrado para a direita, mesma cor dos três pontos */}
+          <TouchableOpacity
+            onPress={() => navigation.navigate('GroupChat', { group })}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={gvS.chatLink}
+          >
+            <Text style={gvS.chatLinkText}>Chat</Text>
+            <Ionicons name="chatbubble-ellipses-outline" size={20} color={COLORS.textSubtitle} />
+          </TouchableOpacity>
+
           {/* Botão três pontinhos — admin sempre vê, membro aprovado também */}
           {menuItems.length > 0 && (
             <TouchableOpacity
               onPress={() => setMenuVisible(true)}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              style={{ marginLeft: 'auto' }}
+              style={{ marginLeft: 16 }}
             >
               <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.textSubtitle} />
             </TouchableOpacity>
@@ -1117,18 +1146,18 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup }
         </TouchableOpacity>
       </Modal>
 
-      {/* Segmented control com sublinhado animado */}
+      {/* Segmented control: Posts | Membros (50% cada) */}
       <View style={gvS.tabs}>
-        {/* Sublinhado deslizante — segue groupScrollX entre Posts e Ranking */}
+        {/* Sublinhado deslizante — percorre metade da largura total */}
         <Animated.View
           style={[
             gvS.tabUnderline,
             {
-              width: GRP_WIDTH / 3 - 24,
+              width: GRP_WIDTH / 2 - 24,
               transform: [{
                 translateX: groupScrollX.interpolate({
                   inputRange: [0, GRP_WIDTH],
-                  outputRange: [12, GRP_WIDTH / 3 + 12],
+                  outputRange: [12, GRP_WIDTH / 2 + 12],
                   extrapolate: 'clamp',
                 }),
               }],
@@ -1136,23 +1165,19 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup }
           ]}
         />
         {[{ key: 'feed', label: 'Posts' }, { key: 'ranking', label: 'Membros' }].map(t => (
-          <TouchableOpacity key={t.key} style={gvS.tab}
+          <TouchableOpacity key={t.key} style={gvS.tabHalf}
             onPress={() => {
-              setActiveTab(t.key);
               const x = t.key === 'feed' ? 0 : GRP_WIDTH;
+              setActiveTab(t.key);
+              groupProgrammatic.current = true;
               groupScrollRef.current?.scrollTo({ x, animated: false });
-              Animated.timing(groupScrollX, { toValue: x, duration: 250, useNativeDriver: true }).start();
+              Animated.timing(groupScrollX, {
+                toValue: x, duration: 250, useNativeDriver: true,
+              }).start(() => { groupProgrammatic.current = false; });
             }} activeOpacity={0.8}>
             <Text style={[gvS.tabText, activeTab === t.key && gvS.tabTextActive]}>{t.label}</Text>
           </TouchableOpacity>
         ))}
-        <TouchableOpacity
-          style={gvS.tab}
-          onPress={() => navigation.navigate('GroupChat', { group })}
-          activeOpacity={0.8}
-        >
-          <Text style={gvS.tabText}>Chat</Text>
-        </TouchableOpacity>
       </View>
 
       {/* Conteúdo swipeable: Posts | Ranking — Chat é Screen separada */}
@@ -1164,7 +1189,12 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup }
         scrollEventThrottle={16}
         directionalLockEnabled
         decelerationRate="fast"
-        onScroll={(e) => groupScrollX.setValue(e.nativeEvent.contentOffset.x)}
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+        onScroll={(e) => {
+          if (groupProgrammatic.current) return; // ignora durante clique (fix Android)
+          groupScrollX.setValue(e.nativeEvent.contentOffset.x);
+        }}
         onMomentumScrollEnd={(e) => {
           const x = e.nativeEvent.contentOffset.x;
           setActiveTab(x < GRP_WIDTH / 2 ? 'feed' : 'ranking');
@@ -1254,7 +1284,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup }
 }
 
 // ── GroupsTab principal ───────────────────────────────────────────────────────
-export default function GroupsTab({ navigation }) {
+export default function GroupsTab({ navigation, groupsRef }) {
   const { session, profile, updateProfile } = useUser();
   const userId = session?.user?.id;
 
@@ -1266,6 +1296,15 @@ export default function GroupsTab({ navigation }) {
   const [showJoin,      setShowJoin]      = useState(false);
   const [memberCount,   setMemberCount]   = useState(null);
   const [welcomeGroup,  setWelcomeGroup]  = useState(null); // popup boas-vindas
+  const [refreshSignal, setRefreshSignal] = useState(0);
+
+  // Expõe refresh ao tocar de novo na aba Grupos
+  useImperativeHandle(groupsRef, () => ({
+    scrollToTopAndRefresh: () => {
+      // Apenas sinaliza o GroupView — NÃO chama loadGroups (evita piscar tela de entrar)
+      setRefreshSignal(s => s + 1);
+    },
+  }), []);
 
   useEffect(() => {
     if (!userId) return;
@@ -1380,6 +1419,7 @@ export default function GroupsTab({ navigation }) {
           navigation={navigation}
           onMembersLoaded={handleMembersLoaded}
           onJoinedGroup={(g) => setWelcomeGroup(g)}
+          refreshSignal={refreshSignal}
         />
       )}
 
@@ -1442,8 +1482,11 @@ const gvS = StyleSheet.create({
   metaDot:              { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle },
   actionBtnDisabled:    { backgroundColor: COLORS.lightGray },
   actionBtnDisabledText:{ fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textSubtitle },
-  tabs:                 { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: COLORS.lightGray, position: 'relative' },
+  tabs:                 { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: COLORS.lightGray, position: 'relative', alignItems: 'center' },
   tab:                  { flex: 1, paddingVertical: 12, alignItems: 'center' },
+  tabHalf:              { flex: 1, paddingVertical: 12, alignItems: 'center' },
+  chatLink:             { flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 'auto' },
+  chatLinkText:         { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.textSubtitle },
   tabActive:            { borderBottomWidth: 2, borderBottomColor: COLORS.primary },
   tabText:              { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textSubtitle },
   tabUnderline:         { position: 'absolute', bottom: 0, height: 2, backgroundColor: COLORS.primary, borderRadius: 1 },

@@ -82,6 +82,8 @@ export default function PostCard({
   const lastTapRef   = useRef(0);
   const heartAnim    = useRef(new Animated.Value(0)).current;
   const lottieRef    = useRef(null);
+  const likeAnim     = useRef(new Animated.Value(1)).current;
+  const commentsAnim = useRef(new Animated.Value(0)).current;
   const [commentText,     setCommentText]     = useState('');
   const [submitting,      setSubmitting]      = useState(false);
 
@@ -164,6 +166,25 @@ export default function PostCard({
     await supabase.from('comments').delete().eq('id', commentId);
     setComments(prev => prev.filter(c => c.id !== commentId));
   }, []);
+
+  // ── Curtida com animação de pulso ────────────────────────────────────────────
+  const handleLikePress = useCallback(() => {
+    onLike(post.id);
+    likeAnim.setValue(0.7);
+    Animated.spring(likeAnim, {
+      toValue: 1, useNativeDriver: true,
+      tension: 200, friction: 5,
+    }).start();
+  }, [post.id, onLike, likeAnim]);
+
+  // ── Toggle comentários com animação ──────────────────────────────────────────
+  const handleToggleCommentsAnimated = useCallback(() => {
+    handleToggleComments();
+    Animated.sequence([
+      Animated.timing(commentsAnim, { toValue: 1, duration: 100, useNativeDriver: true }),
+      Animated.spring(commentsAnim, { toValue: 0, useNativeDriver: true, tension: 200, friction: 5 }),
+    ]).start();
+  }, [handleToggleComments, commentsAnim]);
 
   // ── Double tap — animação Lottie centralizada ────────────────────────────────
   const handleImagePress = useCallback((e) => {
@@ -264,19 +285,26 @@ export default function PostCard({
       {/* ── Footer ────────────────────────────────────────────────────── */}
       <View style={styles.footer}>
         <View style={styles.interactions}>
-          <TouchableOpacity style={styles.iconBtn} onPress={() => onLike(post.id)} activeOpacity={0.7}>
-            <Ionicons
-              name={post.userLiked ? 'heart' : 'heart-outline'}
-              size={28}
-              color={post.userLiked ? COLORS.danger : COLORS.textStrong}
-            />
+          <TouchableOpacity style={styles.iconBtn} onPress={handleLikePress} activeOpacity={0.7}>
+            <Animated.View style={{ transform: [{ scale: likeAnim }] }}>
+              <Ionicons
+                name={post.userLiked ? 'heart' : 'heart-outline'}
+                size={28}
+                color={post.userLiked ? COLORS.danger : COLORS.textStrong}
+              />
+            </Animated.View>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.iconBtn} onPress={handleToggleComments} activeOpacity={0.7}>
-            <Ionicons
-              name={showComments ? 'chatbubble' : 'chatbubble-outline'}
-              size={26}
-              color={COLORS.textStrong}
-            />
+          <TouchableOpacity style={styles.iconBtn} onPress={handleToggleCommentsAnimated} activeOpacity={0.7}>
+            <Animated.View style={{ transform: [{ scale: commentsAnim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [1, 0.75],
+            }) }] }}>
+              <Ionicons
+                name={showComments ? 'chatbubble' : 'chatbubble-outline'}
+                size={26}
+                color={showComments ? COLORS.primary : COLORS.textStrong}
+              />
+            </Animated.View>
           </TouchableOpacity>
         </View>
 
@@ -374,7 +402,7 @@ const styles = StyleSheet.create({
   timeAgo:             { fontFamily: FONTS.regular, fontSize: 11, color: COLORS.textSubtitle },
   streakBadge:         { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   streakImg:           { position: 'absolute', width: 46, height: 46, resizeMode: 'contain' },
-  streakNumber:        { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary, marginTop: -3, marginLeft: 3 },
+  streakNumber:        { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary, marginTop: -7, marginLeft: -2 },
   streakNumberGray:    { color: '#AAAAAA' },
   streakImgInactive:   { opacity: 0.5 },
   postImage:           { width: '100%', height: 380, backgroundColor: COLORS.lightGray },

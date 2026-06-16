@@ -11,6 +11,7 @@ import {
   Dimensions, Animated, StatusBar, PanResponder,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useUser } from '../../context/UserContext';
 import { useAuth } from '../../hooks/useAuth';
 import { useFollows } from '../../hooks/useFollows';
@@ -246,6 +247,41 @@ export default function ProfileTab({ navigation }) {
     loadFollowCounts(session.user.id);
     validateStreak();
   }, [session?.user?.id]);
+
+  // ── Realtime: novos posts próprios aparecem no grid sem recarregar ─────────
+  useEffect(() => {
+    const uid = session?.user?.id;
+    if (!uid) return;
+    const channel = supabase
+      .channel('profile_posts_' + uid)
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'posts',
+        filter: 'user_id=eq.' + uid,
+      }, (payload) => {
+        setUserPosts(prev =>
+          prev.some(p => p.id === payload.new.id) ? prev : [payload.new, ...prev]
+        );
+      })
+      .on('postgres_changes', {
+        event: 'DELETE', schema: 'public', table: 'posts',
+        filter: 'user_id=eq.' + uid,
+      }, (payload) => {
+        setUserPosts(prev => prev.filter(p => p.id !== payload.old.id));
+      })
+      .subscribe();
+    return () => supabase.removeChannel(channel);
+  }, [session?.user?.id]);
+
+  // ── Recarrega ao focar a aba — rede de segurança ──────────────────────────
+  useFocusEffect(
+    useCallback(() => {
+      const uid = session?.user?.id;
+      if (uid) {
+        fetchUserPosts(uid);
+        loadFollowCounts(uid);
+      }
+    }, [session?.user?.id])
+  );
 
   const fetchUserPosts = async (userId) => {
     setPostsLoading(true);

@@ -320,6 +320,7 @@ function TabsRoot({ route }) {
   const { width: SCREEN_WIDTH } = useWindowDimensions();
   const [activeTab, setActiveTab] = useState('feed');
   const feedRef   = useRef(null);
+  const groupsRef = useRef(null);
   const scrollRef = useRef(null);
 
   // navPosition = índice fracionário (0..3) — fonte única da verdade da navbar.
@@ -338,6 +339,14 @@ function TabsRoot({ route }) {
   const goToTab = (tabKey) => {
     const idx = SWIPE_TABS.indexOf(tabKey);
     if (idx < 0) return;
+
+    // Já está na aba? → rola para o topo e dá refresh
+    if (tabKey === activeTab) {
+      if (tabKey === 'feed') feedRef.current?.scrollToTopAndRefresh?.();
+      if (tabKey === 'groups') groupsRef.current?.scrollToTopAndRefresh?.();
+      return;
+    }
+
     setActiveTab(tabKey);
     // Marca como programático para o onScroll ignorar durante a troca
     isProgrammatic.current = true;
@@ -397,7 +406,7 @@ function TabsRoot({ route }) {
               <FeedTab navigation={navigation} feedRef={feedRef} />
             </View>
             <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-              <GroupsTab navigation={navigation} />
+              <GroupsTab navigation={navigation} groupsRef={groupsRef} />
             </View>
             <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
               <SuggestionsTab />
