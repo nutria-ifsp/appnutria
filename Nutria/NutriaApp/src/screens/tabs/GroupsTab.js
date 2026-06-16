@@ -9,6 +9,7 @@
 //   - Botão + contextual para criar/entrar
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useWindowDimensions } from 'react-native';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   FlatList, Image, ActivityIndicator, Modal,
@@ -16,6 +17,7 @@ import {
   Animated,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../../context/UserContext';
 import { supabase } from '../../../supabase';
@@ -368,11 +370,25 @@ function JoinGroupModal({ visible, onClose, onJoined, userId }) {
     if (!invCode.trim()) return;
     setLoading(true);
     try {
-      const { data: group } = await supabase.from('groups')
-        .select('id, name, requires_approval').eq('invite_code', invCode.trim().toUpperCase()).single();
-      if (!group) { Alert.alert('Código inválido', 'Nenhum grupo encontrado.'); return; }
+      const code = invCode.trim().toUpperCase();
+      const { data: group, error } = await supabase.from('groups')
+        .select('id, name, requires_approval')
+        .eq('invite_code', code)
+        .maybeSingle();
+      if (error) {
+        Alert.alert('Erro', 'Não foi possível buscar o grupo. Tente novamente.');
+        return;
+      }
+      if (!group) {
+        Alert.alert('Código inválido', 'Nenhum grupo encontrado com esse código. Verifique e tente novamente.');
+        return;
+      }
       await requestJoin(group);
-    } finally { setLoading(false); }
+    } catch (err) {
+      Alert.alert('Erro', err.message ?? 'Não foi possível entrar no grupo.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -628,9 +644,12 @@ function GroupView({ group, userId, navigation, onMembersLoaded }) {
   const [loadChat,      setLoadChat]      = useState(false);
   const [chatText,      setChatText]      = useState('');
   const [sendingChat,   setSendingChat]   = useState(false);
-  const flatListRef   = useRef(null);
-  const chatListRef   = useRef(null);
-  const chatChannel   = useRef(null);
+  const flatListRef    = useRef(null);
+  const chatListRef    = useRef(null);
+  const chatChannel    = useRef(null);
+  const groupScrollRef = useRef(null);
+  const { width: GRP_WIDTH } = useWindowDimensions();
+  const groupScrollX = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     fetchMembership();
@@ -640,6 +659,64 @@ function GroupView({ group, userId, navigation, onMembersLoaded }) {
     setRankSearch('');
     setShowAll(false);
     setPosts([]);
+
+    // ── Realtime: novos posts de membros do grupo ────────────────────────────
+    const postsChannel = supabase
+      .channel('group_posts_' + group.id)
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'posts',
+      }, async (payload) => {
+        // Verifica se o autor é membro do grupo antes de adicionar
+        const { data: member } = await supabase
+          .from('group_members')
+          .select('user_id')
+          .eq('group_id', group.id)
+          .eq('user_id', payload.new.user_id)
+          .eq('status', 'approved')
+          .maybeSingle();
+        if (!member) return;
+        const { data: post } = await supabase
+          .from('posts')
+          .select('id, image_url, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak )')
+          .eq('id', payload.new.id)
+          .single();
+        if (post) setPosts(prev => prev.some(p => p.id === post.id) ? prev : [post, ...prev]);
+      })
+      .subscribe();
+
+    // ── Realtime: streak atualizado → reordena ranking ───────────────────────
+    const rankChannel = supabase
+      .channel('group_rank_' + group.id)
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'profiles',
+      }, (payload) => {
+        setMembers(prev => {
+          const updated = prev.map(m =>
+            m.user_id === payload.new.id
+              ? { ...m, profiles: { ...m.profiles, streak: payload.new.streak } }
+              : m
+          );
+          return [...updated].sort((a, b) => (b.profiles?.streak ?? 0) - (a.profiles?.streak ?? 0));
+        });
+      })
+      .subscribe();
+
+    // ── Realtime: novo membro entra no grupo ─────────────────────────────────
+    const memberChannel = supabase
+      .channel('group_members_' + group.id)
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'group_members',
+        filter: 'group_id=eq.' + group.id,
+      }, () => {
+        fetchRanking(); // recarrega o ranking quando alguém entra
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(postsChannel);
+      supabase.removeChannel(rankChannel);
+      supabase.removeChannel(memberChannel);
+    };
   }, [group.id]);
 
   useEffect(() => {
@@ -879,17 +956,10 @@ function GroupView({ group, userId, navigation, onMembersLoaded }) {
   // ── Copiar chave de convite ──────────────────────────────────────────────
   const handleCopyCode = async () => {
     try {
-      const { Clipboard } = await import('@react-native-clipboard/clipboard').catch(
-        () => ({ Clipboard: null })
-      );
-      if (Clipboard) {
-        Clipboard.setString(group.invite_code ?? '');
-      } else {
-        // Fallback: mostra o código em Alert se Clipboard não disponível
-        Alert.alert('Código de convite', group.invite_code ?? 'Código não disponível');
-      }
-    } catch {
-      Alert.alert('Código de convite', group.invite_code ?? 'Código não disponível');
+      await Clipboard.setStringAsync(group.invite_code ?? '');
+      Alert.alert('Copiado!', 'O código de convite foi copiado para a área de transferência.');
+    } catch (err) {
+      Alert.alert('Erro', 'Não foi possível copiar o código.');
     }
   };
 
@@ -929,11 +999,32 @@ function GroupView({ group, userId, navigation, onMembersLoaded }) {
         )}
       </View>
 
-      {/* Segmented control */}
+      {/* Segmented control com sublinhado animado */}
       <View style={gvS.tabs}>
+        {/* Sublinhado deslizante — segue groupScrollX entre Posts e Ranking */}
+        <Animated.View
+          style={[
+            gvS.tabUnderline,
+            {
+              width: GRP_WIDTH / 3 - 24,
+              transform: [{
+                translateX: groupScrollX.interpolate({
+                  inputRange: [0, GRP_WIDTH],
+                  outputRange: [12, GRP_WIDTH / 3 + 12],
+                  extrapolate: 'clamp',
+                }),
+              }],
+            },
+          ]}
+        />
         {[{ key: 'feed', label: 'Posts' }, { key: 'ranking', label: 'Ranking' }].map(t => (
-          <TouchableOpacity key={t.key} style={[gvS.tab, activeTab === t.key && gvS.tabActive]}
-            onPress={() => setActiveTab(t.key)} activeOpacity={0.8}>
+          <TouchableOpacity key={t.key} style={gvS.tab}
+            onPress={() => {
+              setActiveTab(t.key);
+              const x = t.key === 'feed' ? 0 : GRP_WIDTH;
+              groupScrollRef.current?.scrollTo({ x, animated: false });
+              Animated.timing(groupScrollX, { toValue: x, duration: 250, useNativeDriver: true }).start();
+            }} activeOpacity={0.8}>
             <Text style={[gvS.tabText, activeTab === t.key && gvS.tabTextActive]}>{t.label}</Text>
           </TouchableOpacity>
         ))}
@@ -946,60 +1037,85 @@ function GroupView({ group, userId, navigation, onMembersLoaded }) {
         </TouchableOpacity>
       </View>
 
-      {/* Conteúdo */}
-      {activeTab === 'ranking' ? (
-        loadRank ? <ActivityIndicator color={COLORS.primary} style={{ marginTop: 32 }} /> : (
-          <View style={{ flex: 1 }}>
-            <View style={gvS.rankSearch}>
-              <Ionicons name="search-outline" size={15} color={COLORS.textSubtitle} />
-              <TextInput style={gvS.rankSearchInput} value={rankSearch}
-                onChangeText={t => { setRankSearch(t); setShowAll(false); }}
-                placeholder="Buscar membro..." placeholderTextColor={COLORS.textSubtitle} />
-              {rankSearch.length > 0 && (
-                <TouchableOpacity onPress={() => setRankSearch('')}>
-                  <Ionicons name="close-circle" size={15} color={COLORS.textSubtitle} />
-                </TouchableOpacity>
-              )}
-            </View>
-            <FlatList
-              data={visibleMembers}
-              keyExtractor={item => item.user_id}
-              renderItem={({ item }) => {
-                const pos = filteredMembers.indexOf(item) + 1;
-                return <RankingItem item={item} position={pos} isCurrentUser={item.user_id === userId} />;
-              }}
-              ListEmptyComponent={<EmptyState icon="trophy-outline" message="Nenhum membro encontrado." />}
-              ListFooterComponent={() => (
-                <View>
-                  {!showAll && filteredMembers.length > RANK_PAGE_SIZE && (
-                    <TouchableOpacity style={gvS.showMore} onPress={() => setShowAll(true)}>
-                      <Text style={gvS.showMoreText}>Mostrar mais ({filteredMembers.length - RANK_PAGE_SIZE} restantes)</Text>
+      {/* Conteúdo swipeable: Posts | Ranking — Chat é Screen separada */}
+      <ScrollView
+        ref={groupScrollRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        directionalLockEnabled
+        decelerationRate="fast"
+        onScroll={(e) => groupScrollX.setValue(e.nativeEvent.contentOffset.x)}
+        onMomentumScrollEnd={(e) => {
+          const x = e.nativeEvent.contentOffset.x;
+          setActiveTab(x < GRP_WIDTH / 2 ? 'feed' : 'ranking');
+        }}
+        style={{ flex: 1 }}
+      >
+        {/* Posts */}
+        <View style={{ width: GRP_WIDTH, flex: 1 }}>
+          {loadFeed
+            ? <ActivityIndicator color={COLORS.primary} style={{ marginTop: 32 }} />
+            : posts.length === 0
+              ? <EmptyState icon="images-outline" message="Nenhuma postagem ainda." />
+              : <FlatList ref={flatListRef} data={posts} keyExtractor={i => String(i.id)}
+                  renderItem={renderPost} showsVerticalScrollIndicator={false}
+                  contentContainerStyle={{ paddingBottom: 40 }}
+                  onRefresh={() => { fetchFeed(); fetchRanking(); }} refreshing={loadFeed} />
+          }
+        </View>
+
+        {/* Ranking */}
+        <View style={{ width: GRP_WIDTH, flex: 1 }}>
+          {loadRank
+            ? <ActivityIndicator color={COLORS.primary} style={{ marginTop: 32 }} />
+            : (
+              <View style={{ flex: 1 }}>
+                <View style={gvS.rankSearch}>
+                  <Ionicons name="search-outline" size={15} color={COLORS.textSubtitle} />
+                  <TextInput style={gvS.rankSearchInput} value={rankSearch}
+                    onChangeText={t => { setRankSearch(t); setShowAll(false); }}
+                    placeholder="Buscar membro..." placeholderTextColor={COLORS.textSubtitle} />
+                  {rankSearch.length > 0 && (
+                    <TouchableOpacity onPress={() => setRankSearch('')}>
+                      <Ionicons name="close-circle" size={15} color={COLORS.textSubtitle} />
                     </TouchableOpacity>
                   )}
-                  {userBeyondLimit && userEntry && (
+                </View>
+                <FlatList
+                  data={visibleMembers}
+                  keyExtractor={item => item.user_id}
+                  renderItem={({ item }) => {
+                    const pos = filteredMembers.indexOf(item) + 1;
+                    return <RankingItem item={item} position={pos} isCurrentUser={item.user_id === userId} />;
+                  }}
+                  ListEmptyComponent={<EmptyState icon="trophy-outline" message="Nenhum membro encontrado." />}
+                  ListFooterComponent={() => (
                     <View>
-                      <View style={gvS.userDivider}>
-                        <View style={gvS.divLine} /><Text style={gvS.divLabel}>sua posição</Text><View style={gvS.divLine} />
-                      </View>
-                      <RankingItem item={userEntry} position={userPosition} isCurrentUser />
+                      {!showAll && filteredMembers.length > RANK_PAGE_SIZE && (
+                        <TouchableOpacity style={gvS.showMore} onPress={() => setShowAll(true)}>
+                          <Text style={gvS.showMoreText}>Mostrar mais ({filteredMembers.length - RANK_PAGE_SIZE} restantes)</Text>
+                        </TouchableOpacity>
+                      )}
+                      {userBeyondLimit && userEntry && (
+                        <View>
+                          <View style={gvS.userDivider}>
+                            <View style={gvS.divLine} /><Text style={gvS.divLabel}>sua posição</Text><View style={gvS.divLine} />
+                          </View>
+                          <RankingItem item={userEntry} position={userPosition} isCurrentUser />
+                        </View>
+                      )}
+                      <View style={{ height: 40 }} />
                     </View>
                   )}
-                  <View style={{ height: 40 }} />
-                </View>
-              )}
-              showsVerticalScrollIndicator={false}
-            />
-          </View>
-        )
-      ) : (
-        loadFeed ? <ActivityIndicator color={COLORS.primary} style={{ marginTop: 32 }} /> :
-        posts.length === 0 ? <EmptyState icon="images-outline" message="Nenhuma postagem ainda." /> :
-        <FlatList ref={flatListRef} data={posts} keyExtractor={i => String(i.id)}
-          renderItem={renderPost} showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 40 }}
-          onRefresh={fetchFeed} refreshing={loadFeed} />
-      )}
-
+                  showsVerticalScrollIndicator={false}
+                />
+              </View>
+            )
+          }
+        </View>
+      </ScrollView>
       <TransferAdminModal visible={transferModal} members={members} currentUserId={userId}
         onConfirm={confirmDelete} onCancel={() => setTransferModal(false)} />
     </View>
@@ -1202,10 +1318,11 @@ const gvS = StyleSheet.create({
   actionBtnDangerText:  { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.danger },
   actionBtnDisabled:    { backgroundColor: COLORS.lightGray },
   actionBtnDisabledText:{ fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textSubtitle },
-  tabs:                 { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
+  tabs:                 { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: COLORS.lightGray, position: 'relative' },
   tab:                  { flex: 1, paddingVertical: 12, alignItems: 'center' },
   tabActive:            { borderBottomWidth: 2, borderBottomColor: COLORS.primary },
   tabText:              { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textSubtitle },
+  tabUnderline:         { position: 'absolute', bottom: 0, height: 2, backgroundColor: COLORS.primary, borderRadius: 1 },
   tabTextActive:        { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.primary },
   rankSearch:           { flexDirection: 'row', alignItems: 'center', gap: 8, margin: SPACING.sm, backgroundColor: '#F4F4F4', borderRadius: RADIUS.full, paddingHorizontal: 12, paddingVertical: 7 },
   rankSearchInput:      { flex: 1, fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textStrong, padding: 0 },

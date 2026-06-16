@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
 
   featureList:      { width: '100%', maxWidth: 340, gap: 8, marginBottom: 14 },
 
-  card:             { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: RADIUS.md, padding: 10, borderWidth: 1, borderColor: COLORS.lightGray, elevation: 1 },
+  card:             { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: RADIUS.md, padding: 10, borderWidth: 1, borderColor: COLORS.lightGray, backgroundColor: '#FFFFFF', elevation: 1 },
   iconBadge:        { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   cardText:         { flex: 1 },
   cardTitle:        { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.textStrong, marginBottom: 1 },

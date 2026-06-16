@@ -133,7 +133,7 @@ export default function AddMealScreen({ navigation }) {
   const handleCapture = useCallback(async () => {
     if (!cameraRef.current) return;
     try {
-      const photo = await cameraRef.current.takePictureAsync({ quality: 0.8 });
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.5 });
       setCapturedUri(photo.uri);
     } catch {
       Alert.alert('Erro', 'Não foi possível capturar a foto.');
@@ -148,7 +148,7 @@ export default function AddMealScreen({ navigation }) {
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
-      allowsEditing: true, aspect: [1, 1], quality: 0.8,
+      allowsEditing: true, aspect: [1, 1], quality: 0.5,
     });
     if (!result.canceled) {
       setConfirmedUri(result.assets[0].uri);
@@ -172,13 +172,29 @@ export default function AddMealScreen({ navigation }) {
     if (!confirmedUri || publishing) return;
     setPublishing(true);
     try {
-      const response = await fetch(confirmedUri);
-      const blob     = await response.blob();
-      const arrayBuf = await new Response(blob).arrayBuffer();
+      const bytes = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.onload = () => {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const base64 = reader.result.split(',')[1];
+            const binary = atob(base64);
+            const arr = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) arr[i] = binary.charCodeAt(i);
+            resolve(arr);
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(xhr.response);
+        };
+        xhr.onerror = reject;
+        xhr.open('GET', confirmedUri);
+        xhr.responseType = 'blob';
+        xhr.send();
+      });
       const filePath = `${userId}/${Date.now()}.jpg`;
 
       const { error: uploadErr } = await supabase.storage
-        .from('posts').upload(filePath, arrayBuf, { contentType: 'image/jpeg', upsert: false });
+        .from('posts').upload(filePath, bytes, { contentType: 'image/jpeg', upsert: false });
       if (uploadErr) throw uploadErr;
 
       const { data: urlData } = supabase.storage.from('posts').getPublicUrl(filePath);

@@ -4,7 +4,7 @@
 //   - BUG 4: fetchPosts limpa a lista antes de setar (evita duplicate keys)
 //   - BUG 2: comentários sincronizados via Supabase Realtime por canal por post
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { supabase } from '../../supabase';
 
 const PAGE_SIZE = 10;
@@ -59,6 +59,32 @@ export function useFeed(currentUserId) {
     } finally {
       setLoading(false);
     }
+  }, [currentUserId]);
+
+  // ── Realtime: novos posts aparecem no topo do feed automaticamente ─────────
+  useEffect(() => {
+    const channel = supabase
+      .channel('feed_posts')
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'posts',
+      }, async (payload) => {
+        // Busca o post completo com profile e streak
+        const { data } = await supabase
+          .from('posts')
+          .select('id, image_url, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak )')
+          .eq('id', payload.new.id)
+          .single();
+        if (!data) return;
+        const withLike = await enrichWithUserLikes([data], currentUserId);
+        const withStreak = await enrichWithCorrectedStreaks(withLike);
+        // Não duplica se já existe (ex: post próprio via prependPost)
+        setPosts(prev => {
+          if (prev.some(p => p.id === data.id)) return prev;
+          return [withStreak[0], ...prev];
+        });
+      })
+      .subscribe();
+    return () => supabase.removeChannel(channel);
   }, [currentUserId]);
 
   // ── Carrega mais posts (scroll infinito) ──────────────────────────────────
@@ -227,7 +253,7 @@ export function useFeed(currentUserId) {
   }, []);
 
   return {
-    posts, loading, loadingMore, hasMore,
+    posts, setPosts, loading, loadingMore, hasMore,
     fetchPosts, fetchMore,
     toggleLike,
     fetchComments,

@@ -1,27 +1,9 @@
 // src/screens/LoginScreen.js
-//
-// Equivalente ao HTML:
-//   <section class="screen auth-screen" id="login-screen">
-//
-// MVP: apenas e-mail + senha via Supabase.
-// Navegação:
-//   Login OK  → CaloricData
-//   "Cadastre-se" → Register
-
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  Image,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  SafeAreaView,
-  StatusBar,
-  KeyboardAvoidingView,
-  ScrollView,
-  Platform,
-  ActivityIndicator,
+  View, Text, Image, TextInput, TouchableOpacity,
+  StyleSheet, SafeAreaView, StatusBar,
+  KeyboardAvoidingView, ScrollView, Platform, ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
@@ -30,93 +12,63 @@ import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
 export default function LoginScreen({ navigation }) {
   const { loading, error, clearError, signInWithEmail } = useAuth();
 
-  const [email, setEmail]       = useState('');
+  const [email,    setEmail]    = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
 
   const handleLogin = async () => {
     if (!email.trim() || !password) return;
-    // Não navegamos manualmente após o login.
-    // O UserContext atualiza session+profile, o App.js detecta a mudança
-    // e troca automaticamente para o grupo correto (onboarding ou MainApp).
     await signInWithEmail(email, password);
   };
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
+          {/* Logo */}
+          <Image source={require('../../assets/images/logo.png')} style={styles.logo} resizeMode="contain" />
 
-          {/* ── Logo ──────────────────────────────────────────────────── */}
-          {/*
-              HTML: .logo-container img → max-width: 250px, margin-bottom: 24px
-          */}
-          <Image
-            source={require('../../assets/images/logo.png')}
-            style={styles.logo}
-            resizeMode="contain"
-          />
+          {/* Título */}
+          <Text style={styles.title}>Entrar</Text>
+          <Text style={styles.subtitle}>Bem-vindo de volta!</Text>
 
-          {/* ── Campo: e-mail ─────────────────────────────────────────── */}
-          {/*
-              HTML: <input type="text" placeholder="Nome de usuário ou e-mail">
-              .form-group input → padding: 14px, border: 1px solid #ccc,
-                                  border-radius: 8px, font-size: 1rem
-          */}
+          {/* E-mail */}
           <View style={styles.formGroup}>
+            <Text style={styles.label}>E-mail</Text>
             <TextInput
               style={styles.input}
-              placeholder="E-mail"
-              placeholderTextColor={COLORS.textSubtitle}
               value={email}
-              onChangeText={(t) => { setEmail(t); clearError(); }}
+              onChangeText={t => { setEmail(t); clearError?.(); }}
+              placeholder="seu@email.com"
+              placeholderTextColor={COLORS.textSubtitle}
               autoCapitalize="none"
-              autoCorrect={false}
               keyboardType="email-address"
-              returnKeyType="next"
+              autoCorrect={false}
             />
           </View>
 
-          {/* ── Campo: senha com toggle de visibilidade ───────────────── */}
-          {/*
-              HTML: <input type="password" placeholder="Senha">
-          */}
+          {/* Senha */}
           <View style={styles.formGroup}>
-            <View style={styles.inputWrapper}>
+            <Text style={styles.label}>Senha</Text>
+            <View style={styles.passwordWrap}>
               <TextInput
-                style={[styles.input, styles.inputWithIcon]}
-                placeholder="Senha"
-                placeholderTextColor={COLORS.textSubtitle}
+                style={styles.passwordInput}
                 value={password}
-                onChangeText={(t) => { setPassword(t); clearError(); }}
+                onChangeText={t => { setPassword(t); clearError?.(); }}
+                placeholder="Sua senha"
+                placeholderTextColor={COLORS.textSubtitle}
                 secureTextEntry={!showPass}
-                returnKeyType="done"
-                onSubmitEditing={handleLogin}
+                autoCorrect={false}
               />
-              <TouchableOpacity
-                style={styles.eyeBtn}
-                onPress={() => setShowPass(v => !v)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons
-                  name={showPass ? 'eye-off-outline' : 'eye-outline'}
-                  size={22}
-                  color={COLORS.textSubtitle}
-                />
+              <TouchableOpacity onPress={() => setShowPass(v => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Ionicons name={showPass ? 'eye-off-outline' : 'eye-outline'} size={20} color={COLORS.textSubtitle} />
               </TouchableOpacity>
             </View>
           </View>
 
-          {/* ── Erro inline ───────────────────────────────────────────── */}
+          {/* Erro */}
           {error ? (
             <View style={styles.errorBox}>
               <Ionicons name="alert-circle-outline" size={16} color={COLORS.danger} />
@@ -124,11 +76,7 @@ export default function LoginScreen({ navigation }) {
             </View>
           ) : null}
 
-          {/* ── Botão Entrar ──────────────────────────────────────────── */}
-          {/*
-              HTML: <button class="btn btn-primary">Entrar</button>
-              .btn-primary → background: #FE4A01, color: #FFF, font-weight: 700
-          */}
+          {/* Botão Entrar */}
           <View style={styles.formGroup}>
             <TouchableOpacity
               style={[styles.btn, styles.btnPrimary, loading && styles.btnDisabled]}
@@ -143,24 +91,22 @@ export default function LoginScreen({ navigation }) {
             </TouchableOpacity>
           </View>
 
-          {/* ── Divisor ───────────────────────────────────────────────── */}
-          {/*
-              HTML: <p class="divider">ou</p>
-              .divider → margin: 24px 0, font-weight: 700
-          */}
+          {/* Esqueci minha senha */}
+          <TouchableOpacity
+            onPress={() => navigation.navigate('ForgotPassword', { prefillEmail: email.trim() })}
+            style={styles.forgotBtn}
+          >
+            <Text style={styles.forgotText}>Esqueci minha senha</Text>
+          </TouchableOpacity>
+
+          {/* Divisor */}
           <View style={styles.dividerRow}>
             <View style={styles.dividerLine} />
             <Text style={styles.dividerText}>ou</Text>
             <View style={styles.dividerLine} />
           </View>
 
-          {/* ── Footer: link para cadastro ────────────────────────────── */}
-          {/*
-              HTML: <p class="auth-footer">
-                      Não tem uma conta? <a href="#">Cadastre-se</a>
-                    </p>
-              .auth-footer a → color: #FE4A01, font-weight: 700
-          */}
+          {/* Cadastro */}
           <View style={styles.footer}>
             <Text style={styles.footerText}>Não tem uma conta? </Text>
             <TouchableOpacity onPress={() => navigation.navigate('Register')}>
@@ -175,138 +121,37 @@ export default function LoginScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
+  safeArea:      { flex: 1, backgroundColor: COLORS.background },
+  scrollContent: { flexGrow: 1, paddingHorizontal: 28, paddingTop: 56, paddingBottom: 40 },
 
-  // .screen.auth-screen → justify-content: center, align-items: center, padding: 24px
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.xl,
-  },
+  logo:          { width: 180, height: 72, marginBottom: 40 },
 
-  // .logo-container img → max-width: 250px, margin-bottom: 24px
-  logo: {
-    width: 220,
-    height: 88,
-    marginBottom: SPACING.xl,
-  },
+  title:         { fontFamily: FONTS.bold, fontSize: 26, color: COLORS.textStrong, marginBottom: 6 },
+  subtitle:      { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle, marginBottom: 32 },
 
-  // .form-group → width: 100%, max-width: 320px, margin-bottom: 16px
-  formGroup: {
-    width: '100%',
-    maxWidth: 320,
-    marginBottom: SPACING.md,
-  },
+  formGroup:     { marginBottom: 18 },
+  label:         { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.textStrong, marginBottom: 7 },
+  input:         { borderWidth: 1, borderColor: '#E5E5E5', borderRadius: 12, paddingVertical: 14, paddingHorizontal: 16, fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textStrong, backgroundColor: '#FAFAFA' },
 
-  // .form-group input → padding: 14px, border: 1px solid #ccc, border-radius: 8px
-  input: {
-    width: '100%',
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: '#CCCCCC',
-    borderRadius: RADIUS.sm,
-    fontSize: 16,
-    fontFamily: FONTS.regular,
-    color: COLORS.textStrong,
-    backgroundColor: COLORS.background,
-  },
-  inputWrapper: {
-    position: 'relative',
-  },
-  inputWithIcon: {
-    paddingRight: 48,
-  },
-  eyeBtn: {
-    position: 'absolute',
-    right: 14,
-    top: 0,
-    bottom: 0,
-    justifyContent: 'center',
-  },
+  passwordWrap:  { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E5E5E5', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: '#FAFAFA' },
+  passwordInput: { flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textStrong },
 
-  // Erro inline
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    width: '100%',
-    maxWidth: 320,
-    marginBottom: SPACING.sm,
-    backgroundColor: '#FFF0EE',
-    borderRadius: RADIUS.sm,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderLeftWidth: 3,
-    borderLeftColor: COLORS.danger,
-  },
-  errorText: {
-    fontFamily: FONTS.regular,
-    fontSize: 13,
-    color: COLORS.danger,
-    flex: 1,
-  },
+  errorBox:      { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF2F2', borderRadius: 10, padding: 12, marginBottom: 16 },
+  errorText:     { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.danger, flex: 1 },
 
-  // .btn → padding: 14px 24px, border-radius: 12px, font-size: 1rem, font-weight: 700
-  btn: {
-    width: '100%',
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnDisabled: { opacity: 0.6 },
+  btn:           { paddingVertical: 15, borderRadius: 12, alignItems: 'center', marginTop: 8 },
+  btnPrimary:    { backgroundColor: COLORS.primary },
+  btnDisabled:   { opacity: 0.6 },
+  btnPrimaryText:{ fontFamily: FONTS.bold, fontSize: 16, color: '#FFF' },
 
-  // .btn-primary → background: #FE4A01, color: #FFF
-  btnPrimary: {
-    backgroundColor: COLORS.primary,
-  },
-  btnPrimaryText: {
-    fontFamily: FONTS.bold,
-    fontSize: 16,
-    color: COLORS.background,
-  },
+  forgotBtn:     { alignSelf: 'center', paddingVertical: 8, marginTop: 14 },
+  forgotText:    { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.primary },
 
-  // .divider → margin: 24px 0, font-weight: 700
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '100%',
-    maxWidth: 320,
-    marginVertical: SPACING.lg,
-    gap: SPACING.sm,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#CCCCCC',
-  },
-  dividerText: {
-    fontFamily: FONTS.bold,
-    fontSize: 14,
-    color: COLORS.textSubtitle,
-  },
+  dividerRow:    { flexDirection: 'row', alignItems: 'center', marginVertical: 24 },
+  dividerLine:   { flex: 1, height: 1, backgroundColor: '#EEEEEE' },
+  dividerText:   { fontFamily: FONTS.medium, fontSize: 13, color: '#BBBBBB', marginHorizontal: 14 },
 
-  // .auth-footer → margin-top: 24px
-  footer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  footerText: {
-    fontFamily: FONTS.regular,
-    fontSize: 14,
-    color: COLORS.textSubtitle,
-  },
-  // .auth-footer a → color: #FE4A01, font-weight: 700
-  footerLink: {
-    fontFamily: FONTS.bold,
-    fontSize: 14,
-    color: COLORS.primary,
-  },
+  footer:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  footerText:    { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle },
+  footerLink:    { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.primary },
 });

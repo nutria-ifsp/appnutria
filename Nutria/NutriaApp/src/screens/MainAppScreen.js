@@ -7,10 +7,11 @@
 // que o botão + funcione independente de qual aba está ativa.
 
 import React, { useState, useEffect, useRef } from 'react';
+import { useWindowDimensions } from 'react-native';
 import {
   View, Text, TouchableOpacity, StyleSheet, Platform,
   Modal, Image, TextInput, ActivityIndicator,
-  KeyboardAvoidingView, Alert, Animated,
+  KeyboardAvoidingView, Alert, Animated, ScrollView,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -32,39 +33,101 @@ import GoalScreen          from './GoalScreen';
 import CaloricDataScreen   from './CaloricDataScreen';
 import GroupDetailScreen    from './GroupDetailScreen';
 import GroupChatScreen      from './GroupChatScreen';
+import ForgotPasswordScreen from './ForgotPasswordScreen';
+import ResetPasswordScreen  from './ResetPasswordScreen';
 import { useUser }         from '../context/UserContext';
 import { processStreak }   from '../hooks/useStreak';
 import { supabase }        from '../../supabase';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
 
 const Stack = createNativeStackNavigator();
+const SWIPE_TABS = ['feed', 'groups', 'suggestions', 'profile'];
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
+const LOGO = require('../../assets/images/logo.png');
 
-// ── Configuração das abas ─────────────────────────────────────────────────────
+// ── Configuração das abas (sem 'add' — ele vai no header agora) ───────────────
 const TABS = [
-  { key: 'feed',        icon: 'home-outline',  iconActive: 'home'   },
-  { key: 'suggestions', icon: 'bulb-outline',  iconActive: 'bulb'   },
-  { key: 'add',         icon: 'add-circle-outline', iconActive: 'add-circle-outline' },
-  { key: 'groups',      icon: 'people-outline',iconActive: 'people' },
-  { key: 'profile',     icon: 'person-outline',iconActive: 'person' },
+  { key: 'feed',        icon: 'home-outline',   iconActive: 'home',    label: 'Início'    },
+  { key: 'groups',      icon: 'people-outline', iconActive: 'people',  label: 'Grupos'    },
+  { key: 'suggestions', icon: 'bulb-outline',   iconActive: 'bulb',    label: 'Sugestões' },
+  { key: 'profile',     icon: 'person-outline', iconActive: 'person',  label: 'Perfil'    },
 ];
 
-// ── TabItem ───────────────────────────────────────────────────────────────────
-function TabItem({ tab, isActive, onPress }) {
-  const isAdd = tab.key === 'add';
+// ── AnimatedNavbar — barra flutuante; bubble e cor 100% sincronizados ────────
+function AnimatedNavbar({ navPosition, activeIndex, screenWidth, onTabPress, insets }) {
+  const NAV_MARGIN = 16;
+  const navWidth = screenWidth - NAV_MARGIN * 2;
+  const itemWidth = navWidth / TABS.length;
+
+  // Bubble desliza continuamente seguindo navPosition (0..3)
+  const bubbleTranslate = navPosition.interpolate({
+    inputRange: [0, TABS.length - 1],
+    outputRange: [0, itemWidth * (TABS.length - 1)],
+    extrapolate: 'clamp',
+  });
+
   return (
-    <TouchableOpacity
-      style={navStyles.tabItem}
-      onPress={onPress}
-      activeOpacity={0.6}
-      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-    >
-      <Ionicons
-        name={tab.icon}
-        size={isAdd ? 32 : 26}
-        color={isAdd ? COLORS.primary : isActive ? COLORS.primary : '#CCCCCC'}
-      />
-    </TouchableOpacity>
+    <View style={[navStyles.navWrapper, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <View style={navStyles.navBar}>
+        {/* Bubble único deslizante — centralizado no item */}
+        <Animated.View
+          style={[
+            navStyles.bubble,
+            {
+              width: 52,
+              left: (itemWidth - 52) / 2,
+              transform: [{ translateX: bubbleTranslate }],
+            },
+          ]}
+        />
+        {/* Ícones */}
+        {TABS.map((tab, i) => {
+          // Cor lê do MESMO navPosition com o MESMO inputRange do bubble
+          // → cor e bubble chegam exatamente juntos
+          const iconColor = navPosition.interpolate({
+            inputRange: [i - 1, i, i + 1],
+            outputRange: ['#6B7177', COLORS.primary, '#6B7177'],
+            extrapolate: 'clamp',
+          });
+          const iconScale = navPosition.interpolate({
+            inputRange: [i - 1, i, i + 1],
+            outputRange: [1, 1.12, 1],
+            extrapolate: 'clamp',
+          });
+          const isActive = activeIndex === i;
+          return (
+            <TouchableOpacity
+              key={tab.key}
+              style={[navStyles.navItem, { width: itemWidth }]}
+              onPress={() => onTabPress(tab.key)}
+              activeOpacity={0.7}
+              hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+            >
+              <Animated.View style={{ transform: [{ scale: iconScale }] }}>
+                <Animated.Text style={{ color: iconColor }}>
+                  <Ionicons name={isActive ? tab.iconActive : tab.icon} size={24} />
+                </Animated.Text>
+              </Animated.View>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+// ── TopHeader — + esquerda, logo centro, busca direita ───────────────────────
+function TopHeader({ onAdd, onSearch }) {
+  return (
+    <View style={navStyles.topHeader}>
+      <TouchableOpacity onPress={onAdd} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+        <Ionicons name="add" size={30} color={COLORS.textStrong} />
+      </TouchableOpacity>
+      <Image source={LOGO} style={navStyles.headerLogo} resizeMode="contain" />
+      <TouchableOpacity onPress={onSearch} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+        <Ionicons name="search-outline" size={26} color={COLORS.textStrong} />
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -254,49 +317,106 @@ const sheet = StyleSheet.create({
 function TabsRoot({ route }) {
   const navigation  = useNavigation();
   const insets      = useSafeAreaInsets();
+  const { width: SCREEN_WIDTH } = useWindowDimensions();
   const [activeTab, setActiveTab] = useState('feed');
-  const feedRef = useRef(null);
+  const feedRef   = useRef(null);
+  const scrollRef = useRef(null);
+
+  // navPosition = índice fracionário (0..3) — fonte única da verdade da navbar.
+  // Bubble e cor dos ícones leem deste valor → sincronia perfeita.
+  const navPosition = useRef(new Animated.Value(0)).current;
+  // Flag: true quando o movimento veio de clique (não deve reagir ao onScroll)
+  const isProgrammatic = useRef(false);
+
+  const activeIndex = SWIPE_TABS.indexOf(activeTab);
 
   useEffect(() => {
-    if (route.params?.switchTab) setActiveTab(route.params.switchTab);
+    if (route.params?.switchTab) goToTab(route.params.switchTab);
   }, [route.params?.switchTab]);
 
+  // ── Clique na navbar: anima SÓ a navbar + troca conteúdo instantânea ──────
+  const goToTab = (tabKey) => {
+    const idx = SWIPE_TABS.indexOf(tabKey);
+    if (idx < 0) return;
+    setActiveTab(tabKey);
+    // Marca como programático para o onScroll ignorar durante a troca
+    isProgrammatic.current = true;
+    // Conteúdo troca SEM animação de slide
+    scrollRef.current?.scrollTo({ x: idx * SCREEN_WIDTH, animated: false });
+    // Navbar anima suavemente até o índice alvo
+    Animated.timing(navPosition, {
+      toValue: idx,
+      duration: 280,
+      useNativeDriver: true,
+    }).start(() => { isProgrammatic.current = false; });
+  };
+
   const handlePublished = (newPost) => {
-    // Garante que o feed mostra o novo post e vai para a aba feed
-    setActiveTab('feed');
+    goToTab('feed');
     feedRef.current?.prependPost(newPost);
   };
 
-  const renderActiveTab = () => {
-    switch (activeTab) {
-      case 'feed':        return <FeedTab navigation={navigation} feedRef={feedRef} />;
-      case 'suggestions': return <SuggestionsTab />;
-      case 'groups':      return <GroupsTab navigation={navigation} />;
-      case 'profile':     return <ProfileTab navigation={navigation} />;
-      default:            return <FeedTab navigation={navigation} feedRef={feedRef} />;
-    }
+  // ── Scroll manual: o gesto controla a navbar em tempo real ────────────────
+  const handleScroll = (e) => {
+    if (isProgrammatic.current) return; // ignora durante clique
+    const x = e.nativeEvent.contentOffset.x;
+    navPosition.setValue(x / SCREEN_WIDTH);
+  };
+
+  const handleScrollEnd = (e) => {
+    const x = e.nativeEvent.contentOffset.x;
+    const idx = Math.round(x / SCREEN_WIDTH);
+    const tab = SWIPE_TABS[idx] ?? 'feed';
+    if (tab !== activeTab) setActiveTab(tab);
   };
 
   return (
     <View style={[styles.safeArea, { paddingTop: insets.top }]}>
       <View style={styles.container}>
+
+        {/* Header superior: + | logo | busca */}
+        <TopHeader
+          onAdd={() => navigation.navigate('AddMeal')}
+          onSearch={() => navigation.navigate('Search')}
+        />
+
         <View style={styles.content}>
-          {renderActiveTab()}
+          <ScrollView
+            ref={scrollRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={handleScroll}
+            onMomentumScrollEnd={handleScrollEnd}
+            directionalLockEnabled
+            decelerationRate="fast"
+            style={{ flex: 1 }}
+          >
+            <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
+              <FeedTab navigation={navigation} feedRef={feedRef} />
+            </View>
+            <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
+              <GroupsTab navigation={navigation} />
+            </View>
+            <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
+              <SuggestionsTab />
+            </View>
+            <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
+              <ProfileTab navigation={navigation} />
+            </View>
+          </ScrollView>
         </View>
 
-        {/* Bottom nav */}
-        <View style={[navStyles.bottomNav, { paddingBottom: insets.bottom, height: 54 + insets.bottom }]}>
-          {TABS.map(tab => (
-            <TabItem
-              key={tab.key}
-              tab={tab}
-              isActive={activeTab === tab.key}
-              onPress={() => tab.key === 'add' ? navigation.navigate('AddMeal') : setActiveTab(tab.key)}
-            />
-          ))}
-        </View>
+        {/* Navbar animada — lê navPosition (índice fracionário) */}
+        <AnimatedNavbar
+          navPosition={navPosition}
+          activeIndex={activeIndex}
+          screenWidth={SCREEN_WIDTH}
+          onTabPress={goToTab}
+          insets={insets}
+        />
       </View>
-
     </View>
   );
 }
@@ -336,23 +456,59 @@ const styles = StyleSheet.create({
 });
 
 const navStyles = StyleSheet.create({
-  bottomNav: {
+  // ── Header superior ──────────────────────────────────────────────
+  topHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.lightGray,
+    backgroundColor: COLORS.background,
+  },
+  headerLogo: { height: 30, width: 110 },
+
+  // ── Navbar flutuante moderna ─────────────────────────────────────
+  navWrapper: {
     position: 'absolute',
     bottom: 0, left: 0, right: 0,
-    backgroundColor: COLORS.background,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 12,
-    paddingHorizontal: 20,
+    backgroundColor: 'transparent',
+    paddingTop: 6,
+    paddingHorizontal: 16,
   },
-  tabItem: {
-    flex: 1, alignItems: 'center', justifyContent: 'center', height: '100%',
+  navBar: {
+    flexDirection: 'row',
+    height: 60,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    elevation: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.04)',
+  },
+  itemPill: {
+    position: 'absolute',
+    width: 52,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FFF1EB',
+  },
+  bubble: {
+    position: 'absolute',
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FFF1EB',
+    top: 8,
+  },
+  navItem: {
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

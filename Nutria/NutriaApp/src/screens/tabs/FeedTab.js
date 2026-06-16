@@ -2,7 +2,7 @@
 //
 // ⚠️  REGRA PERMANENTE — nenhum componente auxiliar declarado dentro desta função.
 
-import React, { useEffect, useRef, useImperativeHandle } from 'react';
+import React, { useEffect, useRef, useImperativeHandle, useCallback } from 'react';
 import {
   View, Text, FlatList, StyleSheet, ActivityIndicator,
   KeyboardAvoidingView, Platform, Image, TouchableOpacity,
@@ -45,7 +45,7 @@ function FeedPostCard({
   currentUserId, currentUserAvatar,
   onLike, onAddComment, onFetchComments,
   onSubscribeToComments, onUnsubscribeFromComments,
-  onProfilePress,
+  onProfilePress, onDeletePost,
 }) {
   return (
     <PostCard
@@ -60,6 +60,7 @@ function FeedPostCard({
       flatListRef={flatListRef}
       postIndex={index}
       onProfilePress={onProfilePress}
+      onDeletePost={onDeletePost}
     />
   );
 }
@@ -83,6 +84,11 @@ export default function FeedTab({ navigation, feedRef }) {
   } = useFeed(userId);
 
   useImperativeHandle(feedRef, () => ({ prependPost }), [prependPost]);
+
+  const handleDeletePost = useCallback((postId) => {
+    // Remove o post do feed imediatamente após exclusão
+    setPosts(prev => prev.filter(p => p.id !== postId));
+  }, []);
 
   useEffect(() => {
     fetchPosts();
@@ -118,6 +124,7 @@ export default function FeedTab({ navigation, feedRef }) {
       onSubscribeToComments={subscribeToComments}
       onUnsubscribeFromComments={unsubscribeFromComments}
       onProfilePress={handleProfilePress}
+      onDeletePost={handleDeletePost}
     />
   );
 
@@ -125,21 +132,6 @@ export default function FeedTab({ navigation, feedRef }) {
 
   return (
     <View style={styles.container}>
-
-      {/* ── Header ──────────────────────────────────────────────────────── */}
-      <View style={styles.header}>
-        <Image
-          source={require('../../../assets/images/logo.png')}
-          style={styles.headerLogo}
-          resizeMode="contain"
-        />
-        <TouchableOpacity
-          onPress={() => navigation.navigate('Search')}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Ionicons name="search-outline" size={26} color={COLORS.textSubtitle} />
-        </TouchableOpacity>
-      </View>
 
       {/* ── Feed ────────────────────────────────────────────────────────── */}
       <KeyboardAvoidingView
@@ -164,7 +156,7 @@ export default function FeedTab({ navigation, feedRef }) {
             ListEmptyComponent={EmptyFeed}
             ListFooterComponent={<ListFooter loadingMore={loadingMore} />}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={posts.length === 0 && styles.emptyList}
+            contentContainerStyle={posts.length === 0 ? styles.emptyList : { paddingBottom: 110 }}
           />
         )}
       </KeyboardAvoidingView>

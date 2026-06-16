@@ -17,6 +17,8 @@ import CaloricDataScreen  from './src/screens/CaloricDataScreen';
 import WelcomeScreen      from './src/screens/WelcomeScreen';
 import ProfilePicScreen   from './src/screens/ProfilePicScreen';
 import MainAppScreen      from './src/screens/MainAppScreen';
+import ForgotPasswordScreen from './src/screens/ForgotPasswordScreen';
+import ResetPasswordScreen  from './src/screens/ResetPasswordScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -79,8 +81,10 @@ function AppNavigator() {
           <>
             <Stack.Screen name="Onboarding1"  component={Onboarding1Screen} />
             <Stack.Screen name="Onboarding2"  component={Onboarding2Screen} />
-            <Stack.Screen name="Login"        component={LoginScreen} />
-            <Stack.Screen name="Register"     component={RegisterScreen} />
+            <Stack.Screen name="Login"           component={LoginScreen} />
+            <Stack.Screen name="Register"         component={RegisterScreen} />
+            <Stack.Screen name="ForgotPassword"   component={ForgotPasswordScreen} options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="ResetPassword"    component={ResetPasswordScreen}  options={{ animation: 'slide_from_right' }} />
           </>
         )}
 

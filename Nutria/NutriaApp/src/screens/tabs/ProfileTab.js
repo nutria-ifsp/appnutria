@@ -206,12 +206,12 @@ function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateDat
           <View style={drawerStyles.divider} />
 
           {/* Premium */}
-          <TouchableOpacity style={[drawerStyles.item, drawerStyles.itemPremium]} onPress={onPremium}>
-            <View style={[drawerStyles.itemIcon, { backgroundColor: 'rgba(255,255,255,0.18)' }]}>
-              <Ionicons name="star" size={20} color="#FFD700" />
+          <TouchableOpacity style={drawerStyles.item} onPress={onPremium}>
+            <View style={[drawerStyles.itemIcon, { backgroundColor: '#F3EEFF' }]}>
+              <Ionicons name="diamond-outline" size={20} color="#7C3AED" />
             </View>
-            <Text style={drawerStyles.itemTextPremium}>Assinar Premium</Text>
-            <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.6)" style={{ marginLeft: 'auto' }} />
+            <Text style={[drawerStyles.itemText, { color: '#7C3AED' }]}>Assinar Premium</Text>
+            <Ionicons name="chevron-forward" size={16} color="#7C3AED" style={{ marginLeft: 'auto' }} />
           </TouchableOpacity>
 
           <View style={drawerStyles.divider} />
@@ -399,17 +399,7 @@ export default function ProfileTab({ navigation }) {
           )}
         </View>
 
-        {/* ── Premium em destaque — sempre visível ──────────────────────── */}
-        <TouchableOpacity style={styles.premiumBanner} onPress={handlePremium} activeOpacity={0.85}>
-          <View style={styles.premiumLeft}>
-            <Ionicons name="star" size={18} color="#FFD700" />
-            <View>
-              <Text style={styles.premiumTitle}>Nutria Premium</Text>
-              <Text style={styles.premiumSub}>Desbloqueie sugestões com IA e muito mais</Text>
-            </View>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.7)" />
-        </TouchableOpacity>
+
 
         {/* ── Grid de posts ─────────────────────────────────────────────── */}
         <Text style={styles.sectionTitle}>Minhas Postagens</Text>
@@ -479,10 +469,8 @@ const styles = StyleSheet.create({
   calorieValue: { fontFamily: FONTS.bold, color: COLORS.primary },
 
   // Banner Premium — sempre visível, cor roxa de destaque
-  premiumBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: SPACING.md, marginBottom: SPACING.md, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#3A1C9C' },
-  premiumLeft:   { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-  premiumTitle:  { fontFamily: FONTS.bold, fontSize: 14, color: '#FFF' },
-  premiumSub:    { fontFamily: FONTS.regular, fontSize: 11, color: 'rgba(255,255,255,0.75)', marginTop: 1 },
+  premiumBanner: { flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: SPACING.md, marginBottom: SPACING.md, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 10, backgroundColor: '#F3EEFF', borderWidth: 1, borderColor: '#DDD6FE' },
+  premiumTitle:  { fontFamily: FONTS.medium, fontSize: 13, color: '#7C3AED' },
 
   sectionTitle:     { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.textStrong, textAlign: 'center', marginBottom: SPACING.sm },
   noPostsContainer: { alignItems: 'center', paddingVertical: SPACING.xl, gap: 8 },

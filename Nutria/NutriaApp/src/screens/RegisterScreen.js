@@ -23,6 +23,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as WebBrowser from 'expo-web-browser';
 import { useAuth } from '../hooks/useAuth';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
 
@@ -128,6 +129,16 @@ export default function RegisterScreen({ navigation }) {
     };
     setFieldErrors(errs);
     return Object.values(errs).every(v => v === null);
+  };
+
+  const openTerms = async () => {
+    try {
+      await WebBrowser.openBrowserAsync(
+        'https://egoceniricvxorzeqihu.supabase.co/storage/v1/object/public/public-assets/TC-PP%20NUTRIA.pdf'
+      );
+    } catch {
+      // silencioso — falha ao abrir o navegador não deve travar o cadastro
+    }
   };
 
   const handleRegister = async () => {
@@ -287,7 +298,7 @@ export default function RegisterScreen({ navigation }) {
 
           <Text style={styles.termsText}>
             Ao se cadastrar, você concorda com nossos{' '}
-            <Text style={styles.termsLink}>Termos de Uso</Text>.
+            <Text style={styles.termsLink} onPress={openTerms}>Termos de Uso</Text>.
           </Text>
 
           <View style={styles.footer}>
