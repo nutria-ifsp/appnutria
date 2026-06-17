@@ -153,7 +153,7 @@ export default function SuggestionsTab() {
           </TouchableOpacity>
         )}
 
-        <View style={{ height: 90 }} />
+        <View style={{ height: 110 }} />
       </ScrollView>
     </Animated.View>
   );

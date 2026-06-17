@@ -6,11 +6,13 @@
 import React from 'react';
 import {
   View, Text, Image, TouchableOpacity,
-  StyleSheet, SafeAreaView, StatusBar,
+  StyleSheet, StatusBar,
 } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
 
 export default function Onboarding1Screen({ navigation }) {
+  const insets = useSafeAreaInsets();
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
@@ -26,7 +28,7 @@ export default function Onboarding1Screen({ navigation }) {
 
         <Text style={styles.tagline}>Alimentando uma vida saudável</Text>
 
-        <View style={styles.buttonRow}>
+        <View style={[styles.buttonRow, { bottom: Math.max(insets.bottom + 16, 40) }]}>
           {/* CORRIGIDO: "Pular" vai para Login, não para Onboarding2 */}
           <TouchableOpacity
             style={[styles.btn, styles.btnSecondary]}
@@ -55,7 +57,7 @@ const styles = StyleSheet.create({
   welcomeTitle:  { fontFamily: FONTS.bold, fontSize: 28, color: '#FF6600', marginBottom: SPACING.lg, textAlign: 'center' },
   logo:          { width: 250, height: 100, marginBottom: SPACING.lg },
   tagline:       { fontFamily: FONTS.regular, fontSize: 16, color: COLORS.textSubtitle, textAlign: 'center', maxWidth: 300, marginBottom: SPACING.lg },
-  buttonRow:     { position: 'absolute', bottom: 40, left: SPACING.lg, right: SPACING.lg, flexDirection: 'row', gap: 16 },
+  buttonRow:     { position: 'absolute', left: SPACING.lg, right: SPACING.lg, flexDirection: 'row', gap: 16 },
   btn:           { flex: 1, paddingVertical: 14, paddingHorizontal: 24, borderRadius: RADIUS.md, alignItems: 'center', justifyContent: 'center' },
   btnPrimary:    { backgroundColor: COLORS.primary },
   btnPrimaryText:{ fontFamily: FONTS.bold, fontSize: 16, color: COLORS.background },

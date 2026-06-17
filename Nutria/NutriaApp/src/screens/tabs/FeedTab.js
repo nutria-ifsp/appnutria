@@ -112,7 +112,9 @@ export default function FeedTab({ navigation, feedRef }) {
         flatListRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0 });
       }, 150);
     }
-  }, [posts, route.params?.scrollToPostId]);
+    // Limpa o param imediatamente para não re-triggar ao curtir/descurtir posts
+    navigation.setParams({ scrollToPostId: undefined });
+  }, [route.params?.scrollToPostId]);
 
   const handleProfilePress = (postUserId) => {
     if (!postUserId) return;

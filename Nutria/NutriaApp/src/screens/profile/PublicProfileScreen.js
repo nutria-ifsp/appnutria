@@ -135,7 +135,7 @@ export default function PublicProfileScreen({ route, navigation }) {
 
   // ── Ao clicar em post: abre o feed scrollado até aquele post ─────────────
   const handlePostPress = useCallback((post) => {
-    navigation.navigate('TabsRoot', { scrollToPostId: post.id });
+    navigation.navigate('PostDetail', { postId: post.id });
   }, [navigation]);
 
   if (loadingProfile) {
