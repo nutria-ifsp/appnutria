@@ -1531,7 +1531,7 @@ const rankS = StyleSheet.create({
   handle:     { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle },
   streakWrap: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   streakImg:  { position: 'absolute', width: 44, height: 44, resizeMode: 'contain' },
-  streakNum:  { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary, marginTop: -3, marginLeft: 3 },
+  streakNum:  { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary, marginTop: -5, marginLeft: 0 },
   streakGray: { color: '#AAAAAA' },
   removeBtn:  { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
 });

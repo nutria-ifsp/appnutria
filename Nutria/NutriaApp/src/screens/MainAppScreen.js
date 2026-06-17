@@ -28,6 +28,7 @@ import PostDetailScreen    from './profile/PostDetailScreen';
 import FollowListScreen    from './profile/FollowListScreen';
 import SearchScreen        from './SearchScreen';
 import AddMealScreen       from './AddMealScreen';
+import AddCaptionScreen    from './AddCaptionScreen';
 import EditProfileScreen   from './EditProfileScreen';
 import GoalScreen          from './GoalScreen';
 import CaloricDataScreen   from './CaloricDataScreen';
@@ -439,7 +440,8 @@ export default function MainAppScreen() {
       <Stack.Screen name="PostDetail"    component={PostDetailScreen} />
       <Stack.Screen name="FollowList"    component={FollowListScreen} />
       <Stack.Screen name="Search"        component={SearchScreen} options={{ animation: 'fade' }} />
-      <Stack.Screen name="AddMeal"        component={AddMealScreen} options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="AddMeal"        component={AddMealScreen} options={{ animation: 'fade', animationDuration: 250 }} />
+      <Stack.Screen name="AddCaption"     component={AddCaptionScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="EditProfile"    component={EditProfileScreen} options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="Goal"            component={GoalScreen} />
       <Stack.Screen name="CaloricData"     component={CaloricDataScreen} />

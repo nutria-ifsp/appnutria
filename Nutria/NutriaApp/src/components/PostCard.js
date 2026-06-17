@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
   timeAgo:             { fontFamily: FONTS.regular, fontSize: 11, color: COLORS.textSubtitle },
   streakBadge:         { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   streakImg:           { position: 'absolute', width: 46, height: 46, resizeMode: 'contain' },
-  streakNumber:        { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary, marginTop: -7, marginLeft: -2 },
+  streakNumber:        { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary, marginTop: -5, marginLeft: 0 },
   streakNumberGray:    { color: '#AAAAAA' },
   streakImgInactive:   { opacity: 0.5 },
   postImage:           { width: '100%', height: 380, backgroundColor: COLORS.lightGray },

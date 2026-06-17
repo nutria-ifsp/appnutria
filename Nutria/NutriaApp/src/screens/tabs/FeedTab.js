@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useImperativeHandle, useCallback } from 'react';
 import {
   View, Text, FlatList, StyleSheet, ActivityIndicator,
-  KeyboardAvoidingView, Platform, Image, TouchableOpacity,
+  KeyboardAvoidingView, Platform, Image, TouchableOpacity, PanResponder,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRoute } from '@react-navigation/native';
@@ -119,6 +119,28 @@ export default function FeedTab({ navigation, feedRef }) {
     navigationRef.current.push('PublicProfile', { userId: postUserId });
   };
 
+  // ── Swipe-left estilo Instagram: abre a câmera (AddMeal) ──────────────────
+  // Só dispara quando o gesto é predominantemente horizontal e para a
+  // esquerda, e com deslocamento mínimo — assim não conflita com o scroll
+  // vertical da FlatList nem com o swipe entre abas do TabsRoot (que está
+  // na Home/índice 0, então deslizar para a esquerda não tem aba à direita
+  // para revelar — é o gesto livre que aproveitamos aqui).
+  // origin: 'swipe' faz o MainAppScreen abrir com slide horizontal e permitir
+  // fechar com swipe-right de volta para a Home (gestureDirection: 'horizontal').
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gesture) => {
+        const horizontalSwipeLeft = gesture.dx < -20 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5;
+        return horizontalSwipeLeft;
+      },
+      onPanResponderRelease: (_, gesture) => {
+        if (gesture.dx < -60 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5) {
+          navigationRef.current.navigate('AddMeal', { origin: 'swipe' });
+        }
+      },
+    })
+  ).current;
+
   const renderItem = ({ item, index }) => (
     <FeedPostCard
       post={item}
@@ -139,7 +161,7 @@ export default function FeedTab({ navigation, feedRef }) {
   const keyExtractor = (item) => String(item.id);
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} {...panResponder.panHandlers}>
 
       {/* ── Feed ────────────────────────────────────────────────────────── */}
       <KeyboardAvoidingView
