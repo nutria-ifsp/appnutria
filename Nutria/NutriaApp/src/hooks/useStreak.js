@@ -32,12 +32,12 @@ export async function processStreak(userId, profile) {
   try {
     const today          = toLocalDateStr(new Date());
     const lastUpdate     = profile?.last_streak_update ?? null;
-    const currentStreak  = profile?.streak ?? 0;
+    const currentStreak  = profile?.streak == null ? null : Number(profile.streak);
 
     let newStreak;
 
-    if (!lastUpdate) {
-      // Primeiro post do usuário
+    if (currentStreak == null || currentStreak <= 0 || !lastUpdate) {
+      // Primeiro post do usuário ou perfil ainda sem streak confiável
       newStreak = 1;
     } else {
       const diffDays = daysBetween(lastUpdate, today);
@@ -65,6 +65,6 @@ export async function processStreak(userId, profile) {
     return { streak: newStreak, last_streak_update: today };
   } catch (err) {
     console.warn('useStreak.processStreak:', err.message);
-    return { streak: profile?.streak ?? 0, last_streak_update: profile?.last_streak_update ?? null };
+    return { streak: profile?.streak == null ? 0 : Number(profile.streak), last_streak_update: profile?.last_streak_update ?? null };
   }
 }

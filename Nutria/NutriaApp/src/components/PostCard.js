@@ -11,7 +11,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View, Text, Image, TouchableOpacity,
   StyleSheet, TextInput, ActivityIndicator,
-  Alert, Modal, Pressable, Animated,
+  Alert, Modal, Pressable, Animated, PanResponder,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import LottieView from 'lottie-react-native';
@@ -84,6 +84,12 @@ export default function PostCard({
   const lottieRef    = useRef(null);
   const likeAnim     = useRef(new Animated.Value(1)).current;
   const commentsAnim = useRef(new Animated.Value(0)).current;
+  const [commentsCount,   setCommentsCount]   = useState(0);
+  const imageScale   = useRef(new Animated.Value(1)).current;
+  const baseScaleRef = useRef(1);
+  const currentScaleRef = useRef(1);
+  const pinchStartDistanceRef = useRef(0);
+  const isPinchingRef = useRef(false);
   const [commentText,     setCommentText]     = useState('');
   const [submitting,      setSubmitting]      = useState(false);
 
@@ -105,6 +111,18 @@ export default function PostCard({
     return () => onUnsubscribeFromComments?.(post.id);
   }, [showComments, post.id, onSubscribeToComments, onUnsubscribeFromComments]);
 
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const { count } = await supabase
+        .from('comments')
+        .select('id', { count: 'exact', head: true })
+        .eq('post_id', post.id);
+      if (alive) setCommentsCount(count ?? 0);
+    })();
+    return () => { alive = false; };
+  }, [post.id]);
+
   // ── Scroll ao focar input ─────────────────────────────────────────────────
   const handleCommentFocus = useCallback(() => {
     if (flatListRef?.current && postIndex != null) {
@@ -120,6 +138,7 @@ export default function PostCard({
       setLoadingComments(true);
       const data = await onFetchComments(post.id);
       setComments(data);
+      setCommentsCount(data?.length ?? 0);
       setLoadingComments(false);
     }
     setShowComments(v => !v);
@@ -135,6 +154,7 @@ export default function PostCard({
         if (prev.some(c => c.id === newComment.id)) return prev;
         return [...prev, newComment];
       });
+      setCommentsCount(prev => prev + 1);
       setCommentText('');
     }
     setSubmitting(false);
@@ -165,6 +185,7 @@ export default function PostCard({
   const handleDeleteComment = useCallback(async (commentId) => {
     await supabase.from('comments').delete().eq('id', commentId);
     setComments(prev => prev.filter(c => c.id !== commentId));
+    setCommentsCount(prev => Math.max(0, prev - 1));
   }, []);
 
   // ── Curtida com animação de pulso ────────────────────────────────────────────
@@ -198,6 +219,71 @@ export default function PostCard({
       lastTapRef.current = now;
     }
   }, [post.userLiked, post.id, onLike]);
+
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+  const getTouchDistance = (touches) => {
+    if (!touches || touches.length < 2) return 0;
+    const [first, second] = touches;
+    const dx = second.pageX - first.pageX;
+    const dy = second.pageY - first.pageY;
+    return Math.sqrt(dx * dx + dy * dy);
+  };
+
+  const resetImageZoom = useCallback(() => {
+    baseScaleRef.current = 1;
+    currentScaleRef.current = 1;
+    Animated.spring(imageScale, {
+      toValue: 1,
+      tension: 70,
+      friction: 8,
+      useNativeDriver: true,
+    }).start();
+  }, [imageScale]);
+
+  const imagePanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (evt) => (evt.nativeEvent.touches?.length ?? 0) >= 2,
+      onPanResponderGrant: (evt) => {
+        const touches = evt.nativeEvent.touches ?? [];
+        if (touches.length < 2) return;
+        isPinchingRef.current = true;
+        pinchStartDistanceRef.current = getTouchDistance(touches);
+      },
+      onPanResponderMove: (evt) => {
+        const touches = evt.nativeEvent.touches ?? [];
+        if (!isPinchingRef.current || touches.length < 2) return;
+
+        const currentDistance = getTouchDistance(touches);
+        if (!pinchStartDistanceRef.current) return;
+
+        const nextScale = clamp(
+          baseScaleRef.current * (currentDistance / pinchStartDistanceRef.current),
+          1,
+          3
+        );
+        currentScaleRef.current = nextScale;
+        imageScale.setValue(nextScale);
+      },
+      onPanResponderRelease: () => {
+        if (!isPinchingRef.current) return;
+        isPinchingRef.current = false;
+
+        if (currentScaleRef.current <= 1.05) {
+          resetImageZoom();
+        } else {
+          baseScaleRef.current = currentScaleRef.current;
+        }
+      },
+      onPanResponderTerminate: () => {
+        if (!isPinchingRef.current) return;
+        isPinchingRef.current = false;
+        if (currentScaleRef.current <= 1.05) resetImageZoom();
+        else baseScaleRef.current = currentScaleRef.current;
+      },
+    })
+  ).current;
 
   return (
     <View style={styles.card}>
@@ -266,8 +352,14 @@ export default function PostCard({
       </View>
 
       {/* ── Imagem com double tap ──────────────────────────────────────── */}
-      <Pressable onPress={handleImagePress} style={{ position: 'relative' }}>
-        <Image source={{ uri: post.image_url }} style={styles.postImage} resizeMode="cover" />
+      <Pressable
+        onPress={handleImagePress}
+        style={{ position: 'relative' }}
+        {...imagePanResponder.panHandlers}
+      >
+        <Animated.View style={[styles.imageWrapper, { transform: [{ scale: imageScale }] }]}>
+          <Image source={{ uri: post.image_url }} style={styles.postImage} resizeMode="cover" />
+        </Animated.View>
         {/* Coração animado no double tap */}
         {showHeart && (
           <LottieView
@@ -370,15 +462,11 @@ export default function PostCard({
           </View>
         )}
 
-        {!showComments && (
-          <TouchableOpacity onPress={handleToggleComments}>
-            <Text style={styles.viewCommentsLink}>
-              {comments.length > 0
-                ? `Ver ${comments.length} comentário${comments.length > 1 ? 's' : ''}`
-                : 'Adicionar comentário...'}
-            </Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity onPress={handleToggleComments}>
+          <Text style={styles.viewCommentsLink}>
+            {commentsCount} comentário{commentsCount === 1 ? '' : 's'}
+          </Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -405,6 +493,7 @@ const styles = StyleSheet.create({
   streakNumber:        { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary, marginTop: -5, marginLeft: 0 },
   streakNumberGray:    { color: '#AAAAAA' },
   streakImgInactive:   { opacity: 0.5 },
+  imageWrapper:        { width: '100%', overflow: 'visible' },
   postImage:           { width: '100%', height: 380, backgroundColor: COLORS.lightGray },
   heartOverlay:        { position: 'absolute', width: 260, height: 260, top: '50%', left: '50%', marginTop: -130, marginLeft: -130, zIndex: 10 },
   footer:              { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 },

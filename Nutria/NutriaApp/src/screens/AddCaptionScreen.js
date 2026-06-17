@@ -12,7 +12,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
-import { processStreak } from '../hooks/useStreak';
 import { supabase } from '../../supabase';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
 
@@ -72,12 +71,7 @@ export default function AddCaptionScreen({ route, navigation }) {
 
       const { data: urlData } = supabase.storage.from('posts').getPublicUrl(filePath);
 
-      // 1. Atualiza o streak ANTES de inserir o post.
-      // Assim o profiles.streak já está correto quando o feed buscar o post (join).
-      const { streak: newStreak, last_streak_update } = await processStreak(userId, profile);
-      await updateProfile({ streak: newStreak, last_streak_update });
-
-      // 2. Insere o post — agora o join com profiles traz o streak atualizado
+      // 1. Insere o post — o banco atualiza o streak automaticamente via trigger
       const { error: insertErr } = await supabase.from('posts').insert({
         user_id: userId,
         image_url: urlData.publicUrl,

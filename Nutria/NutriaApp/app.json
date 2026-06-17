@@ -46,8 +46,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "acc50aba-0a75-41e2-93af-77a8fc397649"
+        "projectId": "116466b9-66e5-4888-87d4-5a056aef93d6"
       }
-    }
+    },
+    "owner": "diegodfb"
   }
 }

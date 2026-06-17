@@ -240,6 +240,7 @@ export default function ProfileTab({ navigation }) {
   const [followCounts, setFollowCounts] = useState({ followers: 0, following: 0 });
   const [postsLoading, setPostsLoading] = useState(true);
   const [menuOpen,     setMenuOpen]     = useState(false);
+  const profilePostsChannelRef = useRef(null);
 
   useEffect(() => {
     if (!session?.user?.id) return;
@@ -252,6 +253,12 @@ export default function ProfileTab({ navigation }) {
   useEffect(() => {
     const uid = session?.user?.id;
     if (!uid) return;
+
+    if (profilePostsChannelRef.current) {
+      supabase.removeChannel(profilePostsChannelRef.current);
+      profilePostsChannelRef.current = null;
+    }
+
     const channel = supabase
       .channel('profile_posts_' + uid)
       .on('postgres_changes', {
@@ -269,6 +276,7 @@ export default function ProfileTab({ navigation }) {
         setUserPosts(prev => prev.filter(p => p.id !== payload.old.id));
       })
       .subscribe();
+    profilePostsChannelRef.current = channel;
     return () => supabase.removeChannel(channel);
   }, [session?.user?.id]);
 

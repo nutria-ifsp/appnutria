@@ -97,9 +97,8 @@ export function useFollows(currentUserId) {
     setLoading(true);
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, username, avatar_url, goal, streak')
-      .ilike('username', `%${query.trim()}%`)
-      .neq('id', currentUserId)   // não retorna o próprio usuário
+      .select('id, username, full_name, avatar_url, goal, streak')
+      .or(`username.ilike.%${query.trim()}%,full_name.ilike.%${query.trim()}%`)
       .limit(20);
 
     setLoading(false);

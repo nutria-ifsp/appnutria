@@ -9,7 +9,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, Image, TouchableOpacity, StyleSheet,
-  ScrollView, ActivityIndicator,
+  ScrollView, ActivityIndicator, Dimensions, FlatList,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +20,9 @@ import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { COLORS, FONTS, SPACING, RADIUS } from '../../theme';
 
 const DEFAULT_AVATAR = require('../../../assets/images/avatar-default.png');
+const SCREEN_WIDTH   = Dimensions.get('window').width;
+const GRID_GAP       = 2;
+const GRID_ITEM_SIZE = Math.floor((SCREEN_WIDTH - GRID_GAP * 2) / 3);
 
 // ── Componentes auxiliares (fora da função principal — regra permanente) ───────
 
@@ -71,7 +74,7 @@ export default function PublicProfileScreen({ route, navigation }) {
   useEffect(() => {
     if (targetId === currentUserId) {
       // Não exibe o PublicProfile para si mesmo — vai para a aba de perfil
-      navigation.replace('TabsRoot', { switchTab: 'profile' });
+      navigation.navigate('TabsRoot', { switchTab: 'profile' });
       return;
     }
     loadAll();
@@ -228,16 +231,20 @@ export default function PublicProfileScreen({ route, navigation }) {
         </View>
 
         {/* ── Grid de posts ─────────────────────────────────────────── */}
-        <View style={gridStyles.grid}>
-          {posts.map(post => (
-            <PostGridItem key={post.id} post={post} onPress={handlePostPress} />
-          ))}
-          {posts.length === 0 && (
+        <FlatList
+          data={posts}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={({ item }) => <PostGridItem post={item} onPress={handlePostPress} />}
+          numColumns={3}
+          scrollEnabled={false}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={posts.length === 0 ? styles.noPosts : gridStyles.grid}
+          ListEmptyComponent={(
             <View style={styles.noPosts}>
               <Text style={styles.noPostsText}>Nenhuma postagem ainda.</Text>
             </View>
           )}
-        </View>
+        />
 
       </ScrollView>
     </SafeAreaView>
@@ -276,7 +283,7 @@ const styles = StyleSheet.create({
 });
 
 const gridStyles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, paddingHorizontal: 2 },
-  item: { width: '33.1%', aspectRatio: 1 },
+  grid: { paddingHorizontal: GRID_GAP, paddingTop: GRID_GAP },
+  item: { width: GRID_ITEM_SIZE, height: GRID_ITEM_SIZE, marginRight: GRID_GAP, marginBottom: GRID_GAP },
   img:  { width: '100%', height: '100%', backgroundColor: COLORS.lightGray },
 });

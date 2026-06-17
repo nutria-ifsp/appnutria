@@ -18,6 +18,7 @@ export function useFeed(currentUserId) {
 
   // Ref para guardar canais Realtime ativos por post (postId → channel)
   const realtimeChannels = useRef({});
+  const feedPostsChannel = useRef(null);
 
   // ── BUG 4 CORRIGIDO: Busca inicial com limpeza prévia ─────────────────────
   //
@@ -65,6 +66,11 @@ export function useFeed(currentUserId) {
 
   // ── Realtime: novos posts aparecem no topo / posts excluídos somem ─────────
   useEffect(() => {
+    if (feedPostsChannel.current) {
+      supabase.removeChannel(feedPostsChannel.current);
+      feedPostsChannel.current = null;
+    }
+
     const channel = supabase
       .channel('feed_posts')
       .on('postgres_changes', {
@@ -92,6 +98,8 @@ export function useFeed(currentUserId) {
         setPosts(prev => prev.filter(p => p.id !== payload.old.id));
       })
       .subscribe();
+
+    feedPostsChannel.current = channel;
     return () => supabase.removeChannel(channel);
   }, [currentUserId]);
 

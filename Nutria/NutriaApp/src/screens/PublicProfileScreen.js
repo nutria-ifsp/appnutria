@@ -211,20 +211,25 @@ export default function PublicProfileScreen({ route, navigation }) {
         )}
 
         {/* ── Grid de posts ────────────────────────────────────────────── */}
-        <View style={gridStyles.grid}>
-          {posts.map(post => (
+        <FlatList
+          data={posts}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={({ item }) => (
             <PostGridItem
-              key={post.id}
-              post={post}
+              post={item}
               onPress={(p) => navigation.navigate('TabsRoot', { scrollToPostId: p.id })}
             />
-          ))}
-          {posts.length === 0 && (
+          )}
+          numColumns={3}
+          scrollEnabled={false}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={posts.length === 0 ? styles.noPosts : gridStyles.grid}
+          ListEmptyComponent={(
             <View style={styles.noPosts}>
               <Text style={styles.noPostsText}>Nenhuma postagem ainda.</Text>
             </View>
           )}
-        </View>
+        />
 
       </ScrollView>
     </SafeAreaView>
@@ -263,7 +268,7 @@ const styles = StyleSheet.create({
 });
 
 const gridStyles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, paddingHorizontal: 2 },
-  item: { width: '33.1%', aspectRatio: 1 },
+  grid: { paddingHorizontal: 2, paddingTop: 2 },
+  item: { width: '32.9%', aspectRatio: 1, marginRight: 2, marginBottom: 2 },
   img:  { width: '100%', height: '100%', backgroundColor: COLORS.lightGray },
 });

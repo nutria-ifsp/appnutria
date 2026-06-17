@@ -7,7 +7,7 @@
 // que o botão + funcione independente de qual aba está ativa.
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useWindowDimensions } from 'react-native';
+import { useWindowDimensions, PanResponder } from 'react-native';
 import {
   View, Text, TouchableOpacity, StyleSheet, Platform,
   Modal, Image, TextInput, ActivityIndicator,
@@ -37,7 +37,6 @@ import GroupChatScreen      from './GroupChatScreen';
 import ForgotPasswordScreen from './ForgotPasswordScreen';
 import ResetPasswordScreen  from './ResetPasswordScreen';
 import { useUser }         from '../context/UserContext';
-import { processStreak }   from '../hooks/useStreak';
 import { supabase }        from '../../supabase';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
 
@@ -202,9 +201,6 @@ function NewPostSheet({ visible, onClose, onPublished }) {
         .single();
       if (insertErr) throw insertErr;
 
-      const newStreak = await processStreak(userId, profile?.streak ?? 0);
-      await updateProfile({ streak: newStreak });
-
       onPublished(newPost);
       handleClose();
     } catch (err) {
@@ -323,6 +319,7 @@ function TabsRoot({ route }) {
   const feedRef   = useRef(null);
   const groupsRef = useRef(null);
   const scrollRef = useRef(null);
+  const intentRef = useRef({});
 
   // navPosition = índice fracionário (0..3) — fonte única da verdade da navbar.
   // Bubble e cor dos ícones leem deste valor → sincronia perfeita.
@@ -380,6 +377,32 @@ function TabsRoot({ route }) {
     if (tab !== activeTab) setActiveTab(tab);
   };
 
+  const tabPanResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gesture) => {
+        const absDx = Math.abs(gesture.dx);
+        const absDy = Math.abs(gesture.dy);
+        if (absDx < 12 && absDy < 12) return false;
+
+        const horizontalClear = absDx > 20 && absDx > absDy * 1.35;
+        const verticalClear = absDy > 20 && absDy > absDx * 1.2;
+        intentRef.current = { horizontalClear, verticalClear };
+        return horizontalClear;
+      },
+      onPanResponderRelease: (_, gesture) => {
+        const absDx = Math.abs(gesture.dx);
+        const absDy = Math.abs(gesture.dy);
+        const horizontalClear = absDx > 40 && absDx > absDy * 1.35;
+        if (!horizontalClear) return;
+
+        const nextIndex = Math.max(0, Math.min(SWIPE_TABS.length - 1, activeIndex + (gesture.dx < 0 ? 1 : -1)));
+        const nextTab = SWIPE_TABS[nextIndex];
+        if (nextTab && nextTab !== activeTab) goToTab(nextTab);
+      },
+      onPanResponderTerminationRequest: () => true,
+    })
+  ).current;
+
   return (
     <View style={[styles.safeArea, { paddingTop: insets.top }]}>
       <View style={styles.container}>
@@ -391,31 +414,34 @@ function TabsRoot({ route }) {
         />
 
         <View style={styles.content}>
-          <ScrollView
-            ref={scrollRef}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            scrollEventThrottle={16}
-            onScroll={handleScroll}
-            onMomentumScrollEnd={handleScrollEnd}
-            directionalLockEnabled
-            decelerationRate="fast"
-            style={{ flex: 1 }}
-          >
-            <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-              <FeedTab navigation={navigation} feedRef={feedRef} />
-            </View>
-            <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-              <GroupsTab navigation={navigation} groupsRef={groupsRef} />
-            </View>
-            <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-              <SuggestionsTab />
-            </View>
-            <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-              <ProfileTab navigation={navigation} />
-            </View>
-          </ScrollView>
+          <View style={{ flex: 1 }} {...tabPanResponder.panHandlers}>
+            <ScrollView
+              ref={scrollRef}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={handleScroll}
+              onMomentumScrollEnd={handleScrollEnd}
+              directionalLockEnabled
+              decelerationRate="fast"
+              nestedScrollEnabled
+              style={{ flex: 1 }}
+            >
+              <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
+                <FeedTab navigation={navigation} feedRef={feedRef} />
+              </View>
+              <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
+                <GroupsTab navigation={navigation} groupsRef={groupsRef} />
+              </View>
+              <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
+                <SuggestionsTab />
+              </View>
+              <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
+                <ProfileTab navigation={navigation} />
+              </View>
+            </ScrollView>
+          </View>
         </View>
 
         {/* Navbar animada — lê navPosition (índice fracionário) */}

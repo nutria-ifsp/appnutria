@@ -5,7 +5,7 @@
 // Popup visual de streak perdida.
 // Design: badge grande centralizado, mensagem limpa, botão centralizado.
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal, View, Text, TouchableOpacity,
   StyleSheet, Animated, Image,
@@ -17,9 +17,31 @@ const STREAK_BADGE_GRAY = require('../../assets/images/streak-badge-gray.png');
 export default function StreakLostPopup({ visible, onDismiss }) {
   const scaleAnim   = useRef(new Animated.Value(0.75)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+  const [mounted, setMounted] = useState(visible);
+
+  const animateOut = (done) => {
+    Animated.parallel([
+      Animated.timing(scaleAnim, {
+        toValue: 0.96,
+        duration: 140,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0,
+        duration: 140,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setMounted(false);
+      done?.();
+    });
+  };
 
   useEffect(() => {
     if (visible) {
+      setMounted(true);
+      scaleAnim.setValue(0.75);
+      opacityAnim.setValue(0);
       Animated.parallel([
         Animated.spring(scaleAnim, {
           toValue: 1, tension: 70, friction: 8, useNativeDriver: true,
@@ -28,15 +50,18 @@ export default function StreakLostPopup({ visible, onDismiss }) {
           toValue: 1, duration: 220, useNativeDriver: true,
         }),
       ]).start();
-    } else {
-      scaleAnim.setValue(0.75);
-      opacityAnim.setValue(0);
+    } else if (mounted) {
+      animateOut();
     }
   }, [visible]);
 
+  const handleDismiss = () => animateOut(onDismiss);
+
+  if (!mounted) return null;
+
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onDismiss}>
-      <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onDismiss}>
+    <Modal visible={mounted} transparent animationType="none" onRequestClose={handleDismiss}>
+      <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={handleDismiss}>
         <Animated.View
           style={[styles.card, { transform: [{ scale: scaleAnim }], opacity: opacityAnim }]}
         >
@@ -53,7 +78,7 @@ export default function StreakLostPopup({ visible, onDismiss }) {
               Volte hoje para começar uma nova sequência!
             </Text>
 
-            <TouchableOpacity style={styles.btn} onPress={onDismiss} activeOpacity={0.85}>
+            <TouchableOpacity style={styles.btn} onPress={handleDismiss} activeOpacity={0.85}>
               <Text style={styles.btnText}>Começar de novo hoje</Text>
             </TouchableOpacity>
 

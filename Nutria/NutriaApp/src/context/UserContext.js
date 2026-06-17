@@ -80,7 +80,7 @@ export function UserProvider({ children }) {
         .single();
 
       if (error) throw error;
-      return data;
+      return normalizeProfile(data);
     } catch (err) {
       console.warn('UserContext.loadProfile:', err.message);
       return null;
@@ -99,8 +99,9 @@ export function UserProvider({ children }) {
         .single();
 
       if (error) throw error;
-      setProfile(prev => ({ ...prev, ...data }));
-      return { data };
+      const normalized = normalizeProfile(data);
+      setProfile(prev => ({ ...prev, ...normalized }));
+      return { data: normalized };
     } catch (err) {
       console.warn('UserContext.updateProfile:', err.message);
       return { error: err.message };
@@ -179,4 +180,15 @@ function uriToBase64(uri) {
     xhr.responseType = 'blob';
     xhr.send();
   });
+}
+
+function normalizeProfile(profile) {
+  if (!profile) return profile;
+
+  return {
+    ...profile,
+    streak: profile.streak == null ? null : Number(profile.streak),
+    tdee: profile.tdee == null ? null : Number(profile.tdee),
+    calorie_target: profile.calorie_target == null ? null : Number(profile.calorie_target),
+  };
 }
