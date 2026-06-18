@@ -324,6 +324,8 @@ function TabsRoot({ route }) {
   // navPosition = índice fracionário (0..3) — fonte única da verdade da navbar.
   // Bubble e cor dos ícones leem deste valor → sincronia perfeita.
   const navPosition = useRef(new Animated.Value(0)).current;
+  // Flag: true quando o movimento veio de clique (não deve reagir ao onScroll)
+  const isProgrammatic = useRef(false);
 
   const activeIndex = SWIPE_TABS.indexOf(activeTab);
 
@@ -331,7 +333,7 @@ function TabsRoot({ route }) {
     if (route.params?.switchTab) goToTab(route.params.switchTab);
   }, [route.params?.switchTab]);
 
-  // ── Clique na navbar: scroll animado — onScroll atualiza a navbar em sincronia
+  // ── Clique na navbar: troca de conteúdo instantânea + animação só da bubble
   const goToTab = (tabKey) => {
     const idx = SWIPE_TABS.indexOf(tabKey);
     if (idx < 0) return;
@@ -343,9 +345,17 @@ function TabsRoot({ route }) {
       return;
     }
 
-    // Scroll com animação — navPosition é atualizado via onScroll naturalmente,
-    // igual ao swipe. activeTab é atualizado por handleScrollEnd ao terminar.
-    scrollRef.current?.scrollTo({ x: idx * SCREEN_WIDTH, animated: true });
+    setActiveTab(tabKey);
+    // Marca como programático para o onScroll ignorar durante a troca
+    isProgrammatic.current = true;
+    // Conteúdo troca SEM animação de slide
+    scrollRef.current?.scrollTo({ x: idx * SCREEN_WIDTH, animated: false });
+    // Navbar anima suavemente até o índice alvo
+    Animated.timing(navPosition, {
+      toValue: idx,
+      duration: 280,
+      useNativeDriver: true,
+    }).start(() => { isProgrammatic.current = false; });
   };
 
   const handlePublished = (newPost) => {
@@ -353,8 +363,9 @@ function TabsRoot({ route }) {
     feedRef.current?.prependPost(newPost);
   };
 
-  // ── Scroll (swipe ou clique): atualiza navbar em tempo real ──────────────
+  // ── Scroll manual: o gesto controla a navbar em tempo real ────────────────
   const handleScroll = (e) => {
+    if (isProgrammatic.current) return; // ignora durante clique
     const x = e.nativeEvent.contentOffset.x;
     navPosition.setValue(x / SCREEN_WIDTH);
   };
@@ -421,7 +432,7 @@ function TabsRoot({ route }) {
                 <FeedTab navigation={navigation} feedRef={feedRef} />
               </View>
               <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-                <GroupsTab navigation={navigation} groupsRef={groupsRef} />
+                <GroupsTab navigation={navigation} groupsRef={groupsRef} goToTab={goToTab} />
               </View>
               <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
                 <SuggestionsTab />

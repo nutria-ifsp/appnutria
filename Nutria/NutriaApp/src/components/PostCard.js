@@ -1,25 +1,22 @@
 // src/components/PostCard.js
 //
 // ⚠️  REGRA PERMANENTE — declarado no escopo do módulo, nunca dentro de outro componente.
-//
-// SOLUÇÃO DEFINITIVA para navegação de perfil:
-// PostCard usa useNavigation() e useUser() diretamente.
-// Não depende de nenhuma prop de navegação — sem cadeia, sem closure, sem stale ref.
-// Funciona igual ao PostDetailScreen que sempre funcionou.
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View, Text, Image, TouchableOpacity,
   StyleSheet, TextInput, ActivityIndicator,
-  Alert, Modal, Pressable, Animated, PanResponder,
+  Alert, Modal, Pressable, Animated,
 } from 'react-native';
+
+import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import LottieView from 'lottie-react-native';
 import LIKE_ANIM from '../../assets/animations/like.json';
 import { COLORS, FONTS } from '../theme';
 import { supabase } from '../../supabase';
 
-const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
+const DEFAULT_AVATAR    = require('../../assets/images/avatar-default.png');
 const STREAK_BADGE      = require('../../assets/images/streak-badge.png');
 const STREAK_BADGE_GRAY = require('../../assets/images/streak-badge-gray.png');
 
@@ -75,23 +72,20 @@ export default function PostCard({
   const [loadingComments, setLoadingComments] = useState(false);
   const [menuVisible,     setMenuVisible]     = useState(false);
   const [menuPos,         setMenuPos]         = useState({ top: 0, right: 0 });
-  const [heartPos,        setHeartPos]        = useState({ x: 0, y: 0 });
   const [showHeart,       setShowHeart]       = useState(false);
   const [lottieKey,       setLottieKey]       = useState(0);
-  const menuBtnRef   = useRef(null);
-  const lastTapRef   = useRef(0);
-  const heartAnim    = useRef(new Animated.Value(0)).current;
-  const lottieRef    = useRef(null);
-  const likeAnim     = useRef(new Animated.Value(1)).current;
-  const commentsAnim = useRef(new Animated.Value(0)).current;
+  const [isZooming,       setIsZooming]       = useState(false);
   const [commentsCount,   setCommentsCount]   = useState(0);
-  const imageScale   = useRef(new Animated.Value(1)).current;
-  const baseScaleRef = useRef(1);
-  const currentScaleRef = useRef(1);
-  const pinchStartDistanceRef = useRef(0);
-  const isPinchingRef = useRef(false);
   const [commentText,     setCommentText]     = useState('');
   const [submitting,      setSubmitting]      = useState(false);
+
+  const menuBtnRef   = useRef(null);
+  const lastTapRef   = useRef(0);
+  const likeAnim     = useRef(new Animated.Value(1)).current;
+  const commentsAnim = useRef(new Animated.Value(0)).current;
+  const imageScale   = useRef(new Animated.Value(1)).current;
+  const translateX   = useRef(new Animated.Value(0)).current;
+  const translateY   = useRef(new Animated.Value(0)).current;
 
   const { profiles: author } = post;
   const authorId  = author?.id;
@@ -160,7 +154,7 @@ export default function PostCard({
     setSubmitting(false);
   }, [commentText, submitting, post.id, onAddComment]);
 
-  // ── Excluir post ────────────────────────────────────────────────────────────
+  // ── Excluir post ──────────────────────────────────────────────────────────
   const handleDeletePost = useCallback(() => {
     setMenuVisible(false);
     Alert.alert(
@@ -173,7 +167,6 @@ export default function PostCard({
           style: 'destructive',
           onPress: async () => {
             await supabase.from('posts').delete().eq('id', post.id);
-            // Notifica o pai para remover do feed
             onDeletePost?.(post.id);
           },
         },
@@ -181,14 +174,14 @@ export default function PostCard({
     );
   }, [post.id, onDeletePost]);
 
-  // ── Excluir comentário ───────────────────────────────────────────────────────
+  // ── Excluir comentário ────────────────────────────────────────────────────
   const handleDeleteComment = useCallback(async (commentId) => {
     await supabase.from('comments').delete().eq('id', commentId);
     setComments(prev => prev.filter(c => c.id !== commentId));
     setCommentsCount(prev => Math.max(0, prev - 1));
   }, []);
 
-  // ── Curtida com animação de pulso ────────────────────────────────────────────
+  // ── Curtida com animação de pulso ─────────────────────────────────────────
   const handleLikePress = useCallback(() => {
     onLike(post.id);
     likeAnim.setValue(0.7);
@@ -198,7 +191,7 @@ export default function PostCard({
     }).start();
   }, [post.id, onLike, likeAnim]);
 
-  // ── Toggle comentários com animação ──────────────────────────────────────────
+  // ── Toggle comentários com animação ───────────────────────────────────────
   const handleToggleCommentsAnimated = useCallback(() => {
     handleToggleComments();
     Animated.sequence([
@@ -207,12 +200,12 @@ export default function PostCard({
     ]).start();
   }, [handleToggleComments, commentsAnim]);
 
-  // ── Double tap — animação Lottie centralizada ────────────────────────────────
-  const handleImagePress = useCallback((e) => {
+  // ── Double tap: like ──────────────────────────────────────────────────────
+  const handleImagePress = useCallback(() => {
     const now = Date.now();
     if (now - lastTapRef.current < 300) {
       lastTapRef.current = 0;
-      setLottieKey(k => k + 1);  // força remontagem — garante frame 0
+      setLottieKey(k => k + 1);
       setShowHeart(true);
       if (!post.userLiked) onLike(post.id);
     } else {
@@ -220,73 +213,40 @@ export default function PostCard({
     }
   }, [post.userLiked, post.id, onLike]);
 
-  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  // ── Snap-back compartilhado entre pinch e pan ────────────────────────────
+  const snapBack = useCallback(() => {
+    setIsZooming(false);
+    Animated.parallel([
+      Animated.spring(imageScale, { toValue: 1, tension: 180, friction: 7, useNativeDriver: true }),
+      Animated.spring(translateX,  { toValue: 0, tension: 180, friction: 7, useNativeDriver: true }),
+      Animated.spring(translateY,  { toValue: 0, tension: 180, friction: 7, useNativeDriver: true }),
+    ]).start();
+  }, [imageScale, translateX, translateY]);
 
-  const getTouchDistance = (touches) => {
-    if (!touches || touches.length < 2) return 0;
-    const [first, second] = touches;
-    const dx = second.pageX - first.pageX;
-    const dy = second.pageY - first.pageY;
-    return Math.sqrt(dx * dx + dy * dy);
-  };
-
-  const resetImageZoom = useCallback(() => {
-    baseScaleRef.current = 1;
-    currentScaleRef.current = 1;
-    Animated.spring(imageScale, {
-      toValue: 1,
-      tension: 70,
-      friction: 8,
-      useNativeDriver: true,
-    }).start();
-  }, [imageScale]);
-
-  const imagePanResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (evt) => (evt.nativeEvent.touches?.length ?? 0) >= 2,
-      onPanResponderGrant: (evt) => {
-        const touches = evt.nativeEvent.touches ?? [];
-        if (touches.length < 2) return;
-        isPinchingRef.current = true;
-        pinchStartDistanceRef.current = getTouchDistance(touches);
-      },
-      onPanResponderMove: (evt) => {
-        const touches = evt.nativeEvent.touches ?? [];
-        if (!isPinchingRef.current || touches.length < 2) return;
-
-        const currentDistance = getTouchDistance(touches);
-        if (!pinchStartDistanceRef.current) return;
-
-        const nextScale = clamp(
-          baseScaleRef.current * (currentDistance / pinchStartDistanceRef.current),
-          1,
-          3
-        );
-        currentScaleRef.current = nextScale;
-        imageScale.setValue(nextScale);
-      },
-      onPanResponderRelease: () => {
-        if (!isPinchingRef.current) return;
-        isPinchingRef.current = false;
-
-        if (currentScaleRef.current <= 1.05) {
-          resetImageZoom();
-        } else {
-          baseScaleRef.current = currentScaleRef.current;
-        }
-      },
-      onPanResponderTerminate: () => {
-        if (!isPinchingRef.current) return;
-        isPinchingRef.current = false;
-        if (currentScaleRef.current <= 1.05) resetImageZoom();
-        else baseScaleRef.current = currentScaleRef.current;
-      },
+  // ── Pinch: escala — só ativa com 2 dedos, não compete com scroll de 1 dedo ─
+  const pinchGesture = Gesture.Pinch()
+    .runOnJS(true)
+    .onBegin(() => setIsZooming(true))
+    .onUpdate((e) => {
+      imageScale.setValue(Math.max(1, Math.min(5, e.scale)));
     })
-  ).current;
+    .onFinalize(snapBack);
+
+  // ── Pan com 2 dedos: arrasta enquanto segura o zoom ───────────────────────
+  const panGesture = Gesture.Pan()
+    .minPointers(2)
+    .runOnJS(true)
+    .onUpdate((e) => {
+      translateX.setValue(e.translationX);
+      translateY.setValue(e.translationY);
+    })
+    .onFinalize(snapBack);
+
+  // Pinch e Pan rodam simultaneamente com os 2 dedos na tela
+  const zoomGesture = Gesture.Simultaneous(pinchGesture, panGesture);
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, isZooming && styles.cardZooming]}>
 
       {/* ── Header ────────────────────────────────────────────────────── */}
       <View style={styles.header}>
@@ -351,28 +311,37 @@ export default function PostCard({
         </View>
       </View>
 
-      {/* ── Imagem com double tap ──────────────────────────────────────── */}
-      <Pressable
-        onPress={handleImagePress}
-        style={{ position: 'relative' }}
-        {...imagePanResponder.panHandlers}
-      >
-        <Animated.View style={[styles.imageWrapper, { transform: [{ scale: imageScale }] }]}>
-          <Image source={{ uri: post.image_url }} style={styles.postImage} resizeMode="cover" />
+      {/* ── Imagem: pinch para zoom, double tap para like ─────────────── */}
+      {/*
+          GestureDetector (RNGH nativo) envolve o Animated.View.
+          Gesture.Pinch() só ativa com 2 dedos — toques únicos passam direto
+          para o Pressable interno sem interferência.
+          isZooming eleva o zIndex da imagem acima do footer enquanto ampliada.
+      */}
+      <GestureDetector gesture={zoomGesture}>
+        <Animated.View
+          style={[
+            styles.imageWrapper,
+            { transform: [{ scale: imageScale }, { translateX }, { translateY }] },
+            isZooming && styles.imageWrapperZooming,
+          ]}
+        >
+          <Pressable onPress={handleImagePress}>
+            <Image source={{ uri: post.image_url }} style={styles.postImage} resizeMode="cover" />
+          </Pressable>
+          {showHeart && (
+            <LottieView
+              key={lottieKey}
+              source={LIKE_ANIM}
+              autoPlay
+              loop={false}
+              pointerEvents="none"
+              style={styles.heartOverlay}
+              onAnimationFinish={() => setShowHeart(false)}
+            />
+          )}
         </Animated.View>
-        {/* Coração animado no double tap */}
-        {showHeart && (
-          <LottieView
-            key={lottieKey}
-            source={LIKE_ANIM}
-            autoPlay
-            loop={false}
-            pointerEvents="none"
-            style={styles.heartOverlay}
-            onAnimationFinish={() => setShowHeart(false)}
-          />
-        )}
-      </Pressable>
+      </GestureDetector>
 
       {/* ── Footer ────────────────────────────────────────────────────── */}
       <View style={styles.footer}>
@@ -483,6 +452,7 @@ function formatTimeAgo(isoString) {
 
 const styles = StyleSheet.create({
   card:                { backgroundColor: COLORS.background, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray, marginBottom: 2 },
+  cardZooming:         { overflow: 'visible' },
   header:              { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10 },
   userRow:             { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar:              { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.lightGray },
@@ -493,7 +463,8 @@ const styles = StyleSheet.create({
   streakNumber:        { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary, marginTop: -5, marginLeft: 0 },
   streakNumberGray:    { color: '#AAAAAA' },
   streakImgInactive:   { opacity: 0.5 },
-  imageWrapper:        { width: '100%', overflow: 'visible' },
+  imageWrapper:        { width: '100%' },
+  imageWrapperZooming: { zIndex: 10 },
   postImage:           { width: '100%', height: 380, backgroundColor: COLORS.lightGray },
   heartOverlay:        { position: 'absolute', width: 260, height: 260, top: '50%', left: '50%', marginTop: -130, marginLeft: -130, zIndex: 10 },
   footer:              { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 },
@@ -518,3 +489,4 @@ const styles = StyleSheet.create({
   commentInputAvatar:  { width: 30, height: 30, borderRadius: 15, backgroundColor: COLORS.lightGray, flexShrink: 0 },
   commentInput:        { flex: 1, fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textStrong, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: COLORS.lightGray, borderRadius: 16 },
 });
+
