@@ -7,6 +7,7 @@ import {
   View, Text, Image, TouchableOpacity,
   StyleSheet, TextInput, ActivityIndicator,
   Alert, Modal, Pressable, Animated,
+  KeyboardAvoidingView, Platform,
 } from 'react-native';
 
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
@@ -52,6 +53,101 @@ function CommentItem({ comment, onProfilePress, currentUserId, onDelete }) {
   );
 }
 
+// ── Denúncia de post ──────────────────────────────────────────────────────────
+// Motivos curtos de propósito — lista longa polui a tela e reduz a chance
+// de a pessoa completar a denúncia.
+const REPORT_REASONS = [
+  { value: 'spam',               label: 'Spam ou propaganda' },
+  { value: 'conteudo_impropio',  label: 'Conteúdo impróprio ou ofensivo' },
+  { value: 'assedio_bullying',   label: 'Assédio ou bullying' },
+  { value: 'fora_do_tema',       label: 'Não relacionado à alimentação saudável' },
+  { value: 'outro',              label: 'Outro motivo' },
+];
+
+// ── ReportModal — fora do PostCard (regra permanente) ──────────────────────────
+function ReportModal({ visible, onClose, onSubmit, submitting }) {
+  const [reason,      setReason]      = useState(null);
+  const [description, setDescription] = useState('');
+
+  // Reseta o formulário sempre que o modal é reaberto
+  useEffect(() => {
+    if (visible) {
+      setReason(null);
+      setDescription('');
+    }
+  }, [visible]);
+
+  const handleSubmit = () => {
+    if (!reason || submitting) return;
+    onSubmit(reason, description.trim());
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
+        <View style={reportStyles.backdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <View style={reportStyles.sheet}>
+            <View style={reportStyles.handle} />
+            <Text style={reportStyles.title}>Denunciar post</Text>
+            <Text style={reportStyles.subtitle}>Por que você está denunciando esta publicação?</Text>
+
+            {REPORT_REASONS.map(r => {
+              const active = reason === r.value;
+              return (
+                <TouchableOpacity
+                  key={r.value}
+                  style={reportStyles.reasonRow}
+                  onPress={() => setReason(r.value)}
+                  activeOpacity={0.7}
+                >
+                  <View style={[reportStyles.radio, active && reportStyles.radioActive]}>
+                    {active && <View style={reportStyles.radioDot} />}
+                  </View>
+                  <Text style={reportStyles.reasonLabel}>{r.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+
+            <TextInput
+              style={reportStyles.descInput}
+              placeholder="Descreva com mais detalhes (opcional)"
+              placeholderTextColor={COLORS.textSubtitle}
+              value={description}
+              onChangeText={setDescription}
+              multiline
+              maxLength={280}
+              returnKeyType="done"
+              blurOnSubmit
+            />
+
+            <View style={reportStyles.actions}>
+              <TouchableOpacity style={reportStyles.cancelBtn} onPress={onClose} disabled={submitting}>
+                <Text style={reportStyles.cancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[reportStyles.submitBtn, !reason && reportStyles.submitBtnDisabled]}
+                onPress={handleSubmit}
+                disabled={!reason || submitting}
+                activeOpacity={0.85}
+              >
+                {submitting
+                  ? <ActivityIndicator size="small" color="#FFF" />
+                  : <Text style={reportStyles.submitText}>Enviar denúncia</Text>
+                }
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 // ── PostCard ──────────────────────────────────────────────────────────────────
 export default function PostCard({
   post,
@@ -78,6 +174,8 @@ export default function PostCard({
   const [commentsCount,   setCommentsCount]   = useState(0);
   const [commentText,     setCommentText]     = useState('');
   const [submitting,      setSubmitting]      = useState(false);
+  const [reportVisible,   setReportVisible]   = useState(false);
+  const [reportSubmitting, setReportSubmitting] = useState(false);
 
   const menuBtnRef   = useRef(null);
   const lastTapRef   = useRef(0);
@@ -173,6 +271,49 @@ export default function PostCard({
       ]
     );
   }, [post.id, onDeletePost]);
+
+  // ── Denunciar post ────────────────────────────────────────────────────────
+  const handleOpenReport = useCallback(() => {
+    setMenuVisible(false);
+    setReportVisible(true);
+  }, []);
+
+  const handleSubmitReport = useCallback(async (reason, description) => {
+    if (reportSubmitting) return;
+    setReportSubmitting(true);
+    try {
+      const { error } = await supabase.from('reports').insert({
+        post_id:     post.id,
+        reporter_id: currentUserId,
+        reason,
+        description: description || null,
+      });
+
+      if (error) {
+        if (error.code === '23505') {
+          // unique_violation — já denunciou este post antes
+          setReportVisible(false);
+          Alert.alert(
+            'Você já denunciou este post',
+            'Nossa equipe já foi notificada e está avaliando.'
+          );
+        } else {
+          Alert.alert('Não foi possível enviar', 'Tente novamente em instantes.');
+        }
+        return;
+      }
+
+      setReportVisible(false);
+      Alert.alert(
+        'Denúncia enviada',
+        'Obrigado por ajudar a manter o Nutria seguro. Nossa equipe vai analisar.'
+      );
+    } catch (err) {
+      Alert.alert('Não foi possível enviar', 'Tente novamente em instantes.');
+    } finally {
+      setReportSubmitting(false);
+    }
+  }, [post.id, currentUserId, reportSubmitting]);
 
   // ── Excluir comentário ────────────────────────────────────────────────────
   const handleDeleteComment = useCallback(async (commentId) => {
@@ -277,37 +418,43 @@ export default function PostCard({
               </Text>
             </View>
           )}
-          {isOwnPost && (
-            <View>
-              <TouchableOpacity
-                ref={menuBtnRef}
-                onPress={() => {
-                  menuBtnRef.current?.measure((fx, fy, w, h, px, py) => {
-                    setMenuPos({ top: py + h + 4, right: 12 });
-                    setMenuVisible(true);
-                  });
-                }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                style={{ padding: 4 }}
-              >
-                <Ionicons name="ellipsis-vertical" size={18} color={COLORS.textSubtitle} />
-              </TouchableOpacity>
-              <Modal
-                visible={menuVisible}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setMenuVisible(false)}
-              >
-                <Pressable style={styles.postMenuBackdrop} onPress={() => setMenuVisible(false)}>
-                  <View style={[styles.postMenu, { top: menuPos.top, right: menuPos.right }]}>
+          <View>
+            <TouchableOpacity
+              ref={menuBtnRef}
+              onPress={() => {
+                menuBtnRef.current?.measure((fx, fy, w, h, px, py) => {
+                  setMenuPos({ top: py + h + 4, right: 12 });
+                  setMenuVisible(true);
+                });
+              }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={{ padding: 4 }}
+            >
+              <Ionicons name="ellipsis-vertical" size={18} color={COLORS.textSubtitle} />
+            </TouchableOpacity>
+            <Modal
+              visible={menuVisible}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setMenuVisible(false)}
+            >
+              <Pressable style={styles.postMenuBackdrop} onPress={() => setMenuVisible(false)}>
+                <View style={[styles.postMenu, { top: menuPos.top, right: menuPos.right }]}>
+                  {isOwnPost ? (
                     <TouchableOpacity style={styles.postMenuItem} onPress={handleDeletePost}>
+                      <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
                       <Text style={styles.postMenuItemText}>Excluir post</Text>
                     </TouchableOpacity>
-                  </View>
-                </Pressable>
-              </Modal>
-            </View>
-          )}
+                  ) : (
+                    <TouchableOpacity style={styles.postMenuItem} onPress={handleOpenReport}>
+                      <Ionicons name="flag-outline" size={16} color={COLORS.textStrong} />
+                      <Text style={[styles.postMenuItemText, { color: COLORS.textStrong }]}>Denunciar post</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </Pressable>
+            </Modal>
+          </View>
         </View>
       </View>
 
@@ -437,6 +584,14 @@ export default function PostCard({
           </Text>
         </TouchableOpacity>
       </View>
+
+      {/* ── Denunciar post ────────────────────────────────────────────── */}
+      <ReportModal
+        visible={reportVisible}
+        onClose={() => setReportVisible(false)}
+        onSubmit={handleSubmitReport}
+        submitting={reportSubmitting}
+      />
     </View>
   );
 }
@@ -488,5 +643,26 @@ const styles = StyleSheet.create({
   commentInputRow:     { flexDirection: 'row', alignItems: 'center', marginTop: 8, borderTopWidth: 1, borderTopColor: COLORS.lightGray, paddingTop: 10, gap: 8 },
   commentInputAvatar:  { width: 30, height: 30, borderRadius: 15, backgroundColor: COLORS.lightGray, flexShrink: 0 },
   commentInput:        { flex: 1, fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textStrong, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: COLORS.lightGray, borderRadius: 16 },
+});
+
+// ── Estilos do modal de denúncia ────────────────────────────────────────────
+const reportStyles = StyleSheet.create({
+  backdrop:      { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
+  sheet:         { backgroundColor: COLORS.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28 },
+  handle:        { width: 40, height: 4, borderRadius: 2, backgroundColor: COLORS.lightGray, alignSelf: 'center', marginBottom: 14 },
+  title:         { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.textStrong, marginBottom: 4 },
+  subtitle:      { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle, marginBottom: 14 },
+  reasonRow:     { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  radio:         { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#CCCCCC', alignItems: 'center', justifyContent: 'center' },
+  radioActive:   { borderColor: COLORS.primary },
+  radioDot:      { width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.primary },
+  reasonLabel:   { flex: 1, fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textStrong },
+  descInput:     { marginTop: 8, minHeight: 64, maxHeight: 100, fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textStrong, backgroundColor: COLORS.lightGray, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, textAlignVertical: 'top' },
+  actions:       { flexDirection: 'row', gap: 10, marginTop: 18 },
+  cancelBtn:     { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 13, borderRadius: 12, backgroundColor: COLORS.lightGray },
+  cancelText:    { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textStrong },
+  submitBtn:     { flex: 1.4, alignItems: 'center', justifyContent: 'center', paddingVertical: 13, borderRadius: 12, backgroundColor: COLORS.danger },
+  submitBtnDisabled: { backgroundColor: '#EFB4AD' },
+  submitText:    { fontFamily: FONTS.bold, fontSize: 14, color: '#FFF' },
 });
 

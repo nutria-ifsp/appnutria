@@ -36,6 +36,7 @@ import GroupDetailScreen    from './GroupDetailScreen';
 import GroupChatScreen      from './GroupChatScreen';
 import ForgotPasswordScreen from './ForgotPasswordScreen';
 import ResetPasswordScreen  from './ResetPasswordScreen';
+import ReportsCenterScreen  from './ReportsCenterScreen';
 import { useUser }         from '../context/UserContext';
 import { supabase }        from '../../supabase';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
@@ -472,6 +473,7 @@ export default function MainAppScreen() {
       <Stack.Screen name="Goal"            component={GoalScreen} />
       <Stack.Screen name="CaloricData"     component={CaloricDataScreen} />
       <Stack.Screen name="GroupDetail"     component={GroupDetailScreen} />
+      <Stack.Screen name="ReportsCenter"   component={ReportsCenterScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen
         name="GroupChat"
         component={GroupChatScreen}

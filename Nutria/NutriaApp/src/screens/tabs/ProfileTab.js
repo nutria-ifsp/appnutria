@@ -16,6 +16,7 @@ import { useUser } from '../../context/UserContext';
 import { useAuth } from '../../hooks/useAuth';
 import { useFollows } from '../../hooks/useFollows';
 import { useStreakValidation } from '../../hooks/useStreakValidation';
+import { useAdmin } from '../../hooks/useAdmin';
 import StreakLostPopup from '../../components/StreakLostPopup';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
@@ -83,7 +84,7 @@ const DRAWER_WIDTH = SCREEN_W * 0.68;   // 68% — não cobre status bar
 const EDGE_HIT_WIDTH = 24;              // área de borda para abrir arrastando
 const SNAP_THRESHOLD = DRAWER_WIDTH * 0.3;
 
-function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateData, onPremium, onLogout, translateRef }) {
+function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateData, onPremium, onReportsCenter, isAdmin, onLogout, translateRef }) {
   const translateX = useRef(new Animated.Value(DRAWER_WIDTH)).current;
 
   // Expõe translateX para o edgePanResponder da tela pai
@@ -215,6 +216,20 @@ function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateDat
             <Ionicons name="chevron-forward" size={16} color="#7C3AED" style={{ marginLeft: 'auto' }} />
           </TouchableOpacity>
 
+          {/* Central de Denúncias — visível só para administradores */}
+          {isAdmin && (
+            <>
+              <View style={drawerStyles.divider} />
+              <TouchableOpacity style={drawerStyles.item} onPress={onReportsCenter}>
+                <View style={[drawerStyles.itemIcon, { backgroundColor: '#FDE9E1' }]}>
+                  <Ionicons name="shield-outline" size={20} color={COLORS.primary} />
+                </View>
+                <Text style={drawerStyles.itemText}>Central de Denúncias</Text>
+                <Ionicons name="chevron-forward" size={16} color={COLORS.textSubtitle} style={{ marginLeft: 'auto' }} />
+              </TouchableOpacity>
+            </>
+          )}
+
           <View style={drawerStyles.divider} />
 
           <TouchableOpacity style={drawerStyles.item} onPress={onLogout}>
@@ -235,6 +250,7 @@ export default function ProfileTab({ navigation }) {
   const { signOut }           = useAuth();
   const { fetchFollowCounts } = useFollows(session?.user?.id);
   const { validateStreak, showStreakPopup, dismissStreakPopup } = useStreakValidation();
+  const { isAdmin } = useAdmin();
 
   const [userPosts,    setUserPosts]    = useState([]);
   const [followCounts, setFollowCounts] = useState({ followers: 0, following: 0 });
@@ -333,6 +349,11 @@ export default function ProfileTab({ navigation }) {
   const handleEditProfile = () => {
     setMenuOpen(false);
     navigation?.navigate('EditProfile');
+  };
+
+  const handleReportsCenter = () => {
+    setMenuOpen(false);
+    navigation?.navigate('ReportsCenter');
   };
 
   const streak  = profile?.streak ?? 0;
@@ -477,6 +498,8 @@ export default function ProfileTab({ navigation }) {
         onChangeGoal={handleChangeGoal}
         onUpdateData={handleUpdateData}
         onPremium={handlePremium}
+        onReportsCenter={handleReportsCenter}
+        isAdmin={isAdmin}
         onLogout={handleLogout}
         translateRef={drawerTranslateRef}
       />
