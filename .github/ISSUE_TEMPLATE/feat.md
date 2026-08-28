@@ -15,4 +15,4 @@ type: Feature
 
 ## ✅ Critérios de Aceitação (Definition of Done)
 *O que precisa acontecer para considerarmos essa tarefa 100% finalizada?*
-- [ ] Ver botão X em tela Y fazendo Z.
+- [ ] Ex: Ver botão X em tela Y fazendo Z.
