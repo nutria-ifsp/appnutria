@@ -35,6 +35,33 @@ const FILTERS = [
   { key: 'dismissed', label: 'Ignoradas' },
 ];
 
+// Filtro por data de criação — presets simples, sem dependência de date
+// picker nativo (o projeto não usa nenhum até agora).
+const DATE_FILTERS = [
+  { key: 'all',   label: 'Todo período' },
+  { key: 'today', label: 'Hoje' },
+  { key: '7d',    label: 'Últimos 7 dias' },
+  { key: '30d',   label: 'Últimos 30 dias' },
+];
+
+function isWithinDateFilter(createdAt, dateFilterKey) {
+  if (dateFilterKey === 'all' || !createdAt) return true;
+
+  const created = new Date(createdAt);
+  const now     = new Date();
+
+  if (dateFilterKey === 'today') {
+    return created.getFullYear() === now.getFullYear()
+        && created.getMonth()    === now.getMonth()
+        && created.getDate()     === now.getDate();
+  }
+
+  const days = dateFilterKey === '7d' ? 7 : 30;
+  const cutoff = new Date(now);
+  cutoff.setDate(cutoff.getDate() - days);
+  return created >= cutoff;
+}
+
 // ── HeaderBar ────────────────────────────────────────────────────────────────
 function HeaderBar({ onBack }) {
   return (
@@ -49,10 +76,12 @@ function HeaderBar({ onBack }) {
 }
 
 // ── FilterTabs ───────────────────────────────────────────────────────────────
-function FilterTabs({ active, onChange, counts }) {
+// Genérico o suficiente pra servir tanto pro filtro de status quanto pro de
+// data — recebe a lista de opções em vez de usar FILTERS fixo.
+function FilterTabs({ options, active, onChange, counts, style }) {
   return (
-    <View style={styles.filterRow}>
-      {FILTERS.map(f => (
+    <View style={[styles.filterRow, style]}>
+      {options.map(f => (
         <TouchableOpacity
           key={f.key}
           style={[styles.filterChip, active === f.key && styles.filterChipActive]}
@@ -88,6 +117,14 @@ function ReportCard({ report, onViewPost, onRemovePost, onDismiss, busy }) {
   const reporter = report.reporter;
   const author   = post?.profiles;
 
+  // Post já foi removido pela moderação — não há mais imagem/post pra
+  // mostrar. Usamos o snapshot textual salvo no momento da denúncia.
+  const isResolved   = report.status === 'resolved';
+  const authorName   = isResolved
+    ? (report.post_author_username ?? 'usuário removido')
+    : (author?.username ?? 'usuário removido');
+  const captionText  = isResolved ? report.post_caption : post?.caption;
+
   return (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
@@ -95,30 +132,54 @@ function ReportCard({ report, onViewPost, onRemovePost, onDismiss, busy }) {
         <Text style={styles.dateText}>{formatDate(report.created_at)}</Text>
       </View>
 
-      <View style={styles.cardBody}>
-        <TouchableOpacity onPress={() => onViewPost(post?.image_url)} activeOpacity={0.85}>
-          <Image
-            source={post?.image_url ? { uri: post.image_url } : DEFAULT_AVATAR}
-            style={styles.postThumb}
-          />
-        </TouchableOpacity>
-
-        <View style={{ flex: 1 }}>
+      {isResolved ? (
+        // ── Card só-texto: o post e a imagem já não existem mais ──────────
+        <View style={styles.textOnlyBody}>
           <Text style={styles.metaLine}>
             <Text style={styles.metaLabel}>Autor do post: </Text>
-            {author?.username ?? 'usuário removido'}
+            {authorName}
           </Text>
           <Text style={styles.metaLine}>
             <Text style={styles.metaLabel}>Denunciado por: </Text>
             {reporter?.username ?? 'usuário removido'}
           </Text>
+          {captionText ? (
+            <Text style={styles.descriptionText} numberOfLines={2}>
+              Legenda do post: “{captionText}”
+            </Text>
+          ) : null}
           {report.description ? (
             <Text style={styles.descriptionText} numberOfLines={3}>
-              “{report.description}”
+              Detalhes da denúncia: “{report.description}”
             </Text>
           ) : null}
         </View>
-      </View>
+      ) : (
+        <View style={styles.cardBody}>
+          <TouchableOpacity onPress={() => onViewPost(post?.image_url)} activeOpacity={0.85}>
+            <Image
+              source={post?.image_url ? { uri: post.image_url } : DEFAULT_AVATAR}
+              style={styles.postThumb}
+            />
+          </TouchableOpacity>
+
+          <View style={{ flex: 1 }}>
+            <Text style={styles.metaLine}>
+              <Text style={styles.metaLabel}>Autor do post: </Text>
+              {authorName}
+            </Text>
+            <Text style={styles.metaLine}>
+              <Text style={styles.metaLabel}>Denunciado por: </Text>
+              {reporter?.username ?? 'usuário removido'}
+            </Text>
+            {report.description ? (
+              <Text style={styles.descriptionText} numberOfLines={3}>
+                “{report.description}”
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      )}
 
       {report.status === 'pending' ? (
         <View style={styles.actionsRow}>
@@ -142,12 +203,12 @@ function ReportCard({ report, onViewPost, onRemovePost, onDismiss, busy }) {
       ) : (
         <View style={styles.resolvedTag}>
           <Ionicons
-            name={report.status === 'resolved' ? 'checkmark-circle' : 'close-circle-outline'}
+            name={isResolved ? 'checkmark-circle' : 'close-circle-outline'}
             size={14}
-            color={report.status === 'resolved' ? COLORS.secondary : COLORS.textSubtitle}
+            color={isResolved ? COLORS.secondary : COLORS.textSubtitle}
           />
           <Text style={styles.resolvedTagText}>
-            {report.status === 'resolved' ? 'Post removido' : 'Denúncia ignorada'}
+            {isResolved ? 'Post removido' : 'Denúncia ignorada'}
           </Text>
         </View>
       )}
@@ -156,10 +217,15 @@ function ReportCard({ report, onViewPost, onRemovePost, onDismiss, busy }) {
 }
 
 // ── EmptyState ───────────────────────────────────────────────────────────────
-function EmptyState({ filter }) {
-  const msg = filter === 'pending'
-    ? 'Nenhuma denúncia pendente. Tudo em ordem! 🎉'
-    : 'Nenhuma denúncia por aqui ainda.';
+function EmptyState({ filter, filteredByDate }) {
+  let msg;
+  if (filteredByDate) {
+    msg = 'Nenhuma denúncia neste período. Tente ampliar o filtro de data.';
+  } else if (filter === 'pending') {
+    msg = 'Nenhuma denúncia pendente. Tudo em ordem! 🎉';
+  } else {
+    msg = 'Nenhuma denúncia por aqui ainda.';
+  }
   return (
     <View style={styles.emptyContainer}>
       <Ionicons name="shield-checkmark-outline" size={40} color={COLORS.lightGray} />
@@ -175,6 +241,7 @@ export default function ReportsCenterScreen({ navigation }) {
   const adminId = session?.user?.id;
 
   const [filter,      setFilter]      = useState('pending');
+  const [dateFilter,  setDateFilter]  = useState('all');
   const [reports,     setReports]     = useState([]);
   const [loading,     setLoading]     = useState(true);
   const [busyId,      setBusyId]      = useState(null);
@@ -186,6 +253,7 @@ export default function ReportsCenterScreen({ navigation }) {
       .from('reports')
       .select(`
         id, reason, description, status, created_at, post_id,
+        post_author_username, post_caption,
         reporter:profiles!reports_reporter_id_fkey ( id, username, avatar_url ),
         posts ( id, image_url, caption, profiles ( id, username, avatar_url ) )
       `)
@@ -205,6 +273,10 @@ export default function ReportsCenterScreen({ navigation }) {
     if (isAdmin) fetchReports(filter);
   }, [isAdmin, filter, fetchReports]);
 
+  // Denúncias já filtradas por status (na query) e agora também por data
+  // de criação, aplicado no cliente sobre o que já veio do servidor.
+  const visibleReports = reports.filter(r => isWithinDateFilter(r.created_at, dateFilter));
+
   // ── Remover post denunciado ────────────────────────────────────────────────
   const handleRemovePost = useCallback((reportId, postId) => {
     Alert.alert(
@@ -218,17 +290,27 @@ export default function ReportsCenterScreen({ navigation }) {
           onPress: async () => {
             setBusyId(reportId);
             try {
+              // IMPORTANTE: marca as denúncias como resolvidas ANTES de
+              // apagar o post. A FK post_id -> posts é ON DELETE SET NULL,
+              // então depois de apagar o post o post_id vira NULL e não
+              // dá mais pra filtrar "todas as denúncias pendentes deste
+              // post" — precisa ser feito nessa ordem.
               if (postId) {
+                await supabase
+                  .from('reports')
+                  .update({ status: 'resolved', resolved_at: new Date().toISOString(), resolved_by: adminId })
+                  .eq('post_id', postId)
+                  .eq('status', 'pending');
+
                 await supabase.from('posts').delete().eq('id', postId);
+              } else {
+                // Post já não existe mais por algum outro motivo — resolve
+                // só esta denúncia mesmo assim.
+                await supabase
+                  .from('reports')
+                  .update({ status: 'resolved', resolved_at: new Date().toISOString(), resolved_by: adminId })
+                  .eq('id', reportId);
               }
-              // O post pode não existir mais (já removido) — marcamos como
-              // resolvida de qualquer forma, e o mesmo vale para outras
-              // denúncias pendentes do mesmo post.
-              await supabase
-                .from('reports')
-                .update({ status: 'resolved', resolved_at: new Date().toISOString(), resolved_by: adminId })
-                .eq('post_id', postId)
-                .eq('status', 'pending');
               setReports(prev => prev.filter(r => r.id !== reportId));
             } catch (err) {
               Alert.alert('Erro', 'Não foi possível remover o post. Tente novamente.');
@@ -284,7 +366,8 @@ export default function ReportsCenterScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <HeaderBar onBack={() => navigation.goBack()} />
-      <FilterTabs active={filter} onChange={setFilter} />
+      <FilterTabs options={FILTERS} active={filter} onChange={setFilter} />
+      <FilterTabs options={DATE_FILTERS} active={dateFilter} onChange={setDateFilter} style={{ paddingBottom: 10 }} />
 
       {loading ? (
         <View style={styles.centerLoader}>
@@ -292,7 +375,7 @@ export default function ReportsCenterScreen({ navigation }) {
         </View>
       ) : (
         <FlatList
-          data={reports}
+          data={visibleReports}
           keyExtractor={(item) => String(item.id)}
           renderItem={({ item }) => (
             <ReportCard
@@ -303,8 +386,8 @@ export default function ReportsCenterScreen({ navigation }) {
               onDismiss={handleDismiss}
             />
           )}
-          contentContainerStyle={reports.length === 0 ? { flex: 1 } : styles.listContent}
-          ListEmptyComponent={<EmptyState filter={filter} />}
+          contentContainerStyle={visibleReports.length === 0 ? { flex: 1 } : styles.listContent}
+          ListEmptyComponent={<EmptyState filter={filter} filteredByDate={dateFilter !== 'all'} />}
           onRefresh={() => fetchReports(filter)}
           refreshing={loading}
         />
@@ -332,7 +415,7 @@ const styles = StyleSheet.create({
   header:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
   headerTitle:   { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong },
 
-  filterRow:     { flexDirection: 'row', gap: 8, paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
+  filterRow:     { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: SPACING.md, paddingTop: 8, paddingBottom: 2 },
   filterChip:    { paddingHorizontal: 12, paddingVertical: 7, borderRadius: RADIUS.full, backgroundColor: COLORS.lightGray },
   filterChipActive: { backgroundColor: COLORS.primary },
   filterText:    { fontFamily: FONTS.medium, fontSize: 12.5, color: COLORS.textSubtitle },
@@ -347,6 +430,7 @@ const styles = StyleSheet.create({
   dateText:      { fontFamily: FONTS.regular, fontSize: 11, color: COLORS.textSubtitle },
 
   cardBody:      { flexDirection: 'row', gap: 10 },
+  textOnlyBody:  { gap: 2 },
   postThumb:     { width: 64, height: 64, borderRadius: 10, backgroundColor: COLORS.lightGray },
   metaLine:      { fontFamily: FONTS.regular, fontSize: 12.5, color: COLORS.textStrong, marginBottom: 2 },
   metaLabel:     { fontFamily: FONTS.bold, color: COLORS.textStrong },

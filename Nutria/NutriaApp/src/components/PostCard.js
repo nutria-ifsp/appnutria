@@ -287,6 +287,11 @@ export default function PostCard({
         reporter_id: currentUserId,
         reason,
         description: description || null,
+        // Snapshot textual do post no momento da denúncia — continua
+        // disponível na Central de Denúncias mesmo depois que o post
+        // (e a imagem) forem removidos pela moderação.
+        post_author_username: author?.username ?? null,
+        post_caption:          post.caption ?? null,
       });
 
       if (error) {
