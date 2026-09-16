@@ -4,7 +4,7 @@
 // Abre como Stack screen sem animação para parecer parte da GroupsTab.
 // KeyboardAvoidingView funciona corretamente em Screen.
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View, Text, Image, TextInput, TouchableOpacity,
   FlatList, StyleSheet, ActivityIndicator,
@@ -13,14 +13,17 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
+import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
-import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
+import { FONTS, SPACING, RADIUS } from '../theme';
 
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
 
 export default function GroupChatScreen({ route, navigation }) {
   const { group } = route.params;
   const { session } = useUser();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const userId = session?.user?.id;
 
   const [messages, setMessages] = useState([]);
@@ -143,7 +146,7 @@ export default function GroupChatScreen({ route, navigation }) {
           onPress={() => navigation.goBack()}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Ionicons name="arrow-back" size={24} color={COLORS.textStrong} />
+          <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
           <Image
@@ -238,32 +241,32 @@ export default function GroupChatScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  safe:          { flex: 1, backgroundColor: COLORS.background },
+const makeStyles = (colors) => StyleSheet.create({
+  safe:          { flex: 1, backgroundColor: colors.background },
 
-  header:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
+  header:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
   headerCenter:  { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, justifyContent: 'center' },
-  headerAvatar:  { width: 30, height: 30, borderRadius: 8, backgroundColor: COLORS.lightGray },
-  headerTitle:   { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong, flexShrink: 1 },
+  headerAvatar:  { width: 30, height: 30, borderRadius: 8, backgroundColor: colors.lightGray },
+  headerTitle:   { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong, flexShrink: 1 },
 
   listContent:      { padding: 12, paddingBottom: 4 },
   listContentEmpty: { flexGrow: 1, justifyContent: 'center', padding: 12 },
   empty:         { alignItems: 'center', gap: 10 },
-  emptyText:     { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle, textAlign: 'center' },
+  emptyText:     { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle, textAlign: 'center' },
 
   rowMe:         { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 8 },
   rowThem:       { flexDirection: 'row', justifyContent: 'flex-start', marginBottom: 8, gap: 8, alignItems: 'flex-end' },
-  avatar:        { width: 30, height: 30, borderRadius: 15, backgroundColor: COLORS.lightGray },
-  balloonMe:     { maxWidth: '75%', backgroundColor: COLORS.primary, borderRadius: 18, borderBottomRightRadius: 4, paddingHorizontal: 13, paddingVertical: 9 },
-  balloonThem:   { maxWidth: '75%', backgroundColor: '#F0F0F0', borderRadius: 18, borderBottomLeftRadius: 4, paddingHorizontal: 13, paddingVertical: 9 },
+  avatar:        { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.lightGray },
+  balloonMe:     { maxWidth: '75%', backgroundColor: colors.primary, borderRadius: 18, borderBottomRightRadius: 4, paddingHorizontal: 13, paddingVertical: 9 },
+  balloonThem:   { maxWidth: '75%', backgroundColor: colors.lightGray, borderRadius: 18, borderBottomLeftRadius: 4, paddingHorizontal: 13, paddingVertical: 9 },
   sender:        { fontFamily: FONTS.bold, fontSize: 11, color: '#888', marginBottom: 2 },
   textMe:        { fontFamily: FONTS.regular, fontSize: 15, color: '#FFF', lineHeight: 21 },
-  textThem:      { fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textStrong, lineHeight: 21 },
+  textThem:      { fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, lineHeight: 21 },
   timeMe:        { fontFamily: FONTS.regular, fontSize: 10, color: 'rgba(255,255,255,0.6)', marginTop: 4, textAlign: 'right' },
   timeThem:      { fontFamily: FONTS.regular, fontSize: 10, color: '#AAA', marginTop: 4 },
 
-  bar:           { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingVertical: 10, paddingBottom: Platform.OS === 'ios' ? 28 : 12, borderTopWidth: 1, borderTopColor: COLORS.lightGray, backgroundColor: COLORS.background },
-  barInput:      { flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textStrong, backgroundColor: '#F4F4F4', borderRadius: 22, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 9, maxHeight: 120 },
-  barBtn:        { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.lightGray, alignItems: 'center', justifyContent: 'center' },
-  barBtnActive:  { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center' },
+  bar:           { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingVertical: 10, paddingBottom: Platform.OS === 'ios' ? 28 : 12, borderTopWidth: 1, borderTopColor: colors.lightGray, backgroundColor: colors.background },
+  barInput:      { flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, backgroundColor: colors.lightGray, borderRadius: 22, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 9, maxHeight: 120 },
+  barBtn:        { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.lightGray, alignItems: 'center', justifyContent: 'center' },
+  barBtnActive:  { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
 });

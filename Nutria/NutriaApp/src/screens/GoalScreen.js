@@ -7,14 +7,15 @@
 // e será usada no cálculo calórico da próxima tela.
 // Navegação: Continuar → CaloricData
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View, Text, Image, TouchableOpacity,
   StyleSheet, SafeAreaView, StatusBar, ScrollView, ActivityIndicator,
 } from 'react-native';
 import { useUser } from '../context/UserContext';
+import { useTheme } from '../context/ThemeContext';
 import { calcTMB, calcTDEE, calcTarget } from '../utils/caloricCalc';
-import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
+import { FONTS, SPACING, RADIUS } from '../theme';
 
 // Opções do protótipo:
 //   data-goal="Emagrecimento", "massa", "definir"
@@ -27,6 +28,8 @@ const GOALS = [
 export default function GoalScreen({ navigation, route }) {
   const editMode = route.params?.editMode ?? false;
   const { profile, setProfile, updateProfile } = useUser();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [saving, setSaving] = useState(false);
   // Pré-seleciona o objetivo já salvo, se houver
   const [selected, setSelected] = useState(profile?.goal ?? null);
@@ -64,7 +67,7 @@ export default function GoalScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -132,7 +135,7 @@ export default function GoalScreen({ navigation, route }) {
             activeOpacity={0.8}
           >
             {saving
-              ? <ActivityIndicator color={COLORS.background} />
+              ? <ActivityIndicator color="#FFF" />
               : <Text style={styles.btnPrimaryText}>{editMode ? 'Salvar' : 'Continuar'}</Text>
             }
           </TouchableOpacity>
@@ -143,8 +146,8 @@ export default function GoalScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea:      { flex: 1, backgroundColor: COLORS.background },
+const makeStyles = (colors) => StyleSheet.create({
+  safeArea:      { flex: 1, backgroundColor: colors.background },
   scrollContent: {
     flexGrow: 1,
     alignItems: 'center',
@@ -159,7 +162,7 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: FONTS.bold,
     fontSize: 22,
-    color: COLORS.textStrong,
+    color: colors.textStrong,
     marginBottom: SPACING.xs,
     textAlign: 'center',
   },
@@ -167,7 +170,7 @@ const styles = StyleSheet.create({
   subtitle: {
     fontFamily: FONTS.regular,
     fontSize: 15,
-    color: COLORS.textSubtitle,
+    color: colors.textSubtitle,
     marginBottom: SPACING.xl,
     textAlign: 'center',
   },
@@ -183,9 +186,9 @@ const styles = StyleSheet.create({
   goalBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.lightGray,
+    backgroundColor: colors.lightGray,
     borderWidth: 2,
-    borderColor: COLORS.lightGray,
+    borderColor: colors.lightGray,
     borderRadius: RADIUS.md,
     paddingVertical: 16,
     paddingHorizontal: SPACING.md,
@@ -194,8 +197,8 @@ const styles = StyleSheet.create({
   },
   // .goal-btn.active → background: #FFF, border-color: #FE4A01
   goalBtnActive: {
-    backgroundColor: COLORS.background,
-    borderColor: COLORS.primary,
+    backgroundColor: colors.surface,
+    borderColor: colors.primary,
   },
 
   goalEmoji: { fontSize: 22 },
@@ -204,11 +207,11 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: FONTS.medium,
     fontSize: 15,
-    color: COLORS.textSubtitle,
+    color: colors.textSubtitle,
   },
   // .goal-btn.active → color: #FE4A01
   goalLabelActive: {
-    color: COLORS.primary,
+    color: colors.primary,
     fontFamily: FONTS.bold,
   },
 
@@ -222,18 +225,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  goalRadioActive: { borderColor: COLORS.primary },
+  goalRadioActive: { borderColor: colors.primary },
   goalRadioDot: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: COLORS.primary,
+    backgroundColor: colors.primary,
   },
 
   errorText: {
     fontFamily: FONTS.regular,
     fontSize: 13,
-    color: COLORS.danger,
+    color: colors.danger,
     marginBottom: SPACING.sm,
     alignSelf: 'flex-start',
     maxWidth: 320,
@@ -247,6 +250,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  btnPrimary:     { backgroundColor: COLORS.primary },
-  btnPrimaryText: { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.background },
+  btnPrimary:     { backgroundColor: colors.primary },
+  btnPrimaryText: { fontFamily: FONTS.bold, fontSize: 16, color: '#FFF' },
 });

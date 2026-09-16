@@ -6,7 +6,7 @@
 // Se o userId recebido for o próprio usuário logado,
 // redireciona imediatamente para a aba de perfil (ProfileTab).
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, Image, TouchableOpacity, StyleSheet,
   ScrollView, ActivityIndicator, Dimensions, FlatList,
@@ -14,10 +14,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { useFollows } from '../../hooks/useFollows';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
-import { COLORS, FONTS, SPACING, RADIUS } from '../../theme';
+import { FONTS, SPACING, RADIUS } from '../../theme';
 
 const DEFAULT_AVATAR = require('../../../assets/images/avatar-default.png');
 const SCREEN_WIDTH   = Dimensions.get('window').width;
@@ -27,10 +28,12 @@ const GRID_ITEM_SIZE = Math.floor((SCREEN_WIDTH - GRID_GAP * 2) / 3);
 // ── Componentes auxiliares (fora da função principal — regra permanente) ───────
 
 function HeaderBar({ onBack, username }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.headerBar}>
       <TouchableOpacity onPress={onBack} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-        <Ionicons name="arrow-back" size={24} color={COLORS.textStrong} />
+        <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
       </TouchableOpacity>
       <Text style={styles.headerTitle}>@{username}</Text>
       <View style={{ width: 24 }} />
@@ -39,6 +42,8 @@ function HeaderBar({ onBack, username }) {
 }
 
 function StatColumn({ count, label, onPress }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <TouchableOpacity style={styles.statItem} onPress={onPress} activeOpacity={onPress ? 0.7 : 1}>
       <Text style={styles.statCount}>{count}</Text>
@@ -48,6 +53,8 @@ function StatColumn({ count, label, onPress }) {
 }
 
 function PostGridItem({ post, onPress }) {
+  const { colors } = useTheme();
+  const gridStyles = useMemo(() => makeGridStyles(colors), [colors]);
   return (
     <TouchableOpacity style={gridStyles.item} onPress={() => onPress(post)} activeOpacity={0.85}>
       <Image source={{ uri: post.image_url }} style={gridStyles.img} resizeMode="cover" />
@@ -59,6 +66,9 @@ function PostGridItem({ post, onPress }) {
 export default function PublicProfileScreen({ route, navigation }) {
   const { userId: targetId } = route.params;
   const { session } = useUser();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const gridStyles = useMemo(() => makeGridStyles(colors), [colors]);
   const currentUserId = session?.user?.id;
 
   const { fetchFollowCounts, fetchIsFollowing, toggleFollow } = useFollows(currentUserId);
@@ -142,7 +152,7 @@ export default function PublicProfileScreen({ route, navigation }) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <View style={styles.loader}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       </SafeAreaView>
     );
@@ -222,7 +232,7 @@ export default function PublicProfileScreen({ route, navigation }) {
             activeOpacity={0.8}
           >
             {followLoading
-              ? <ActivityIndicator size="small" color={isFollowing ? COLORS.textStrong : COLORS.background} />
+              ? <ActivityIndicator size="small" color={isFollowing ? colors.textStrong : '#FFF'} />
               : <Text style={[styles.followBtnText, isFollowing && styles.followBtnTextActive]}>
                   {isFollowing ? 'Seguindo' : 'Seguir'}
                 </Text>
@@ -251,39 +261,39 @@ export default function PublicProfileScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container:          { flex: 1, backgroundColor: COLORS.background },
+const makeStyles = (colors) => StyleSheet.create({
+  container:          { flex: 1, backgroundColor: colors.background },
   loader:             { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  errorText:          { fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textSubtitle },
+  errorText:          { fontFamily: FONTS.regular, fontSize: 15, color: colors.textSubtitle },
 
-  headerBar:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
-  headerTitle:        { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong },
+  headerBar:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+  headerTitle:        { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
 
   profileHeader:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingTop: SPACING.lg, paddingBottom: SPACING.sm, gap: SPACING.lg },
-  avatar:             { width: 86, height: 86, borderRadius: 43, borderWidth: 3, borderColor: COLORS.primary, backgroundColor: COLORS.lightGray },
+  avatar:             { width: 86, height: 86, borderRadius: 43, borderWidth: 3, borderColor: colors.primary, backgroundColor: colors.lightGray },
   statsRow:           { flex: 1, flexDirection: 'row', justifyContent: 'space-evenly' },
   statItem:           { alignItems: 'center' },
-  statCount:          { fontFamily: FONTS.bold, fontSize: 18, color: COLORS.textStrong },
-  statLabel:          { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle, marginTop: 2 },
+  statCount:          { fontFamily: FONTS.bold, fontSize: 18, color: colors.textStrong },
+  statLabel:          { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 2 },
 
   infoBlock:          { paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm },
-  fullName:           { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong, marginBottom: 1 },
-  username:           { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle },
-  streak:             { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.primary, marginTop: 2 },
-  goal:               { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle, marginTop: 2 },
+  fullName:           { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong, marginBottom: 1 },
+  username:           { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle },
+  streak:             { fontFamily: FONTS.medium, fontSize: 13, color: colors.primary, marginTop: 2 },
+  goal:               { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginTop: 2 },
 
   followBtnContainer: { paddingHorizontal: SPACING.md, marginBottom: SPACING.md },
-  followBtn:          { backgroundColor: COLORS.primary, paddingVertical: 9, borderRadius: RADIUS.sm, alignItems: 'center' },
-  followBtnActive:    { backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.lightGray },
-  followBtnText:      { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.background },
-  followBtnTextActive:{ color: COLORS.textStrong },
+  followBtn:          { backgroundColor: colors.primary, paddingVertical: 9, borderRadius: RADIUS.sm, alignItems: 'center' },
+  followBtnActive:    { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.lightGray },
+  followBtnText:      { fontFamily: FONTS.bold, fontSize: 14, color: '#FFF' },
+  followBtnTextActive:{ color: colors.textStrong },
 
   noPosts:            { width: '100%', alignItems: 'center', paddingVertical: SPACING.xl },
-  noPostsText:        { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle },
+  noPostsText:        { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle },
 });
 
-const gridStyles = StyleSheet.create({
+const makeGridStyles = (colors) => StyleSheet.create({
   grid: { paddingHorizontal: GRID_GAP, paddingTop: GRID_GAP },
   item: { width: GRID_ITEM_SIZE, height: GRID_ITEM_SIZE, marginRight: GRID_GAP, marginBottom: GRID_GAP },
-  img:  { width: '100%', height: '100%', backgroundColor: COLORS.lightGray },
+  img:  { width: '100%', height: '100%', backgroundColor: colors.lightGray },
 });

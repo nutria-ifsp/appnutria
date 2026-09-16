@@ -7,7 +7,7 @@
 // algum motivo alguém sem permissão navegar até aqui, o Supabase RLS
 // simplesmente não retorna nenhuma denúncia e mostramos um aviso.
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, Image, TouchableOpacity, StyleSheet,
   FlatList, ActivityIndicator, Alert, Modal, Pressable,
@@ -16,8 +16,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAdmin } from '../hooks/useAdmin';
 import { useUser } from '../context/UserContext';
+import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
-import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
+import { FONTS, SPACING, RADIUS } from '../theme';
 
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
 
@@ -64,10 +65,12 @@ function isWithinDateFilter(createdAt, dateFilterKey) {
 
 // ── HeaderBar ────────────────────────────────────────────────────────────────
 function HeaderBar({ onBack }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.header}>
       <TouchableOpacity onPress={onBack} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-        <Ionicons name="arrow-back" size={24} color={COLORS.textStrong} />
+        <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
       </TouchableOpacity>
       <Text style={styles.headerTitle}>Central de Denúncias</Text>
       <View style={{ width: 24 }} />
@@ -79,6 +82,8 @@ function HeaderBar({ onBack }) {
 // Genérico o suficiente pra servir tanto pro filtro de status quanto pro de
 // data — recebe a lista de opções em vez de usar FILTERS fixo.
 function FilterTabs({ options, active, onChange, counts, style }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={[styles.filterRow, style]}>
       {options.map(f => (
@@ -113,6 +118,8 @@ function ImagePreviewModal({ visible, uri, onClose }) {
 
 // ── ReportCard ───────────────────────────────────────────────────────────────
 function ReportCard({ report, onViewPost, onRemovePost, onDismiss, busy }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const post     = report.posts;
   const reporter = report.reporter;
   const author   = post?.profiles;
@@ -188,7 +195,7 @@ function ReportCard({ report, onViewPost, onRemovePost, onDismiss, busy }) {
             onPress={() => onDismiss(report.id)}
             disabled={busy}
           >
-            <Ionicons name="checkmark-outline" size={16} color={COLORS.textStrong} />
+            <Ionicons name="checkmark-outline" size={16} color={colors.textStrong} />
             <Text style={styles.dismissText}>Ignorar</Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -205,7 +212,7 @@ function ReportCard({ report, onViewPost, onRemovePost, onDismiss, busy }) {
           <Ionicons
             name={isResolved ? 'checkmark-circle' : 'close-circle-outline'}
             size={14}
-            color={isResolved ? COLORS.secondary : COLORS.textSubtitle}
+            color={isResolved ? colors.secondary : colors.textSubtitle}
           />
           <Text style={styles.resolvedTagText}>
             {isResolved ? 'Post removido' : 'Denúncia ignorada'}
@@ -218,6 +225,8 @@ function ReportCard({ report, onViewPost, onRemovePost, onDismiss, busy }) {
 
 // ── EmptyState ───────────────────────────────────────────────────────────────
 function EmptyState({ filter, filteredByDate }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   let msg;
   if (filteredByDate) {
     msg = 'Nenhuma denúncia neste período. Tente ampliar o filtro de data.';
@@ -228,7 +237,7 @@ function EmptyState({ filter, filteredByDate }) {
   }
   return (
     <View style={styles.emptyContainer}>
-      <Ionicons name="shield-checkmark-outline" size={40} color={COLORS.lightGray} />
+      <Ionicons name="shield-checkmark-outline" size={40} color={colors.lightGray} />
       <Text style={styles.emptyText}>{msg}</Text>
     </View>
   );
@@ -238,6 +247,8 @@ function EmptyState({ filter, filteredByDate }) {
 export default function ReportsCenterScreen({ navigation }) {
   const { isAdmin, checking } = useAdmin();
   const { session } = useUser();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const adminId = session?.user?.id;
 
   const [filter,      setFilter]      = useState('pending');
@@ -345,7 +356,7 @@ export default function ReportsCenterScreen({ navigation }) {
       <SafeAreaView style={styles.container} edges={['top']}>
         <HeaderBar onBack={() => navigation.goBack()} />
         <View style={styles.centerLoader}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       </SafeAreaView>
     );
@@ -356,7 +367,7 @@ export default function ReportsCenterScreen({ navigation }) {
       <SafeAreaView style={styles.container} edges={['top']}>
         <HeaderBar onBack={() => navigation.goBack()} />
         <View style={styles.emptyContainer}>
-          <Ionicons name="lock-closed-outline" size={40} color={COLORS.lightGray} />
+          <Ionicons name="lock-closed-outline" size={40} color={colors.lightGray} />
           <Text style={styles.emptyText}>Você não tem acesso a esta área.</Text>
         </View>
       </SafeAreaView>
@@ -371,7 +382,7 @@ export default function ReportsCenterScreen({ navigation }) {
 
       {loading ? (
         <View style={styles.centerLoader}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
         <FlatList
@@ -410,44 +421,44 @@ function formatDate(isoString) {
   });
 }
 
-const styles = StyleSheet.create({
-  container:     { flex: 1, backgroundColor: COLORS.background },
-  header:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
-  headerTitle:   { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong },
+const makeStyles = (colors) => StyleSheet.create({
+  container:     { flex: 1, backgroundColor: colors.background },
+  header:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+  headerTitle:   { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
 
   filterRow:     { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: SPACING.md, paddingTop: 8, paddingBottom: 2 },
-  filterChip:    { paddingHorizontal: 12, paddingVertical: 7, borderRadius: RADIUS.full, backgroundColor: COLORS.lightGray },
-  filterChipActive: { backgroundColor: COLORS.primary },
-  filterText:    { fontFamily: FONTS.medium, fontSize: 12.5, color: COLORS.textSubtitle },
+  filterChip:    { paddingHorizontal: 12, paddingVertical: 7, borderRadius: RADIUS.full, backgroundColor: colors.lightGray },
+  filterChipActive: { backgroundColor: colors.primary },
+  filterText:    { fontFamily: FONTS.medium, fontSize: 12.5, color: colors.textSubtitle },
   filterTextActive: { color: '#FFF' },
 
   centerLoader:  { flex: 1, justifyContent: 'center', alignItems: 'center' },
   listContent:   { padding: SPACING.md, gap: 12 },
 
-  card:          { backgroundColor: '#FFF', borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.lightGray, padding: 12, marginBottom: 12 },
+  card:          { backgroundColor: colors.surface, borderRadius: RADIUS.md, borderWidth: 1, borderColor: colors.lightGray, padding: 12, marginBottom: 12 },
   cardHeader:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  reasonBadgeText: { fontFamily: FONTS.bold, fontSize: 12.5, color: COLORS.danger },
-  dateText:      { fontFamily: FONTS.regular, fontSize: 11, color: COLORS.textSubtitle },
+  reasonBadgeText: { fontFamily: FONTS.bold, fontSize: 12.5, color: colors.danger },
+  dateText:      { fontFamily: FONTS.regular, fontSize: 11, color: colors.textSubtitle },
 
   cardBody:      { flexDirection: 'row', gap: 10 },
   textOnlyBody:  { gap: 2 },
-  postThumb:     { width: 64, height: 64, borderRadius: 10, backgroundColor: COLORS.lightGray },
-  metaLine:      { fontFamily: FONTS.regular, fontSize: 12.5, color: COLORS.textStrong, marginBottom: 2 },
-  metaLabel:     { fontFamily: FONTS.bold, color: COLORS.textStrong },
-  descriptionText: { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle, marginTop: 4, fontStyle: 'italic' },
+  postThumb:     { width: 64, height: 64, borderRadius: 10, backgroundColor: colors.lightGray },
+  metaLine:      { fontFamily: FONTS.regular, fontSize: 12.5, color: colors.textStrong, marginBottom: 2 },
+  metaLabel:     { fontFamily: FONTS.bold, color: colors.textStrong },
+  descriptionText: { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 4, fontStyle: 'italic' },
 
   actionsRow:    { flexDirection: 'row', gap: 8, marginTop: 12 },
   actionBtn:     { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10 },
-  dismissBtn:    { backgroundColor: COLORS.lightGray },
-  dismissText:   { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.textStrong },
-  removeBtn:     { backgroundColor: COLORS.danger },
+  dismissBtn:    { backgroundColor: colors.lightGray },
+  dismissText:   { fontFamily: FONTS.medium, fontSize: 13, color: colors.textStrong },
+  removeBtn:     { backgroundColor: colors.danger },
   removeText:    { fontFamily: FONTS.bold, fontSize: 13, color: '#FFF' },
 
   resolvedTag:      { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
-  resolvedTagText:  { fontFamily: FONTS.medium, fontSize: 12.5, color: COLORS.textSubtitle },
+  resolvedTagText:  { fontFamily: FONTS.medium, fontSize: 12.5, color: colors.textSubtitle },
 
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: SPACING.xl, gap: 10 },
-  emptyText:      { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle, textAlign: 'center' },
+  emptyText:      { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle, textAlign: 'center' },
 
   previewBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
   previewImage:    { width: '100%', height: '80%' },

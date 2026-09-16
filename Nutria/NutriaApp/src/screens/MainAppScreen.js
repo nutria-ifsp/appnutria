@@ -6,11 +6,11 @@
 // não no FeedTab. Isso evita toda a cadeia de props e garante
 // que o botão + funcione independente de qual aba está ativa.
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useWindowDimensions, PanResponder } from 'react-native';
 import {
   View, Text, TouchableOpacity, StyleSheet, Platform,
-  Modal, Image, TextInput, ActivityIndicator,
+  Modal, Image, TextInput, ActivityIndicator, StatusBar,
   KeyboardAvoidingView, Alert, Animated, ScrollView,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,9 +37,11 @@ import GroupChatScreen      from './GroupChatScreen';
 import ForgotPasswordScreen from './ForgotPasswordScreen';
 import ResetPasswordScreen  from './ResetPasswordScreen';
 import ReportsCenterScreen  from './ReportsCenterScreen';
+import SettingsScreen       from './SettingsScreen';
 import { useUser }         from '../context/UserContext';
+import { useTheme }        from '../context/ThemeContext';
 import { supabase }        from '../../supabase';
-import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
+import { FONTS, SPACING, RADIUS } from '../theme';
 
 const Stack = createNativeStackNavigator();
 const SWIPE_TABS = ['feed', 'groups', 'suggestions', 'profile'];
@@ -56,6 +58,8 @@ const TABS = [
 
 // ── AnimatedNavbar — barra flutuante; bubble e cor 100% sincronizados ────────
 function AnimatedNavbar({ navPosition, activeIndex, screenWidth, onTabPress, insets }) {
+  const { colors } = useTheme();
+  const navStyles = useMemo(() => makeNavStyles(colors), [colors]);
   const NAV_MARGIN = 16;
   const navWidth = screenWidth - NAV_MARGIN * 2;
   const itemWidth = navWidth / TABS.length;
@@ -87,7 +91,7 @@ function AnimatedNavbar({ navPosition, activeIndex, screenWidth, onTabPress, ins
           // → cor e bubble chegam exatamente juntos
           const iconColor = navPosition.interpolate({
             inputRange: [i - 1, i, i + 1],
-            outputRange: ['#6B7177', COLORS.primary, '#6B7177'],
+            outputRange: ['#6B7177', colors.primary, '#6B7177'],
             extrapolate: 'clamp',
           });
           const iconScale = navPosition.interpolate({
@@ -119,14 +123,16 @@ function AnimatedNavbar({ navPosition, activeIndex, screenWidth, onTabPress, ins
 
 // ── TopHeader — + esquerda, logo centro, busca direita ───────────────────────
 function TopHeader({ onAdd, onSearch }) {
+  const { colors } = useTheme();
+  const navStyles = useMemo(() => makeNavStyles(colors), [colors]);
   return (
     <View style={navStyles.topHeader}>
       <TouchableOpacity onPress={onAdd} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-        <Ionicons name="add" size={30} color={COLORS.textStrong} />
+        <Ionicons name="add" size={30} color={colors.textStrong} />
       </TouchableOpacity>
       <Image source={LOGO} style={navStyles.headerLogo} resizeMode="contain" />
       <TouchableOpacity onPress={onSearch} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-        <Ionicons name="search-outline" size={26} color={COLORS.textStrong} />
+        <Ionicons name="search-outline" size={26} color={colors.textStrong} />
       </TouchableOpacity>
     </View>
   );
@@ -139,6 +145,8 @@ function TopHeader({ onAdd, onSearch }) {
 // via Alert) → preview aparece inline → digita legenda → publica.
 function NewPostSheet({ visible, onClose, onPublished }) {
   const { session, profile, updateProfile } = useUser();
+  const { colors } = useTheme();
+  const sheet = useMemo(() => makeSheetStyles(colors), [colors]);
   const userId = session?.user?.id;
 
   const [pickedImage, setPickedImage] = useState(null);
@@ -240,7 +248,7 @@ function NewPostSheet({ visible, onClose, onPublished }) {
               disabled={!pickedImage || publishing}
             >
               {publishing
-                ? <ActivityIndicator size="small" color={COLORS.primary} />
+                ? <ActivityIndicator size="small" color={colors.primary} />
                 : <Text style={[sheet.publishBtn, !pickedImage && sheet.publishBtnDisabled]}>
                     Publicar
                   </Text>
@@ -263,7 +271,7 @@ function NewPostSheet({ visible, onClose, onPublished }) {
               </>
             ) : (
               <View style={sheet.photoPlaceholder}>
-                <Ionicons name="camera-outline" size={36} color={COLORS.textSubtitle} />
+                <Ionicons name="camera-outline" size={36} color={colors.textSubtitle} />
                 <Text style={sheet.photoPlaceholderText}>Toque para adicionar foto</Text>
               </View>
             )}
@@ -278,7 +286,7 @@ function NewPostSheet({ visible, onClose, onPublished }) {
             <TextInput
               style={sheet.captionInput}
               placeholder="Escreva uma legenda..."
-              placeholderTextColor={COLORS.textSubtitle}
+              placeholderTextColor={colors.textSubtitle}
               value={caption}
               onChangeText={setCaption}
               multiline
@@ -291,29 +299,31 @@ function NewPostSheet({ visible, onClose, onPublished }) {
   );
 }
 
-const sheet = StyleSheet.create({
+const makeSheetStyles = (colors) => StyleSheet.create({
   backdrop:           { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
   kavWrapper:         { justifyContent: 'flex-end' },
-  container:          { backgroundColor: COLORS.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: Platform.OS === 'ios' ? 34 : 16 },
+  container:          { backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: Platform.OS === 'ios' ? 34 : 16 },
   handle:             { width: 40, height: 4, borderRadius: 2, backgroundColor: '#DDD', alignSelf: 'center', marginTop: 10, marginBottom: 4 },
-  header:             { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
-  title:              { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong },
-  cancelBtn:          { fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textSubtitle },
-  publishBtn:         { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary },
+  header:             { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+  title:              { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
+  cancelBtn:          { fontFamily: FONTS.regular, fontSize: 15, color: colors.textSubtitle },
+  publishBtn:         { fontFamily: FONTS.bold, fontSize: 15, color: colors.primary },
   publishBtnDisabled: { color: '#CCC' },
-  photoArea:          { margin: 16, borderRadius: 14, overflow: 'hidden', height: 220, backgroundColor: COLORS.lightGray },
+  photoArea:          { margin: 16, borderRadius: 14, overflow: 'hidden', height: 220, backgroundColor: colors.lightGray },
   photoPreview:       { width: '100%', height: '100%' },
   photoEditBadge:     { position: 'absolute', bottom: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 16, padding: 6 },
   photoPlaceholder:   { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  photoPlaceholderText:{ fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle },
+  photoPlaceholderText:{ fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle },
   captionRow:         { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 16, paddingBottom: 8, gap: 10 },
-  avatar:             { width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.lightGray },
-  captionInput:       { flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textStrong, minHeight: 44, maxHeight: 100, textAlignVertical: 'top' },
+  avatar:             { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.lightGray },
+  captionInput:       { flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, minHeight: 44, maxHeight: 100, textAlignVertical: 'top' },
 });
 
 // ── TabsRoot ──────────────────────────────────────────────────────────────────
 function TabsRoot({ route }) {
   const navigation  = useNavigation();
+  const { colors, isDark } = useTheme();
+  const styles      = useMemo(() => makeStyles(colors), [colors]);
   const insets      = useSafeAreaInsets();
   const { width: SCREEN_WIDTH } = useWindowDimensions();
   const [activeTab, setActiveTab] = useState('feed');
@@ -406,6 +416,7 @@ function TabsRoot({ route }) {
 
   return (
     <View style={[styles.safeArea, { paddingTop: insets.top }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
       <View style={styles.container}>
 
         {/* Header superior: + | logo | busca */}
@@ -474,6 +485,9 @@ export default function MainAppScreen() {
       <Stack.Screen name="CaloricData"     component={CaloricDataScreen} />
       <Stack.Screen name="GroupDetail"     component={GroupDetailScreen} />
       <Stack.Screen name="ReportsCenter"   component={ReportsCenterScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="Settings"        component={SettingsScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="ForgotPassword"  component={ForgotPasswordScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="ResetPassword"   component={ResetPasswordScreen}  options={{ animation: 'slide_from_right' }} />
       <Stack.Screen
         name="GroupChat"
         component={GroupChatScreen}
@@ -488,13 +502,13 @@ export default function MainAppScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea:  { flex: 1, backgroundColor: COLORS.background },
+const makeStyles = (colors) => StyleSheet.create({
+  safeArea:  { flex: 1, backgroundColor: colors.background },
   container: { flex: 1 },
   content:   { flex: 1 },
 });
 
-const navStyles = StyleSheet.create({
+const makeNavStyles = (colors) => StyleSheet.create({
   // ── Header superior ──────────────────────────────────────────────
   topHeader: {
     flexDirection: 'row',
@@ -503,8 +517,8 @@ const navStyles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.lightGray,
-    backgroundColor: COLORS.background,
+    borderBottomColor: colors.lightGray,
+    backgroundColor: colors.background,
   },
   headerLogo: { height: 30, width: 110 },
 
@@ -519,7 +533,7 @@ const navStyles = StyleSheet.create({
   navBar: {
     flexDirection: 'row',
     height: 60,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 30,
     alignItems: 'center',
     justifyContent: 'space-around',
@@ -529,20 +543,20 @@ const navStyles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 16,
     borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.04)',
+    borderColor: colors.border,
   },
   itemPill: {
     position: 'absolute',
     width: 52,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#FFF1EB',
+    backgroundColor: colors.lightGray,
   },
   bubble: {
     position: 'absolute',
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#FFF1EB',
+    backgroundColor: colors.lightGray,
     top: 8,
   },
   navItem: {

@@ -5,7 +5,7 @@
 // Permite editar: foto de perfil, username e nome completo.
 // Valida disponibilidade do username em tempo real (debounce 600ms).
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View, Text, Image, TextInput, TouchableOpacity,
   StyleSheet, ScrollView, ActivityIndicator,
@@ -15,23 +15,26 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
+import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
-import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
+import { FONTS, SPACING, RADIUS } from '../theme';
 
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
 
 // ── Componentes auxiliares (regra permanente) ─────────────────────────────────
 
 function HeaderBar({ onBack, onSave, saving, canSave }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.header}>
       <TouchableOpacity onPress={onBack} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-        <Ionicons name="close" size={24} color={COLORS.textStrong} />
+        <Ionicons name="close" size={24} color={colors.textStrong} />
       </TouchableOpacity>
       <Text style={styles.headerTitle}>Editar Perfil</Text>
       <TouchableOpacity onPress={onSave} disabled={!canSave || saving} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
         {saving
-          ? <ActivityIndicator size="small" color={COLORS.primary} />
+          ? <ActivityIndicator size="small" color={colors.primary} />
           : <Text style={[styles.saveBtn, !canSave && styles.saveBtnDisabled]}>Salvar</Text>
         }
       </TouchableOpacity>
@@ -40,19 +43,24 @@ function HeaderBar({ onBack, onSave, saving, canSave }) {
 }
 
 function FieldLabel({ label }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return <Text style={styles.fieldLabel}>{label}</Text>;
 }
 
 function StatusIcon({ status }) {
-  if (status === 'checking') return <ActivityIndicator size="small" color={COLORS.textSubtitle} />;
+  const { colors } = useTheme();
+  if (status === 'checking') return <ActivityIndicator size="small" color={colors.textSubtitle} />;
   if (status === 'available') return <Ionicons name="checkmark-circle" size={18} color="#22C55E" />;
-  if (status === 'taken')     return <Ionicons name="close-circle" size={18} color={COLORS.danger} />;
+  if (status === 'taken')     return <Ionicons name="close-circle" size={18} color={colors.danger} />;
   return null;
 }
 
 // ── EditProfileScreen ─────────────────────────────────────────────────────────
 export default function EditProfileScreen({ navigation }) {
   const { profile, session, updateProfile, uploadAvatar } = useUser();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const [fullName,         setFullName]         = useState(profile?.full_name ?? '');
   const [username,         setUsername]         = useState(profile?.username ?? '');
@@ -168,7 +176,7 @@ export default function EditProfileScreen({ navigation }) {
               value={fullName}
               onChangeText={setFullName}
               placeholder="Seu nome completo"
-              placeholderTextColor={COLORS.textSubtitle}
+              placeholderTextColor={colors.textSubtitle}
               autoCorrect={false}
             />
 
@@ -180,7 +188,7 @@ export default function EditProfileScreen({ navigation }) {
                 value={username}
                 onChangeText={t => setUsername(t.replace(/[^a-zA-Z0-9_.]/g, '').toLowerCase())}
                 placeholder="seunome"
-                placeholderTextColor={COLORS.textSubtitle}
+                placeholderTextColor={colors.textSubtitle}
                 autoCapitalize="none"
                 autoCorrect={false}
               />
@@ -203,29 +211,29 @@ export default function EditProfileScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea:      { flex: 1, backgroundColor: COLORS.background },
+const makeStyles = (colors) => StyleSheet.create({
+  safeArea:      { flex: 1, backgroundColor: colors.background },
   scrollContent: { paddingHorizontal: SPACING.md, paddingBottom: SPACING.xl },
 
-  header:           { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
-  headerTitle:      { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong },
-  saveBtn:          { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary },
+  header:           { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+  headerTitle:      { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
+  saveBtn:          { fontFamily: FONTS.bold, fontSize: 15, color: colors.primary },
   saveBtnDisabled:  { color: '#CCC' },
 
   avatarSection:  { alignItems: 'center', paddingVertical: SPACING.lg },
   avatarWrapper:  { position: 'relative' },
-  avatar:         { width: 100, height: 100, borderRadius: 50, borderWidth: 3, borderColor: COLORS.primary, backgroundColor: COLORS.lightGray },
-  avatarOverlay:  { position: 'absolute', bottom: 0, right: 0, width: 32, height: 32, borderRadius: 16, backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: COLORS.background },
-  avatarHint:     { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle, marginTop: 8 },
+  avatar:         { width: 100, height: 100, borderRadius: 50, borderWidth: 3, borderColor: colors.primary, backgroundColor: colors.lightGray },
+  avatarOverlay:  { position: 'absolute', bottom: 0, right: 0, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.background },
+  avatarHint:     { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 8 },
 
   fieldsSection:  { gap: 4 },
-  fieldLabel:     { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.textStrong, marginTop: SPACING.md, marginBottom: 6 },
-  input:          { borderWidth: 1, borderColor: COLORS.lightGray, borderRadius: RADIUS.sm, paddingVertical: 11, paddingHorizontal: 12, fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textStrong, backgroundColor: COLORS.background },
-  inputRow:       { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: COLORS.lightGray, borderRadius: RADIUS.sm, paddingHorizontal: 12, backgroundColor: COLORS.background },
+  fieldLabel:     { fontFamily: FONTS.bold, fontSize: 13, color: colors.textStrong, marginTop: SPACING.md, marginBottom: 6 },
+  input:          { borderWidth: 1, borderColor: colors.lightGray, borderRadius: RADIUS.sm, paddingVertical: 11, paddingHorizontal: 12, fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, backgroundColor: colors.background },
+  inputRow:       { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.lightGray, borderRadius: RADIUS.sm, paddingHorizontal: 12, backgroundColor: colors.background },
   inputFlex:      { flex: 1, borderWidth: 0, paddingHorizontal: 0 },
-  atSign:         { fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textSubtitle, marginRight: 2 },
+  atSign:         { fontFamily: FONTS.regular, fontSize: 15, color: colors.textSubtitle, marginRight: 2 },
   statusIcon:     { width: 24, alignItems: 'center' },
-  fieldError:     { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.danger, marginTop: 4 },
+  fieldError:     { fontFamily: FONTS.regular, fontSize: 12, color: colors.danger, marginTop: 4 },
   fieldSuccess:   { fontFamily: FONTS.regular, fontSize: 12, color: '#22C55E', marginTop: 4 },
-  fieldHint:      { fontFamily: FONTS.regular, fontSize: 11, color: COLORS.textSubtitle, marginTop: 3 },
+  fieldHint:      { fontFamily: FONTS.regular, fontSize: 11, color: colors.textSubtitle, marginTop: 3 },
 });

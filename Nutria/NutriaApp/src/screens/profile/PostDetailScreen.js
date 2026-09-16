@@ -5,7 +5,7 @@
 // Exibe um post acessado pelo grid do perfil.
 // Usa PostCard diretamente — estilo 100% idêntico ao feed, sem duplicação.
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet,
   ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView,
@@ -14,16 +14,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { useNavigation } from '@react-navigation/native';
 import { supabase } from '../../../supabase';
 import PostCard from '../../components/PostCard';
-import { COLORS, FONTS, SPACING } from '../../theme';
+import { FONTS, SPACING } from '../../theme';
 
 function HeaderBar({ onBack }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.headerBar}>
       <TouchableOpacity onPress={onBack} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-        <Ionicons name="arrow-back" size={24} color={COLORS.textStrong} />
+        <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
       </TouchableOpacity>
       <Text style={styles.headerTitle}>Post</Text>
       <View style={{ width: 24 }} />
@@ -34,6 +37,8 @@ function HeaderBar({ onBack }) {
 export default function PostDetailScreen({ route, navigation }) {
   const { postId } = route.params;
   const { session, profile } = useUser();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const currentUserId = session?.user?.id;
 
   const [post,    setPost]    = useState(null);
@@ -113,7 +118,7 @@ export default function PostDetailScreen({ route, navigation }) {
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <HeaderBar onBack={() => navigation.goBack()} />
         <View style={styles.loader}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       </SafeAreaView>
     );
@@ -148,9 +153,9 @@ export default function PostDetailScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container:  { flex: 1, backgroundColor: COLORS.background },
+const makeStyles = (colors) => StyleSheet.create({
+  container:  { flex: 1, backgroundColor: colors.background },
   loader:     { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  headerBar:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
-  headerTitle:{ fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong },
+  headerBar:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+  headerTitle:{ fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
 });

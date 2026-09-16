@@ -5,16 +5,19 @@
 // Popup visual de streak perdida.
 // Design: badge grande centralizado, mensagem limpa, botão centralizado.
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
   Modal, View, Text, TouchableOpacity,
   StyleSheet, Animated, Image,
 } from 'react-native';
-import { COLORS, FONTS } from '../theme';
+import { FONTS } from '../theme';
+import { useTheme } from '../context/ThemeContext';
 
 const STREAK_BADGE_GRAY = require('../../assets/images/streak-badge-gray.png');
 
 export default function StreakLostPopup({ visible, onDismiss }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const scaleAnim   = useRef(new Animated.Value(0.75)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
@@ -89,7 +92,7 @@ export default function StreakLostPopup({ visible, onDismiss }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
@@ -98,7 +101,7 @@ const styles = StyleSheet.create({
     padding: 36,
   },
   card: {
-    backgroundColor: COLORS.background,
+    backgroundColor: colors.surface,
     borderRadius: 24,
     paddingHorizontal: 28,
     paddingTop: 32,
@@ -138,14 +141,14 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: FONTS.bold,
     fontSize: 20,
-    color: COLORS.textStrong,
+    color: colors.textStrong,
     marginBottom: 10,
     textAlign: 'center',
   },
   message: {
     fontFamily: FONTS.regular,
     fontSize: 14,
-    color: COLORS.textSubtitle,
+    color: colors.textSubtitle,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 28,
@@ -153,7 +156,7 @@ const styles = StyleSheet.create({
 
   // Botão centralizado e largo
   btn: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: colors.primary,
     paddingVertical: 14,
     paddingHorizontal: 28,
     borderRadius: 14,
