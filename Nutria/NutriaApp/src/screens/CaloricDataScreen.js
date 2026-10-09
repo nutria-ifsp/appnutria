@@ -24,7 +24,7 @@
 //   }
 // ─────────────────────────────────────────────────────────────────────────────
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   View, Text, Image, TextInput, TouchableOpacity,
@@ -33,8 +33,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
+import { useTheme } from '../context/ThemeContext';
 import { calcTMB, calcTDEE, calcTarget, ACTIVITY_OPTIONS } from '../utils/caloricCalc';
-import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
+import { FONTS, SPACING, RADIUS } from '../theme';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // COMPONENTES AUXILIARES — declarados no escopo do módulo (FORA do componente
@@ -50,6 +51,8 @@ const GENDER_OPTIONS = [
 // Recebe `errors` e `onClearError` como props — nunca acessa o estado do pai
 // diretamente, garantindo estabilidade de referência.
 function NumericField({ label, value, onChange, placeholder, fieldKey, unit, errors, onClearError }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.formGroup}>
       <Text style={styles.label}>{label}</Text>
@@ -63,7 +66,7 @@ function NumericField({ label, value, onChange, placeholder, fieldKey, unit, err
           value={value}
           onChangeText={(t) => { onChange(t); onClearError(fieldKey); }}
           placeholder={placeholder}
-          placeholderTextColor={COLORS.textSubtitle}
+          placeholderTextColor={colors.textSubtitle}
           keyboardType="numeric"
           returnKeyType="next"
         />
@@ -85,6 +88,9 @@ function parseActivityValue(v) {
 }
 
 function ActivityDropdown({ selected, onSelect }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const selStyles = useMemo(() => makeSelStyles(colors), [colors]);
   const [open, setOpen] = useState(false);
   // Garante que a comparação seja sempre number === number
   const selectedNum = parseActivityValue(selected);
@@ -104,7 +110,7 @@ function ActivityDropdown({ selected, onSelect }) {
         <Ionicons
           name={open ? 'chevron-up' : 'chevron-down'}
           size={18}
-          color={COLORS.textSubtitle}
+          color={colors.textSubtitle}
         />
       </TouchableOpacity>
 
@@ -130,7 +136,7 @@ function ActivityDropdown({ selected, onSelect }) {
                   {o.label}
                 </Text>
                 {isSelected && (
-                  <Ionicons name="checkmark" size={16} color={COLORS.primary} />
+                  <Ionicons name="checkmark" size={16} color={colors.primary} />
                 )}
               </TouchableOpacity>
             );
@@ -146,6 +152,8 @@ function ActivityDropdown({ selected, onSelect }) {
 // ─────────────────────────────────────────────────────────────────────────────
 export default function CaloricDataScreen({ navigation, route }) {
   const { profile, updateProfile } = useUser();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const editMode = route.params?.editMode ?? false;
 
   // Pré-preenche com dados salvos no perfil — evita redigitar tudo ao editar
@@ -234,7 +242,7 @@ export default function CaloricDataScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -310,7 +318,7 @@ export default function CaloricDataScreen({ navigation, route }) {
           {/* ── Erro global ───────────────────────────────────────────── */}
           {errors.global && (
             <View style={styles.errorBox}>
-              <Ionicons name="alert-circle-outline" size={16} color={COLORS.danger} />
+              <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
               <Text style={styles.errorBoxText}>{errors.global}</Text>
             </View>
           )}
@@ -324,7 +332,7 @@ export default function CaloricDataScreen({ navigation, route }) {
               disabled={saving}
             >
               {saving
-                ? <ActivityIndicator color={COLORS.background} size="small" />
+                ? <ActivityIndicator color="#FFF" size="small" />
                 : <Text style={styles.btnPrimaryText}>Continuar</Text>
               }
             </TouchableOpacity>
@@ -339,43 +347,43 @@ export default function CaloricDataScreen({ navigation, route }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // STYLES — declarados fora de qualquer função (padrão React Native)
 // ─────────────────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
-  safeArea:         { flex: 1, backgroundColor: COLORS.background },
+const makeStyles = (colors) => StyleSheet.create({
+  safeArea:         { flex: 1, backgroundColor: colors.background },
   scrollContent:    { flexGrow: 1, alignItems: 'center', paddingHorizontal: SPACING.lg, paddingVertical: SPACING.xl },
   logo:             { width: 200, height: 80, marginBottom: SPACING.md },
-  title:            { fontFamily: FONTS.bold, fontSize: 22, color: COLORS.textStrong, marginBottom: SPACING.xs, textAlign: 'center' },
-  subtitle:         { fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textSubtitle, marginBottom: SPACING.xl, textAlign: 'center', maxWidth: 300 },
+  title:            { fontFamily: FONTS.bold, fontSize: 22, color: colors.textStrong, marginBottom: SPACING.xs, textAlign: 'center' },
+  subtitle:         { fontFamily: FONTS.regular, fontSize: 15, color: colors.textSubtitle, marginBottom: SPACING.xl, textAlign: 'center', maxWidth: 300 },
   formGroup:        { width: '100%', maxWidth: 320, marginBottom: SPACING.md },
-  label:            { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textStrong, marginBottom: SPACING.xs },
+  label:            { fontFamily: FONTS.medium, fontSize: 14, color: colors.textStrong, marginBottom: SPACING.xs },
   inputRow:         { position: 'relative' },
-  input:            { width: '100%', paddingVertical: 14, paddingHorizontal: 14, borderWidth: 1, borderColor: '#CCCCCC', borderRadius: RADIUS.sm, fontSize: 16, fontFamily: FONTS.regular, color: COLORS.textStrong, backgroundColor: COLORS.background },
-  inputError:       { borderColor: COLORS.danger, borderWidth: 1.5 },
-  inputUnit:        { position: 'absolute', right: 14, top: 0, bottom: 0, textAlignVertical: 'center', fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textSubtitle, lineHeight: 52 },
-  fieldError:       { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.danger, marginTop: 4 },
+  input:            { width: '100%', paddingVertical: 14, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.lightGray, borderRadius: RADIUS.sm, fontSize: 16, fontFamily: FONTS.regular, color: colors.textStrong, backgroundColor: colors.background },
+  inputError:       { borderColor: colors.danger, borderWidth: 1.5 },
+  inputUnit:        { position: 'absolute', right: 14, top: 0, bottom: 0, textAlignVertical: 'center', fontFamily: FONTS.medium, fontSize: 14, color: colors.textSubtitle, lineHeight: 52 },
+  fieldError:       { fontFamily: FONTS.regular, fontSize: 12, color: colors.danger, marginTop: 4 },
   genderRow:        { flexDirection: 'row', gap: 12 },
-  genderBtn:        { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, borderWidth: 2, borderColor: COLORS.lightGray, borderRadius: RADIUS.sm, backgroundColor: COLORS.lightGray },
-  genderBtnActive:  { borderColor: COLORS.primary, backgroundColor: COLORS.background },
+  genderBtn:        { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, borderWidth: 2, borderColor: colors.lightGray, borderRadius: RADIUS.sm, backgroundColor: colors.lightGray },
+  genderBtnActive:  { borderColor: colors.primary, backgroundColor: colors.surface },
   genderIcon:       { fontSize: 20 },
-  genderLabel:      { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textSubtitle },
-  genderLabelActive:{ color: COLORS.primary, fontFamily: FONTS.bold },
-  errorBox:         { flexDirection: 'row', alignItems: 'center', gap: 6, width: '100%', maxWidth: 320, marginBottom: SPACING.sm, backgroundColor: '#FFF0EE', borderRadius: RADIUS.sm, paddingVertical: 10, paddingHorizontal: 14, borderLeftWidth: 3, borderLeftColor: COLORS.danger },
-  errorBoxText:     { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.danger, flex: 1 },
+  genderLabel:      { fontFamily: FONTS.medium, fontSize: 14, color: colors.textSubtitle },
+  genderLabelActive:{ color: colors.primary, fontFamily: FONTS.bold },
+  errorBox:         { flexDirection: 'row', alignItems: 'center', gap: 6, width: '100%', maxWidth: 320, marginBottom: SPACING.sm, backgroundColor: '#FFF0EE', borderRadius: RADIUS.sm, paddingVertical: 10, paddingHorizontal: 14, borderLeftWidth: 3, borderLeftColor: colors.danger },
+  errorBoxText:     { fontFamily: FONTS.regular, fontSize: 13, color: colors.danger, flex: 1 },
   btn:              { width: '100%', paddingVertical: 14, borderRadius: RADIUS.md, alignItems: 'center', justifyContent: 'center' },
   btnDisabled:      { opacity: 0.6 },
-  btnPrimary:       { backgroundColor: COLORS.primary },
-  btnPrimaryText:   { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.background },
+  btnPrimary:       { backgroundColor: colors.primary },
+  btnPrimaryText:   { fontFamily: FONTS.bold, fontSize: 16, color: '#FFF' },
 });
 
-const selStyles = StyleSheet.create({
+const makeSelStyles = (colors) => StyleSheet.create({
   // Espelha styles.input e styles.label para consistência visual
   wrapper:         { width: '100%' },
-  trigger:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: '#CCCCCC', borderRadius: RADIUS.sm, paddingVertical: 14, paddingHorizontal: 14, backgroundColor: COLORS.background },
-  triggerText:     { fontFamily: FONTS.regular, fontSize: 16, color: COLORS.textStrong, flex: 1 },
-  placeholder:     { color: COLORS.textSubtitle },
-  dropdown:        { borderWidth: 1, borderColor: '#CCCCCC', borderRadius: RADIUS.sm, marginTop: 4, backgroundColor: COLORS.background, overflow: 'hidden' },
+  trigger:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: colors.lightGray, borderRadius: RADIUS.sm, paddingVertical: 14, paddingHorizontal: 14, backgroundColor: colors.background },
+  triggerText:     { fontFamily: FONTS.regular, fontSize: 16, color: colors.textStrong, flex: 1 },
+  placeholder:     { color: colors.textSubtitle },
+  dropdown:        { borderWidth: 1, borderColor: colors.lightGray, borderRadius: RADIUS.sm, marginTop: 4, backgroundColor: colors.surface, overflow: 'hidden' },
   option:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 14 },
-  optionBorder:    { borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
+  optionBorder:    { borderBottomWidth: 1, borderBottomColor: colors.lightGray },
   optionActive:    { backgroundColor: '#FFF6F3' },
-  optionText:      { fontFamily: FONTS.regular, fontSize: 16, color: COLORS.textStrong, flex: 1 },
-  optionTextActive:{ fontFamily: FONTS.bold, color: COLORS.primary },
+  optionText:      { fontFamily: FONTS.regular, fontSize: 16, color: colors.textStrong, flex: 1 },
+  optionTextActive:{ fontFamily: FONTS.bold, color: colors.primary },
 });

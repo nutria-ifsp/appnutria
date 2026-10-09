@@ -2,7 +2,7 @@
 //
 // ⚠️  REGRA PERMANENTE — declarado no escopo do módulo, nunca dentro de outro componente.
 
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import {
   View, Text, Image, TouchableOpacity,
   StyleSheet, TextInput, ActivityIndicator,
@@ -14,7 +14,8 @@ import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import LottieView from 'lottie-react-native';
 import LIKE_ANIM from '../../assets/animations/like.json';
-import { COLORS, FONTS } from '../theme';
+import { FONTS } from '../theme';
+import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
 
 const DEFAULT_AVATAR    = require('../../assets/images/avatar-default.png');
@@ -23,6 +24,8 @@ const STREAK_BADGE_GRAY = require('../../assets/images/streak-badge-gray.png');
 
 // ── CommentItem — fora do PostCard (regra permanente) ─────────────────────────
 function CommentItem({ comment, onProfilePress, currentUserId, onDelete }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const isOwn = comment.profiles?.id === currentUserId || comment.user_id === currentUserId;
   return (
     <View style={styles.commentRow}>
@@ -66,6 +69,8 @@ const REPORT_REASONS = [
 
 // ── ReportModal — fora do PostCard (regra permanente) ──────────────────────────
 function ReportModal({ visible, onClose, onSubmit, submitting }) {
+  const { colors } = useTheme();
+  const reportStyles = useMemo(() => makeReportStyles(colors), [colors]);
   const [reason,      setReason]      = useState(null);
   const [description, setDescription] = useState('');
 
@@ -116,7 +121,7 @@ function ReportModal({ visible, onClose, onSubmit, submitting }) {
             <TextInput
               style={reportStyles.descInput}
               placeholder="Descreva com mais detalhes (opcional)"
-              placeholderTextColor={COLORS.textSubtitle}
+              placeholderTextColor={colors.textSubtitle}
               value={description}
               onChangeText={setDescription}
               multiline
@@ -163,6 +168,8 @@ export default function PostCard({
   onProfilePress,
   onDeletePost,
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [showComments,    setShowComments]    = useState(false);
   const [comments,        setComments]        = useState([]);
   const [loadingComments, setLoadingComments] = useState(false);
@@ -435,7 +442,7 @@ export default function PostCard({
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               style={{ padding: 4 }}
             >
-              <Ionicons name="ellipsis-vertical" size={18} color={COLORS.textSubtitle} />
+              <Ionicons name="ellipsis-vertical" size={18} color={colors.textSubtitle} />
             </TouchableOpacity>
             <Modal
               visible={menuVisible}
@@ -447,13 +454,13 @@ export default function PostCard({
                 <View style={[styles.postMenu, { top: menuPos.top, right: menuPos.right }]}>
                   {isOwnPost ? (
                     <TouchableOpacity style={styles.postMenuItem} onPress={handleDeletePost}>
-                      <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                      <Ionicons name="trash-outline" size={16} color={colors.danger} />
                       <Text style={styles.postMenuItemText}>Excluir post</Text>
                     </TouchableOpacity>
                   ) : (
                     <TouchableOpacity style={styles.postMenuItem} onPress={handleOpenReport}>
-                      <Ionicons name="flag-outline" size={16} color={COLORS.textStrong} />
-                      <Text style={[styles.postMenuItemText, { color: COLORS.textStrong }]}>Denunciar post</Text>
+                      <Ionicons name="flag-outline" size={16} color={colors.textStrong} />
+                      <Text style={[styles.postMenuItemText, { color: colors.textStrong }]}>Denunciar post</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -503,7 +510,7 @@ export default function PostCard({
               <Ionicons
                 name={post.userLiked ? 'heart' : 'heart-outline'}
                 size={28}
-                color={post.userLiked ? COLORS.danger : COLORS.textStrong}
+                color={post.userLiked ? colors.danger : colors.textStrong}
               />
             </Animated.View>
           </TouchableOpacity>
@@ -515,7 +522,7 @@ export default function PostCard({
               <Ionicons
                 name={showComments ? 'chatbubble' : 'chatbubble-outline'}
                 size={26}
-                color={showComments ? COLORS.primary : COLORS.textStrong}
+                color={showComments ? colors.primary : colors.textStrong}
               />
             </Animated.View>
           </TouchableOpacity>
@@ -538,7 +545,7 @@ export default function PostCard({
         {showComments && (
           <View style={styles.commentsSection}>
             {loadingComments
-              ? <ActivityIndicator size="small" color={COLORS.textSubtitle} style={{ marginVertical: 8 }} />
+              ? <ActivityIndicator size="small" color={colors.textSubtitle} style={{ marginVertical: 8 }} />
               : comments.map(c => (
                   <CommentItem
                     key={c.id}
@@ -557,7 +564,7 @@ export default function PostCard({
               <TextInput
                 style={styles.commentInput}
                 placeholder="Adicione um comentário..."
-                placeholderTextColor={COLORS.textSubtitle}
+                placeholderTextColor={colors.textSubtitle}
                 value={commentText}
                 onChangeText={setCommentText}
                 returnKeyType="send"
@@ -571,11 +578,11 @@ export default function PostCard({
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 {submitting
-                  ? <ActivityIndicator size="small" color={COLORS.primary} />
+                  ? <ActivityIndicator size="small" color={colors.primary} />
                   : <Ionicons
                       name="send"
                       size={20}
-                      color={commentText.trim() ? COLORS.primary : COLORS.textSubtitle}
+                      color={commentText.trim() ? colors.primary : colors.textSubtitle}
                     />
                 }
               </TouchableOpacity>
@@ -610,63 +617,63 @@ function formatTimeAgo(isoString) {
   return new Date(isoString).toLocaleDateString('pt-BR');
 }
 
-const styles = StyleSheet.create({
-  card:                { backgroundColor: COLORS.background, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray, marginBottom: 2 },
+const makeStyles = (colors) => StyleSheet.create({
+  card:                { backgroundColor: colors.background, borderBottomWidth: 1, borderBottomColor: colors.lightGray, marginBottom: 2 },
   cardZooming:         { overflow: 'visible' },
   header:              { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 10 },
   userRow:             { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  avatar:              { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.lightGray },
-  username:            { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.textStrong },
-  timeAgo:             { fontFamily: FONTS.regular, fontSize: 11, color: COLORS.textSubtitle },
+  avatar:              { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.lightGray },
+  username:            { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong },
+  timeAgo:             { fontFamily: FONTS.regular, fontSize: 11, color: colors.textSubtitle },
   streakBadge:         { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   streakImg:           { position: 'absolute', width: 46, height: 46, resizeMode: 'contain' },
-  streakNumber:        { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary, marginTop: -5, marginLeft: 0 },
+  streakNumber:        { fontFamily: FONTS.bold, fontSize: 15, color: colors.primary, marginTop: -5, marginLeft: 0 },
   streakNumberGray:    { color: '#AAAAAA' },
   streakImgInactive:   { opacity: 0.5 },
   imageWrapper:        { width: '100%' },
   imageWrapperZooming: { zIndex: 10 },
-  postImage:           { width: '100%', height: 380, backgroundColor: COLORS.lightGray },
+  postImage:           { width: '100%', height: 380, backgroundColor: colors.lightGray },
   heartOverlay:        { position: 'absolute', width: 260, height: 260, top: '50%', left: '50%', marginTop: -130, marginLeft: -130, zIndex: 10 },
   footer:              { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 },
   interactions:        { flexDirection: 'row', gap: 6, marginBottom: 8, alignItems: 'center' },
   iconBtn:             { padding: 4 },
-  likesCount:          { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.textStrong, marginBottom: 4 },
-  caption:             { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle, lineHeight: 18, marginBottom: 4 },
-  captionUser:         { fontFamily: FONTS.bold, color: COLORS.textStrong },
-  viewCommentsLink:    { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle, marginTop: 2 },
+  likesCount:          { fontFamily: FONTS.bold, fontSize: 13, color: colors.textStrong, marginBottom: 4 },
+  caption:             { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, lineHeight: 18, marginBottom: 4 },
+  captionUser:         { fontFamily: FONTS.bold, color: colors.textStrong },
+  viewCommentsLink:    { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginTop: 2 },
   commentsSection:     { marginTop: 8 },
   commentRow:          { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   headerRight:         { flexDirection: 'row', alignItems: 'center', gap: 4 },
   postMenuBackdrop:    { flex: 1 },
-  postMenu:            { position: 'absolute', backgroundColor: '#FFF', borderRadius: 10, borderWidth: 1, borderColor: '#EBEBEB', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 12, elevation: 8, minWidth: 160, overflow: 'hidden' },
+  postMenu:            { position: 'absolute', backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 12, elevation: 8, minWidth: 160, overflow: 'hidden' },
   postMenuItem:        { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14 },
-  postMenuItemText:    { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.danger },
-  commentAvatar:       { width: 30, height: 30, borderRadius: 15, backgroundColor: COLORS.lightGray, flexShrink: 0 },
-  commentBody:         { flex: 1, backgroundColor: COLORS.lightGray, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7 },
-  commentUsername:     { fontFamily: FONTS.bold, fontSize: 12, color: COLORS.textStrong, marginBottom: 2 },
-  commentText:         { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle },
-  commentInputRow:     { flexDirection: 'row', alignItems: 'center', marginTop: 8, borderTopWidth: 1, borderTopColor: COLORS.lightGray, paddingTop: 10, gap: 8 },
-  commentInputAvatar:  { width: 30, height: 30, borderRadius: 15, backgroundColor: COLORS.lightGray, flexShrink: 0 },
-  commentInput:        { flex: 1, fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textStrong, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: COLORS.lightGray, borderRadius: 16 },
+  postMenuItemText:    { fontFamily: FONTS.medium, fontSize: 14, color: colors.danger },
+  commentAvatar:       { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.lightGray, flexShrink: 0 },
+  commentBody:         { flex: 1, backgroundColor: colors.lightGray, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7 },
+  commentUsername:     { fontFamily: FONTS.bold, fontSize: 12, color: colors.textStrong, marginBottom: 2 },
+  commentText:         { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle },
+  commentInputRow:     { flexDirection: 'row', alignItems: 'center', marginTop: 8, borderTopWidth: 1, borderTopColor: colors.lightGray, paddingTop: 10, gap: 8 },
+  commentInputAvatar:  { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.lightGray, flexShrink: 0 },
+  commentInput:        { flex: 1, fontFamily: FONTS.regular, fontSize: 13, color: colors.textStrong, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: colors.lightGray, borderRadius: 16 },
 });
 
 // ── Estilos do modal de denúncia ────────────────────────────────────────────
-const reportStyles = StyleSheet.create({
+const makeReportStyles = (colors) => StyleSheet.create({
   backdrop:      { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheet:         { backgroundColor: COLORS.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28 },
-  handle:        { width: 40, height: 4, borderRadius: 2, backgroundColor: COLORS.lightGray, alignSelf: 'center', marginBottom: 14 },
-  title:         { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.textStrong, marginBottom: 4 },
-  subtitle:      { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle, marginBottom: 14 },
+  sheet:         { backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28 },
+  handle:        { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.lightGray, alignSelf: 'center', marginBottom: 14 },
+  title:         { fontFamily: FONTS.bold, fontSize: 17, color: colors.textStrong, marginBottom: 4 },
+  subtitle:      { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginBottom: 14 },
   reasonRow:     { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   radio:         { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#CCCCCC', alignItems: 'center', justifyContent: 'center' },
-  radioActive:   { borderColor: COLORS.primary },
-  radioDot:      { width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.primary },
-  reasonLabel:   { flex: 1, fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textStrong },
-  descInput:     { marginTop: 8, minHeight: 64, maxHeight: 100, fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textStrong, backgroundColor: COLORS.lightGray, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, textAlignVertical: 'top' },
+  radioActive:   { borderColor: colors.primary },
+  radioDot:      { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary },
+  reasonLabel:   { flex: 1, fontFamily: FONTS.medium, fontSize: 14, color: colors.textStrong },
+  descInput:     { marginTop: 8, minHeight: 64, maxHeight: 100, fontFamily: FONTS.regular, fontSize: 13, color: colors.textStrong, backgroundColor: colors.lightGray, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, textAlignVertical: 'top' },
   actions:       { flexDirection: 'row', gap: 10, marginTop: 18 },
-  cancelBtn:     { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 13, borderRadius: 12, backgroundColor: COLORS.lightGray },
-  cancelText:    { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textStrong },
-  submitBtn:     { flex: 1.4, alignItems: 'center', justifyContent: 'center', paddingVertical: 13, borderRadius: 12, backgroundColor: COLORS.danger },
+  cancelBtn:     { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 13, borderRadius: 12, backgroundColor: colors.lightGray },
+  cancelText:    { fontFamily: FONTS.medium, fontSize: 14, color: colors.textStrong },
+  submitBtn:     { flex: 1.4, alignItems: 'center', justifyContent: 'center', paddingVertical: 13, borderRadius: 12, backgroundColor: colors.danger },
   submitBtnDisabled: { backgroundColor: '#EFB4AD' },
   submitText:    { fontFamily: FONTS.bold, fontSize: 14, color: '#FFF' },
 });

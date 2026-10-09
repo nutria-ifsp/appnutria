@@ -3,14 +3,15 @@
 // Nutria Premium — Fake Door Test.
 // Valida a demanda por sugestões com IA via lista de espera (premium_waitlist).
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   ScrollView, Animated, ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../../context/UserContext';
-import { COLORS, FONTS, SPACING } from '../../theme';
+import { useTheme } from '../../context/ThemeContext';
+import { FONTS, SPACING } from '../../theme';
 
 const PURPLE       = '#7C3AED';
 const PURPLE_LIGHT = '#F3EEFF';
@@ -36,6 +37,8 @@ const VALUE_PROPS = [
 
 export default function SuggestionsTab() {
   const { profile, updateProfile } = useUser();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const [joined,  setJoined]  = useState(false);
   const [loading, setLoading] = useState(false);
@@ -159,22 +162,22 @@ export default function SuggestionsTab() {
   );
 }
 
-const styles = StyleSheet.create({
-  container:   { flex: 1, backgroundColor: COLORS.background },
+const makeStyles = (colors) => StyleSheet.create({
+  container:   { flex: 1, backgroundColor: colors.background },
   scroll:      { alignItems: 'center', paddingHorizontal: 24, paddingTop: 28 },
 
   badge:       { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PURPLE_DARK, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, marginBottom: 22 },
   badgeText:   { fontFamily: FONTS.bold, fontSize: 11, color: '#C4B5FD', letterSpacing: 1.5 },
 
   iconWrap:    { width: 84, height: 84, borderRadius: 42, backgroundColor: PURPLE_LIGHT, alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
-  title:       { fontFamily: FONTS.bold, fontSize: 24, color: COLORS.textStrong, textAlign: 'center', lineHeight: 31, marginBottom: 12 },
-  subtitle:    { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle, textAlign: 'center', lineHeight: 22, marginBottom: 30 },
+  title:       { fontFamily: FONTS.bold, fontSize: 24, color: colors.textStrong, textAlign: 'center', lineHeight: 31, marginBottom: 12 },
+  subtitle:    { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle, textAlign: 'center', lineHeight: 22, marginBottom: 30 },
 
   propsWrap:   { width: '100%', gap: 18, marginBottom: 32 },
   propRow:     { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   propIcon:    { width: 44, height: 44, borderRadius: 12, backgroundColor: PURPLE_LIGHT, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  propTitle:   { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.textStrong, marginBottom: 3 },
-  propDesc:    { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle, lineHeight: 19 },
+  propTitle:   { fontFamily: FONTS.bold, fontSize: 15, color: colors.textStrong, marginBottom: 3 },
+  propDesc:    { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, lineHeight: 19 },
 
   cta:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: PURPLE, paddingVertical: 16, paddingHorizontal: 24, borderRadius: 14, width: '100%', shadowColor: PURPLE, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 6 },
   ctaJoined:   { backgroundColor: PURPLE_DARK, shadowColor: PURPLE_DARK },
@@ -182,5 +185,5 @@ const styles = StyleSheet.create({
 
   footnote:    { fontFamily: FONTS.regular, fontSize: 12, color: '#AAA', textAlign: 'center', marginTop: 14 },
   leaveBtn:    { marginTop: 12, paddingVertical: 6 },
-  leaveText:   { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.textSubtitle, textDecorationLine: 'underline' },
+  leaveText:   { fontFamily: FONTS.medium, fontSize: 13, color: colors.textSubtitle, textDecorationLine: 'underline' },
 });

@@ -20,9 +20,10 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { supabase } from '../../../supabase';
 import PostCard from '../../components/PostCard';
-import { COLORS, FONTS, SPACING, RADIUS } from '../../theme';
+import { FONTS, SPACING, RADIUS } from '../../theme';
 
 const DEFAULT_AVATAR    = require('../../../assets/images/avatar-default.png');
 const STREAK_BADGE      = require('../../../assets/images/streak-badge.png');
@@ -65,9 +66,11 @@ function uriToUint8Array(uri) {
 // ── Componentes auxiliares ────────────────────────────────────────────────────
 
 function EmptyState({ icon, message }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.emptyState}>
-      <Ionicons name={icon} size={36} color={COLORS.lightGray} />
+      <Ionicons name={icon} size={36} color={colors.lightGray} />
       <Text style={styles.emptyText}>{message}</Text>
     </View>
   );
@@ -75,6 +78,8 @@ function EmptyState({ icon, message }) {
 
 // ── WelcomeGroupPopup — popup de boas-vindas ao entrar em um grupo ─────────────
 function WelcomeGroupPopup({ visible, groupName, onDismiss }) {
+  const { colors } = useTheme();
+  const welcomePopS = useMemo(() => makeWelcomePopStyles(colors), [colors]);
   const scaleAnim   = useRef(new Animated.Value(0.78)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
   const [isRendered, setIsRendered] = useState(false);
@@ -134,6 +139,8 @@ function WelcomeGroupPopup({ visible, groupName, onDismiss }) {
 
 // ── GroupSelectorSheet — bottom sheet para trocar de grupo ────────────────────
 function GroupSelectorSheet({ visible, groups, activeGroupId, onSelect, onClose, onNew }) {
+  const { colors } = useTheme();
+  const sheet = useMemo(() => makeSheetStyles(colors), [colors]);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <TouchableOpacity style={sheet.backdrop} activeOpacity={1} onPress={onClose} />
@@ -162,10 +169,10 @@ function GroupSelectorSheet({ visible, groups, activeGroupId, onSelect, onClose,
                     {item.name}
                   </Text>
                   {item.privacy === 'private' && (
-                    <Ionicons name="lock-closed-outline" size={11} color={COLORS.textSubtitle} />
+                    <Ionicons name="lock-closed-outline" size={11} color={colors.textSubtitle} />
                   )}
                 </View>
-                {isActive && <Ionicons name="checkmark-circle" size={20} color={COLORS.primary} />}
+                {isActive && <Ionicons name="checkmark-circle" size={20} color={colors.primary} />}
               </TouchableOpacity>
             );
           }}
@@ -177,11 +184,11 @@ function GroupSelectorSheet({ visible, groups, activeGroupId, onSelect, onClose,
 
         <View style={sheet.newBtns}>
           <TouchableOpacity style={sheet.newBtn} onPress={() => { onNew('create'); onClose(); }}>
-            <Ionicons name="add-circle-outline" size={18} color={COLORS.primary} />
+            <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
             <Text style={sheet.newBtnText}>Criar grupo</Text>
           </TouchableOpacity>
           <TouchableOpacity style={sheet.newBtn} onPress={() => { onNew('join'); onClose(); }}>
-            <Ionicons name="enter-outline" size={18} color={COLORS.primary} />
+            <Ionicons name="enter-outline" size={18} color={colors.primary} />
             <Text style={sheet.newBtnText}>Entrar em grupo</Text>
           </TouchableOpacity>
         </View>
@@ -192,6 +199,8 @@ function GroupSelectorSheet({ visible, groups, activeGroupId, onSelect, onClose,
 
 // ── RankingItem ───────────────────────────────────────────────────────────────
 function RankingItem({ item, position, isCurrentUser, isAdmin, onRemove }) {
+  const { colors } = useTheme();
+  const rankS = useMemo(() => makeRankStyles(colors), [colors]);
   const streak      = item.profiles?.streak ?? 0;
   const isTop3      = position <= 3;
   const medalColors = ['#FFD700', '#C0C0C0', '#CD7F32'];
@@ -229,7 +238,7 @@ function RankingItem({ item, position, isCurrentUser, isAdmin, onRemove }) {
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           style={rankS.removeBtn}
         >
-          <Ionicons name="person-remove-outline" size={17} color={COLORS.danger} />
+          <Ionicons name="person-remove-outline" size={17} color={colors.danger} />
         </TouchableOpacity>
       )}
     </View>
@@ -238,6 +247,8 @@ function RankingItem({ item, position, isCurrentUser, isAdmin, onRemove }) {
 
 // ── Modal Criar Grupo ─────────────────────────────────────────────────────────
 function CreateGroupModal({ visible, onClose, onCreated, userId }) {
+  const { colors } = useTheme();
+  const modal = useMemo(() => makeModalStyles(colors), [colors]);
   const [name, setName]               = useState('');
   const [description, setDescription] = useState('');
   const [privacy, setPrivacy]         = useState('public');
@@ -305,11 +316,11 @@ function CreateGroupModal({ visible, onClose, onCreated, userId }) {
         <View style={modal.container}>
           <View style={modal.header}>
             <TouchableOpacity onPress={handleClose}>
-              <Ionicons name="close" size={24} color={COLORS.textStrong} />
+              <Ionicons name="close" size={24} color={colors.textStrong} />
             </TouchableOpacity>
             <Text style={modal.title}>Novo Grupo</Text>
             <TouchableOpacity onPress={handleCreate} disabled={saving}>
-              {saving ? <ActivityIndicator size="small" color={COLORS.primary} />
+              {saving ? <ActivityIndicator size="small" color={colors.primary} />
                       : <Text style={modal.saveBtn}>Criar</Text>}
             </TouchableOpacity>
           </View>
@@ -326,7 +337,7 @@ function CreateGroupModal({ visible, onClose, onCreated, userId }) {
               </TouchableOpacity>
               {imageUri && (
                 <TouchableOpacity style={modal.removeImageBtn} onPress={() => setImageUri(null)}>
-                  <Ionicons name="close-circle" size={18} color={COLORS.danger} />
+                  <Ionicons name="close-circle" size={18} color={colors.danger} />
                   <Text style={modal.removeImageText}>Remover foto</Text>
                 </TouchableOpacity>
               )}
@@ -335,13 +346,13 @@ function CreateGroupModal({ visible, onClose, onCreated, userId }) {
             <View style={modal.field}>
               <Text style={modal.label}>Nome *</Text>
               <TextInput style={modal.input} value={name} onChangeText={setName}
-                placeholder="Ex: Equipe Fit 2025" placeholderTextColor={COLORS.textSubtitle} maxLength={60} />
+                placeholder="Ex: Equipe Fit 2025" placeholderTextColor={colors.textSubtitle} maxLength={60} />
             </View>
             <View style={modal.field}>
               <Text style={modal.label}>Descrição</Text>
               <TextInput style={[modal.input, { height: 80, textAlignVertical: 'top', paddingTop: 10 }]}
                 value={description} onChangeText={setDescription}
-                placeholder="Sobre o grupo..." placeholderTextColor={COLORS.textSubtitle} multiline maxLength={200} />
+                placeholder="Sobre o grupo..." placeholderTextColor={colors.textSubtitle} multiline maxLength={200} />
             </View>
             <View style={modal.field}>
               <Text style={modal.label}>Privacidade</Text>
@@ -359,7 +370,7 @@ function CreateGroupModal({ visible, onClose, onCreated, userId }) {
             </View>
             {privacy === 'private' && (
               <View style={modal.infoBanner}>
-                <Ionicons name="information-circle-outline" size={16} color={COLORS.primary} />
+                <Ionicons name="information-circle-outline" size={16} color={colors.primary} />
                 <Text style={modal.infoBannerText}>
                   Grupos privados usam código de convite para controlar o acesso. Compartilhe o código apenas com quem deseja incluir.
                 </Text>
@@ -374,6 +385,10 @@ function CreateGroupModal({ visible, onClose, onCreated, userId }) {
 
 // ── Modal Entrar em Grupo ─────────────────────────────────────────────────────
 function JoinGroupModal({ visible, onClose, onJoined, userId }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const modal = useMemo(() => makeModalStyles(colors), [colors]);
+  const joinS = useMemo(() => makeJoinStyles(colors), [colors]);
   const [query, setQuery]   = useState('');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -467,7 +482,7 @@ function JoinGroupModal({ visible, onClose, onJoined, userId }) {
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
       <View style={modal.container}>
         <View style={modal.header}>
-          <TouchableOpacity onPress={handleClose}><Ionicons name="close" size={24} color={COLORS.textStrong} /></TouchableOpacity>
+          <TouchableOpacity onPress={handleClose}><Ionicons name="close" size={24} color={colors.textStrong} /></TouchableOpacity>
           <Text style={modal.title}>Entrar em Grupo</Text>
           <View style={{ width: 24 }} />
         </View>
@@ -482,13 +497,13 @@ function JoinGroupModal({ visible, onClose, onJoined, userId }) {
           {tab === 'search' ? (
             <>
               <View style={styles.searchBar}>
-                <Ionicons name="search-outline" size={18} color={COLORS.textSubtitle} />
+                <Ionicons name="search-outline" size={18} color={colors.textSubtitle} />
                 <TextInput style={styles.searchInput} value={query} onChangeText={setQuery}
-                  placeholder="Buscar grupos públicos..." placeholderTextColor={COLORS.textSubtitle}
+                  placeholder="Buscar grupos públicos..." placeholderTextColor={colors.textSubtitle}
                   returnKeyType="search" onSubmitEditing={handleSearch} />
               </View>
               {loading
-                ? <ActivityIndicator color={COLORS.primary} style={{ marginTop: 20 }} />
+                ? <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} />
                 : <FlatList data={results} keyExtractor={i => i.id}
                     renderItem={({ item }) => (
                       <TouchableOpacity style={styles.groupCard} onPress={() => requestJoin(item)} activeOpacity={0.8}>
@@ -497,7 +512,7 @@ function JoinGroupModal({ visible, onClose, onJoined, userId }) {
                           <Text style={styles.groupName} numberOfLines={1}>{item.name}</Text>
                           {item.description ? <Text style={styles.groupDesc} numberOfLines={1}>{item.description}</Text> : null}
                         </View>
-                        <Ionicons name="enter-outline" size={18} color={COLORS.primary} />
+                        <Ionicons name="enter-outline" size={18} color={colors.primary} />
                       </TouchableOpacity>
                     )}
                     ListEmptyComponent={!loading && results.length === 0 ? <EmptyState icon="search-outline" message={query ? 'Nenhum grupo encontrado.' : 'Nenhum grupo público disponível.'} /> : null}
@@ -509,15 +524,15 @@ function JoinGroupModal({ visible, onClose, onJoined, userId }) {
             <View style={{ gap: 12, paddingTop: 8 }}>
               <Text style={modal.label}>Código de convite</Text>
               <View style={[styles.searchBar, { paddingRight: 4 }]}>
-                <Ionicons name="key-outline" size={18} color={COLORS.textSubtitle} />
+                <Ionicons name="key-outline" size={18} color={colors.textSubtitle} />
                 <TextInput style={[styles.searchInput, { flex: 1 }]} value={invCode} onChangeText={v => setInvCode(v.toUpperCase())}
-                  placeholder="Ex: ABC-123" placeholderTextColor={COLORS.textSubtitle} autoCapitalize="characters" />
+                  placeholder="Ex: ABC-123" placeholderTextColor={colors.textSubtitle} autoCapitalize="characters" />
                 <TouchableOpacity
                   onPress={handlePasteCode}
                   style={joinS.pasteBtn}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Ionicons name="clipboard-outline" size={16} color={COLORS.primary} />
+                  <Ionicons name="clipboard-outline" size={16} color={colors.primary} />
                   <Text style={joinS.pasteBtnText}>Colar</Text>
                 </TouchableOpacity>
               </View>
@@ -535,6 +550,8 @@ function JoinGroupModal({ visible, onClose, onJoined, userId }) {
 
 // ── TransferAdminModal ────────────────────────────────────────────────────────
 function TransferAdminModal({ visible, members, currentUserId, onConfirm, onCancel }) {
+  const { colors } = useTheme();
+  const transferS = useMemo(() => makeTransferStyles(colors), [colors]);
   const [selected, setSelected] = useState(null);
   const others = members.filter(m => m.user_id !== currentUserId);
   return (
@@ -550,7 +567,7 @@ function TransferAdminModal({ visible, members, currentUserId, onConfirm, onCanc
                 <TouchableOpacity style={[transferS.row, isSel && transferS.rowSel]} onPress={() => setSelected(item.user_id)} activeOpacity={0.8}>
                   <Image source={item.profiles?.avatar_url ? { uri: item.profiles.avatar_url } : DEFAULT_AVATAR} style={transferS.avatar} />
                   <Text style={transferS.name}>{item.profiles?.full_name || `@${item.profiles?.username}`}</Text>
-                  {isSel && <Ionicons name="checkmark-circle" size={20} color={COLORS.primary} />}
+                  {isSel && <Ionicons name="checkmark-circle" size={20} color={colors.primary} />}
                 </TouchableOpacity>
               );
             }}
@@ -709,6 +726,9 @@ function ChatView({ groupId, userId }) {
 // ── GroupView — ranking + feed do grupo ativo ─────────────────────────────────
 // Toda a lógica de detalhe do grupo DENTRO da tab (sem navegar para nova tela)
 function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, refreshSignal, goToTab }) {
+  const { colors } = useTheme();
+  const gvS = useMemo(() => makeGvStyles(colors), [colors]);
+  const menuS = useMemo(() => makeMenuStyles(colors), [colors]);
   const [activeTab,     setActiveTab]     = useState('feed');
   const [members,       setMembers]       = useState([]);
   const [posts,         setPosts]         = useState([]);
@@ -1055,11 +1075,11 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
   // Itens do menu contextual — variam por papel
   const menuItems = isAdmin
     ? [
-        { icon: 'copy-outline',   label: 'Copiar código de convite', color: COLORS.textStrong, onPress: handleCopyCode,   show: group.privacy === 'private' && !!group.invite_code },
-        { icon: 'trash-outline',  label: 'Excluir grupo',            color: COLORS.danger,     onPress: handleDeleteGroup, show: true },
+        { icon: 'copy-outline',   label: 'Copiar código de convite', color: colors.textStrong, onPress: handleCopyCode,   show: group.privacy === 'private' && !!group.invite_code },
+        { icon: 'trash-outline',  label: 'Excluir grupo',            color: colors.danger,     onPress: handleDeleteGroup, show: true },
       ].filter(i => i.show)
     : membership === 'approved'
-      ? [{ icon: 'exit-outline', label: 'Sair do grupo', color: COLORS.danger, onPress: handleLeave, show: true }]
+      ? [{ icon: 'exit-outline', label: 'Sair do grupo', color: colors.danger, onPress: handleLeave, show: true }]
       : [];
 
   const renderPost = useCallback(({ item, index }) => (
@@ -1073,7 +1093,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
       {/* ── Info bar ───────────────────────────────────────────────────────── */}
       <View style={gvS.infoBar}>
         <View style={gvS.metaRow}>
-          <Ionicons name={group.privacy === 'private' ? 'lock-closed-outline' : 'globe-outline'} size={12} color={COLORS.textSubtitle} />
+          <Ionicons name={group.privacy === 'private' ? 'lock-closed-outline' : 'globe-outline'} size={12} color={colors.textSubtitle} />
           <Text style={gvS.metaText}>{group.privacy === 'private' ? 'Privado' : 'Público'}</Text>
           <Text style={gvS.metaDot}>·</Text>
           <Text style={gvS.metaText}>{loadRank ? '...' : members.length} membros</Text>
@@ -1084,7 +1104,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
             style={gvS.chatLink}
           >
             <Text style={gvS.chatLinkText}>Chat</Text>
-            <Ionicons name="chatbubble-ellipses-outline" size={20} color={COLORS.textSubtitle} />
+            <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.textSubtitle} />
           </TouchableOpacity>
 
           {menuItems.length > 0 && (
@@ -1093,7 +1113,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               style={{ marginLeft: 16 }}
             >
-              <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.textSubtitle} />
+              <Ionicons name="ellipsis-horizontal" size={20} color={colors.textSubtitle} />
             </TouchableOpacity>
           )}
 
@@ -1163,7 +1183,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
       {activeTab === 'feed' && (
         <View style={{ flex: 1 }}>
           {loadFeed
-            ? <ActivityIndicator color={COLORS.primary} style={{ marginTop: 32 }} />
+            ? <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
             : posts.length === 0
               ? <EmptyState icon="images-outline" message="Nenhuma postagem ainda." />
               : <FlatList ref={flatListRef} data={posts} keyExtractor={i => String(i.id)}
@@ -1178,29 +1198,29 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
       {activeTab === 'ranking' && (
         <View style={{ flex: 1 }}>
           {loadRank
-            ? <ActivityIndicator color={COLORS.primary} style={{ marginTop: 32 }} />
+            ? <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
             : (
               <View style={{ flex: 1 }}>
                 <View style={gvS.membersHeader}>
                   <View style={gvS.membersHeaderLeft}>
-                    <Ionicons name="people" size={16} color={COLORS.primary} />
+                    <Ionicons name="people" size={16} color={colors.primary} />
                     <Text style={gvS.membersHeaderTitle}>{members.length} membro{members.length !== 1 ? 's' : ''}</Text>
                   </View>
                   {isAdmin && (
                     <View style={gvS.adminBadge}>
-                      <Ionicons name="shield-checkmark-outline" size={12} color={COLORS.primary} />
+                      <Ionicons name="shield-checkmark-outline" size={12} color={colors.primary} />
                       <Text style={gvS.adminBadgeText}>Modo admin</Text>
                     </View>
                   )}
                 </View>
                 <View style={gvS.rankSearch}>
-                  <Ionicons name="search-outline" size={15} color={COLORS.textSubtitle} />
+                  <Ionicons name="search-outline" size={15} color={colors.textSubtitle} />
                   <TextInput style={gvS.rankSearchInput} value={rankSearch}
                     onChangeText={t => { setRankSearch(t); setShowAll(false); }}
-                    placeholder="Buscar membro..." placeholderTextColor={COLORS.textSubtitle} />
+                    placeholder="Buscar membro..." placeholderTextColor={colors.textSubtitle} />
                   {rankSearch.length > 0 && (
                     <TouchableOpacity onPress={() => setRankSearch('')}>
-                      <Ionicons name="close-circle" size={15} color={COLORS.textSubtitle} />
+                      <Ionicons name="close-circle" size={15} color={colors.textSubtitle} />
                     </TouchableOpacity>
                   )}
                 </View>
@@ -1247,6 +1267,8 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
 // ── GroupsTab principal ───────────────────────────────────────────────────────
 export default function GroupsTab({ navigation, groupsRef, goToTab }) {
   const { session, profile, updateProfile } = useUser();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const userId = session?.user?.id;
 
   const [myGroups,      setMyGroups]      = useState([]);
@@ -1334,7 +1356,7 @@ export default function GroupsTab({ navigation, groupsRef, goToTab }) {
   if (loading) {
     return (
       <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -1350,7 +1372,7 @@ export default function GroupsTab({ navigation, groupsRef, goToTab }) {
               style={styles.selectorAvatar}
             />
             <Text style={styles.selectorName} numberOfLines={1}>{activeGroup.name}</Text>
-            <Ionicons name="chevron-down" size={16} color={COLORS.textSubtitle} />
+            <Ionicons name="chevron-down" size={16} color={colors.textSubtitle} />
           </TouchableOpacity>
         ) : (
           <Text style={styles.headerTitle}>Grupos</Text>
@@ -1361,7 +1383,7 @@ export default function GroupsTab({ navigation, groupsRef, goToTab }) {
       {!activeGroup ? (
         // Tela de boas-vindas — sem grupos
         <View style={styles.welcome}>
-          <Ionicons name="people-outline" size={64} color={COLORS.lightGray} />
+          <Ionicons name="people-outline" size={64} color={colors.lightGray} />
           <Text style={styles.welcomeTitle}>Nenhum grupo ainda</Text>
           <Text style={styles.welcomeSubtitle}>
             Crie seu próprio grupo ou entre em um existente para competir com amigos!
@@ -1370,7 +1392,7 @@ export default function GroupsTab({ navigation, groupsRef, goToTab }) {
             <Text style={styles.primaryBtnText}>Criar grupo</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.primaryBtn, styles.secondaryBtn]} onPress={() => setShowJoin(true)}>
-            <Text style={[styles.primaryBtnText, { color: COLORS.primary }]}>Entrar em grupo</Text>
+            <Text style={[styles.primaryBtnText, { color: colors.primary }]}>Entrar em grupo</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -1410,209 +1432,209 @@ export default function GroupsTab({ navigation, groupsRef, goToTab }) {
 }
 
 // ── Styles ────────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
-  container:       { flex: 1, backgroundColor: COLORS.background },
-  header:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
-  headerTitle:     { fontFamily: FONTS.bold, fontSize: 20, color: COLORS.textStrong },
+const makeStyles = (colors) => StyleSheet.create({
+  container:       { flex: 1, backgroundColor: colors.background },
+  header:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+  headerTitle:     { fontFamily: FONTS.bold, fontSize: 20, color: colors.textStrong },
   groupSelector:   { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
-  selectorAvatar:  { width: 32, height: 32, borderRadius: 8, backgroundColor: COLORS.lightGray },
-  selectorName:    { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong, flex: 1 },
+  selectorAvatar:  { width: 32, height: 32, borderRadius: 8, backgroundColor: colors.lightGray },
+  selectorName:    { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong, flex: 1 },
   headerAction:    { padding: 2 },
   welcome:         { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 12 },
-  welcomeTitle:    { fontFamily: FONTS.bold, fontSize: 20, color: COLORS.textStrong, textAlign: 'center' },
-  welcomeSubtitle: { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle, textAlign: 'center', lineHeight: 22 },
-  primaryBtn:      { backgroundColor: COLORS.primary, paddingVertical: 13, paddingHorizontal: 28, borderRadius: RADIUS.sm, alignItems: 'center', width: '100%' },
-  secondaryBtn:    { backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.primary },
+  welcomeTitle:    { fontFamily: FONTS.bold, fontSize: 20, color: colors.textStrong, textAlign: 'center' },
+  welcomeSubtitle: { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle, textAlign: 'center', lineHeight: 22 },
+  primaryBtn:      { backgroundColor: colors.primary, paddingVertical: 13, paddingHorizontal: 28, borderRadius: RADIUS.sm, alignItems: 'center', width: '100%' },
+  secondaryBtn:    { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.primary },
   primaryBtnText:  { fontFamily: FONTS.bold, fontSize: 15, color: '#FFF' },
-  searchBar:       { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F4F4F4', borderRadius: RADIUS.full, paddingHorizontal: 12, paddingVertical: 9 },
-  searchInput:     { flex: 1, fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textStrong, padding: 0 },
+  searchBar:       { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.lightGray, borderRadius: RADIUS.full, paddingHorizontal: 12, paddingVertical: 9 },
+  searchInput:     { flex: 1, fontFamily: FONTS.regular, fontSize: 14, color: colors.textStrong, padding: 0 },
   emptyState:      { alignItems: 'center', paddingVertical: 24, gap: 8 },
-  emptyText:       { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle, textAlign: 'center' },
-  groupCard:       { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray, gap: 12 },
-  groupAvatar:     { width: 44, height: 44, borderRadius: 10, backgroundColor: COLORS.lightGray },
+  emptyText:       { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle, textAlign: 'center' },
+  groupCard:       { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray, gap: 12 },
+  groupAvatar:     { width: 44, height: 44, borderRadius: 10, backgroundColor: colors.lightGray },
   groupInfo:       { flex: 1 },
-  groupName:       { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.textStrong },
-  groupDesc:       { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle, marginTop: 2 },
+  groupName:       { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong },
+  groupDesc:       { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 2 },
 });
 
 // GroupView styles
-const gvS = StyleSheet.create({
-  infoBar:              { paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
-  desc:                 { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle, marginBottom: 4, lineHeight: 18 },
+const makeGvStyles = (colors) => StyleSheet.create({
+  infoBar:              { paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+  desc:                 { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginBottom: 4, lineHeight: 18 },
   metaRow:              { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 8 },
-  metaText:             { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle },
-  metaDot:              { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle },
-  actionBtnDisabled:    { backgroundColor: COLORS.lightGray },
-  actionBtnDisabledText:{ fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textSubtitle },
-  tabs:                 { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: COLORS.lightGray, position: 'relative', alignItems: 'center' },
+  metaText:             { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle },
+  metaDot:              { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle },
+  actionBtnDisabled:    { backgroundColor: colors.lightGray },
+  actionBtnDisabledText:{ fontFamily: FONTS.medium, fontSize: 14, color: colors.textSubtitle },
+  tabs:                 { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.lightGray, position: 'relative', alignItems: 'center' },
   tab:                  { flex: 1, paddingVertical: 12, alignItems: 'center' },
   tabHalf:              { flex: 1, paddingVertical: 12, alignItems: 'center' },
   chatLink:             { flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 'auto' },
-  chatLinkText:         { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.textSubtitle },
-  tabActive:            { borderBottomWidth: 2, borderBottomColor: COLORS.primary },
-  tabText:              { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textSubtitle },
-  tabUnderline:         { position: 'absolute', bottom: 0, height: 2, backgroundColor: COLORS.primary, borderRadius: 1 },
-  tabTextActive:        { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.primary },
-  rankSearch:           { flexDirection: 'row', alignItems: 'center', gap: 8, margin: SPACING.sm, backgroundColor: '#F4F4F4', borderRadius: RADIUS.full, paddingHorizontal: 12, paddingVertical: 7 },
-  rankSearchInput:      { flex: 1, fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textStrong, padding: 0 },
-  inviteBanner:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, backgroundColor: '#FFF6F3', borderRadius: RADIUS.md, paddingHorizontal: 12, paddingVertical: 11, borderWidth: 1.5, borderColor: COLORS.primary },
+  chatLinkText:         { fontFamily: FONTS.medium, fontSize: 13, color: colors.textSubtitle },
+  tabActive:            { borderBottomWidth: 2, borderBottomColor: colors.primary },
+  tabText:              { fontFamily: FONTS.medium, fontSize: 14, color: colors.textSubtitle },
+  tabUnderline:         { position: 'absolute', bottom: 0, height: 2, backgroundColor: colors.primary, borderRadius: 1 },
+  tabTextActive:        { fontFamily: FONTS.bold, fontSize: 14, color: colors.primary },
+  rankSearch:           { flexDirection: 'row', alignItems: 'center', gap: 8, margin: SPACING.sm, backgroundColor: colors.lightGray, borderRadius: RADIUS.full, paddingHorizontal: 12, paddingVertical: 7 },
+  rankSearchInput:      { flex: 1, fontFamily: FONTS.regular, fontSize: 14, color: colors.textStrong, padding: 0 },
+  inviteBanner:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, backgroundColor: '#FFF6F3', borderRadius: RADIUS.md, paddingHorizontal: 12, paddingVertical: 11, borderWidth: 1.5, borderColor: colors.primary },
   inviteBannerLeft:     { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   inviteIconWrap:       { width: 34, height: 34, borderRadius: 10, backgroundColor: '#FFE8DF', alignItems: 'center', justifyContent: 'center' },
-  inviteBannerLabel:    { fontFamily: FONTS.medium, fontSize: 11, color: COLORS.textSubtitle, marginBottom: 2 },
-  inviteBannerCode:     { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.primary, letterSpacing: 2 },
-  inviteCopyBtn:        { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.primary, paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADIUS.sm },
+  inviteBannerLabel:    { fontFamily: FONTS.medium, fontSize: 11, color: colors.textSubtitle, marginBottom: 2 },
+  inviteBannerCode:     { fontFamily: FONTS.bold, fontSize: 17, color: colors.primary, letterSpacing: 2 },
+  inviteCopyBtn:        { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primary, paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADIUS.sm },
   inviteCopyText:       { fontFamily: FONTS.bold, fontSize: 12, color: '#FFF' },
-  joinInline:           { marginLeft: 'auto', backgroundColor: COLORS.primary, paddingHorizontal: 12, paddingVertical: 5, borderRadius: RADIUS.full },
+  joinInline:           { marginLeft: 'auto', backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 5, borderRadius: RADIUS.full },
   joinInlineText:       { fontFamily: FONTS.bold, fontSize: 12, color: '#FFF' },
-  showMore:             { alignItems: 'center', paddingVertical: 14, borderTopWidth: 1, borderTopColor: COLORS.lightGray },
-  showMoreText:         { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.primary },
+  showMore:             { alignItems: 'center', paddingVertical: 14, borderTopWidth: 1, borderTopColor: colors.lightGray },
+  showMoreText:         { fontFamily: FONTS.medium, fontSize: 14, color: colors.primary },
   userDivider:          { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: SPACING.md, paddingVertical: 8 },
-  divLine:              { flex: 1, height: 1, backgroundColor: COLORS.lightGray },
-  divLabel:             { fontFamily: FONTS.medium, fontSize: 12, color: COLORS.textSubtitle },
+  divLine:              { flex: 1, height: 1, backgroundColor: colors.lightGray },
+  divLabel:             { fontFamily: FONTS.medium, fontSize: 12, color: colors.textSubtitle },
   membersHeader:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingTop: SPACING.sm, paddingBottom: 4 },
   membersHeaderLeft:    { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  membersHeaderTitle:   { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.textStrong },
+  membersHeaderTitle:   { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong },
   adminBadge:           { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FFF3EE', paddingHorizontal: 8, paddingVertical: 4, borderRadius: RADIUS.full, borderWidth: 1, borderColor: '#FFD9CC' },
-  adminBadgeText:       { fontFamily: FONTS.medium, fontSize: 11, color: COLORS.primary },
+  adminBadgeText:       { fontFamily: FONTS.medium, fontSize: 11, color: colors.primary },
 });
 
 // Ranking styles
-const rankS = StyleSheet.create({
-  row:        { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray, gap: 12 },
+const makeRankStyles = (colors) => StyleSheet.create({
+  row:        { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray, gap: 12 },
   rowTop:     { backgroundColor: '#FFFBF7' },
-  rowMe:      { backgroundColor: '#FFF3EE', borderLeftWidth: 3, borderLeftColor: COLORS.primary },
+  rowMe:      { backgroundColor: '#FFF3EE', borderLeftWidth: 3, borderLeftColor: colors.primary },
   posWrap:    { width: 28, alignItems: 'center' },
-  pos:        { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.textSubtitle },
-  posMe:      { color: COLORS.primary },
+  pos:        { fontFamily: FONTS.bold, fontSize: 15, color: colors.textSubtitle },
+  posMe:      { color: colors.primary },
   medal:      { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   medalText:  { fontFamily: FONTS.bold, fontSize: 13, color: '#FFF' },
-  avatar:     { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.lightGray },
+  avatar:     { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.lightGray },
   info:       { flex: 1 },
-  name:       { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.textStrong },
-  nameMe:     { color: COLORS.primary },
-  handle:     { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle },
+  name:       { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong },
+  nameMe:     { color: colors.primary },
+  handle:     { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle },
   streakWrap: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   streakImg:  { position: 'absolute', width: 44, height: 44, resizeMode: 'contain' },
-  streakNum:  { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary, marginTop: -5, marginLeft: 0 },
+  streakNum:  { fontFamily: FONTS.bold, fontSize: 15, color: colors.primary, marginTop: -5, marginLeft: 0 },
   streakGray: { color: '#AAAAAA' },
   removeBtn:  { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
 });
 
 // Sheet styles
-const sheet = StyleSheet.create({
+const makeSheetStyles = (colors) => StyleSheet.create({
   backdrop:       { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' },
-  container:      { backgroundColor: COLORS.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 32, maxHeight: '70%' },
+  container:      { backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 32, maxHeight: '70%' },
   handle:         { width: 40, height: 4, borderRadius: 2, backgroundColor: '#DDD', alignSelf: 'center', marginTop: 10, marginBottom: 4 },
-  title:          { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong, paddingHorizontal: SPACING.md, paddingVertical: 12 },
-  groupRow:       { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
+  title:          { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong, paddingHorizontal: SPACING.md, paddingVertical: 12 },
+  groupRow:       { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
   groupRowActive: { backgroundColor: '#FFF6F3' },
-  groupAvatar:    { width: 40, height: 40, borderRadius: 10, backgroundColor: COLORS.lightGray },
+  groupAvatar:    { width: 40, height: 40, borderRadius: 10, backgroundColor: colors.lightGray },
   groupInfo:      { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  groupName:      { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textStrong },
-  groupNameActive:{ color: COLORS.primary, fontFamily: FONTS.bold },
-  emptyText:      { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle, textAlign: 'center', padding: 20 },
+  groupName:      { fontFamily: FONTS.medium, fontSize: 14, color: colors.textStrong },
+  groupNameActive:{ color: colors.primary, fontFamily: FONTS.bold },
+  emptyText:      { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle, textAlign: 'center', padding: 20 },
   newBtns:        { flexDirection: 'row', gap: 10, paddingHorizontal: SPACING.md, paddingTop: 16 },
-  newBtn:         { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: COLORS.primary },
-  newBtnText:     { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.primary },
+  newBtn:         { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: colors.primary },
+  newBtnText:     { fontFamily: FONTS.medium, fontSize: 13, color: colors.primary },
 });
 
 // Modal styles
-const modal = StyleSheet.create({
-  container:            { flex: 1, backgroundColor: COLORS.background },
-  header:               { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
-  title:                { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong },
-  saveBtn:              { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary },
+const makeModalStyles = (colors) => StyleSheet.create({
+  container:            { flex: 1, backgroundColor: colors.background },
+  header:               { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+  title:                { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
+  saveBtn:              { fontFamily: FONTS.bold, fontSize: 15, color: colors.primary },
   content:              { flex: 1, padding: SPACING.md },
   field:                { marginBottom: SPACING.md },
-  label:                { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.textStrong, marginBottom: 6 },
-  input:                { borderWidth: 1, borderColor: COLORS.lightGray, borderRadius: RADIUS.sm, paddingVertical: 11, paddingHorizontal: 12, fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textStrong },
+  label:                { fontFamily: FONTS.medium, fontSize: 13, color: colors.textStrong, marginBottom: 6 },
+  input:                { borderWidth: 1, borderColor: colors.lightGray, borderRadius: RADIUS.sm, paddingVertical: 11, paddingHorizontal: 12, fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong },
   imagePickerWrap:      { alignSelf: 'center', alignItems: 'center', marginBottom: SPACING.lg },
   imagePicker:          { position: 'relative' },
-  imagePreview:         { width: 90, height: 90, borderRadius: 18, backgroundColor: COLORS.lightGray },
-  imageDefault:         { width: 90, height: 90, borderRadius: 18, backgroundColor: '#F4F4F4', borderWidth: 1, borderColor: COLORS.lightGray },
-  imageEditBadge:       { position: 'absolute', bottom: -4, right: -4, width: 26, height: 26, borderRadius: 13, backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: COLORS.background },
+  imagePreview:         { width: 90, height: 90, borderRadius: 18, backgroundColor: colors.lightGray },
+  imageDefault:         { width: 90, height: 90, borderRadius: 18, backgroundColor: colors.lightGray, borderWidth: 1, borderColor: colors.lightGray },
+  imageEditBadge:       { position: 'absolute', bottom: -4, right: -4, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.background },
   removeImageBtn:       { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 10 },
-  removeImageText:      { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.danger },
-  segmentRow:           { flexDirection: 'row', gap: 8, backgroundColor: '#F4F4F4', borderRadius: RADIUS.sm, padding: 4 },
+  removeImageText:      { fontFamily: FONTS.regular, fontSize: 12, color: colors.danger },
+  segmentRow:           { flexDirection: 'row', gap: 8, backgroundColor: colors.lightGray, borderRadius: RADIUS.sm, padding: 4 },
   segment:              { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: RADIUS.xs },
-  segmentActive:        { backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.lightGray },
-  segmentText:          { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.textSubtitle },
-  segmentTextActive:    { color: COLORS.primary, fontFamily: FONTS.bold },
+  segmentActive:        { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.lightGray },
+  segmentText:          { fontFamily: FONTS.medium, fontSize: 13, color: colors.textSubtitle },
+  segmentTextActive:    { color: colors.primary, fontFamily: FONTS.bold },
   infoBanner:           { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: '#FFF6F3', borderRadius: RADIUS.sm, padding: 10, borderWidth: 1, borderColor: '#FFD9CC' },
-  infoBannerText:       { flex: 1, fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle, lineHeight: 18 },
-  tabRow:               { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
+  infoBannerText:       { flex: 1, fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, lineHeight: 18 },
+  tabRow:               { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.lightGray },
   tab:                  { flex: 1, paddingVertical: 12, alignItems: 'center' },
-  tabActive:            { borderBottomWidth: 2, borderBottomColor: COLORS.primary },
-  tabText:              { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textSubtitle },
-  tabTextActive:        { color: COLORS.primary, fontFamily: FONTS.bold },
+  tabActive:            { borderBottomWidth: 2, borderBottomColor: colors.primary },
+  tabText:              { fontFamily: FONTS.medium, fontSize: 14, color: colors.textSubtitle },
+  tabTextActive:        { color: colors.primary, fontFamily: FONTS.bold },
 });
 
-// Chat styles
-const chatS = StyleSheet.create({
+// Chat styles (usados apenas pelo ChatView, componente não renderizado atualmente)
+const makeChatStyles = (colors) => StyleSheet.create({
   wrapper:      { flex: 1 },
   listContent:  { padding: 12, paddingBottom: 4 },
   empty:        { alignItems: 'center', paddingTop: 60, gap: 10 },
-  emptyText:    { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle, textAlign: 'center' },
+  emptyText:    { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle, textAlign: 'center' },
   rowMe:        { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 8 },
   rowThem:      { flexDirection: 'row', justifyContent: 'flex-start', marginBottom: 8, gap: 8, alignItems: 'flex-end' },
-  avatar:       { width: 28, height: 28, borderRadius: 14, backgroundColor: COLORS.lightGray },
-  balloonMe:    { maxWidth: '75%', backgroundColor: COLORS.primary, borderRadius: 16, borderBottomRightRadius: 4, paddingHorizontal: 12, paddingVertical: 8 },
-  balloonThem:  { maxWidth: '75%', backgroundColor: '#F0F0F0', borderRadius: 16, borderBottomLeftRadius: 4, paddingHorizontal: 12, paddingVertical: 8 },
+  avatar:       { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.lightGray },
+  balloonMe:    { maxWidth: '75%', backgroundColor: colors.primary, borderRadius: 16, borderBottomRightRadius: 4, paddingHorizontal: 12, paddingVertical: 8 },
+  balloonThem:  { maxWidth: '75%', backgroundColor: colors.lightGray, borderRadius: 16, borderBottomLeftRadius: 4, paddingHorizontal: 12, paddingVertical: 8 },
   sender:       { fontFamily: FONTS.bold, fontSize: 11, color: '#888', marginBottom: 2 },
   textMe:       { fontFamily: FONTS.regular, fontSize: 14, color: '#FFF', lineHeight: 20 },
-  textThem:     { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textStrong, lineHeight: 20 },
+  textThem:     { fontFamily: FONTS.regular, fontSize: 14, color: colors.textStrong, lineHeight: 20 },
   timeMe:       { fontFamily: FONTS.regular, fontSize: 10, color: 'rgba(255,255,255,0.65)', marginTop: 3, textAlign: 'right' },
   timeThem:     { fontFamily: FONTS.regular, fontSize: 10, color: '#AAA', marginTop: 3 },
-  bar:          { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingVertical: 10, paddingBottom: Platform.OS === 'ios' ? 24 : 10, borderTopWidth: 1, borderTopColor: COLORS.lightGray, backgroundColor: COLORS.background },
-  barInput:     { flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textStrong, backgroundColor: '#F4F4F4', borderRadius: 22, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 9, maxHeight: 110 },
-  barBtn:       { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.lightGray, alignItems: 'center', justifyContent: 'center' },
-  barBtnActive: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center' },
+  bar:          { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingVertical: 10, paddingBottom: Platform.OS === 'ios' ? 24 : 10, borderTopWidth: 1, borderTopColor: colors.lightGray, backgroundColor: colors.background },
+  barInput:     { flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, backgroundColor: colors.lightGray, borderRadius: 22, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 9, maxHeight: 110 },
+  barBtn:       { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.lightGray, alignItems: 'center', justifyContent: 'center' },
+  barBtnActive: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
 });
 
 // Transfer styles
-const transferS = StyleSheet.create({
+const makeTransferStyles = (colors) => StyleSheet.create({
   backdrop:      { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  card:          { backgroundColor: COLORS.background, borderRadius: 20, padding: 20, width: '100%' },
-  title:         { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.textStrong, marginBottom: 6 },
-  subtitle:      { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle, lineHeight: 18 },
+  card:          { backgroundColor: colors.surface, borderRadius: 20, padding: 20, width: '100%' },
+  title:         { fontFamily: FONTS.bold, fontSize: 17, color: colors.textStrong, marginBottom: 6 },
+  subtitle:      { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, lineHeight: 18 },
   row:           { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 8, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: 'transparent', marginBottom: 4 },
-  rowSel:        { borderColor: COLORS.primary, backgroundColor: '#FFF3EE' },
-  avatar:        { width: 38, height: 38, borderRadius: 19, backgroundColor: COLORS.lightGray },
-  name:          { flex: 1, fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textStrong },
+  rowSel:        { borderColor: colors.primary, backgroundColor: '#FFF3EE' },
+  avatar:        { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.lightGray },
+  name:          { flex: 1, fontFamily: FONTS.medium, fontSize: 14, color: colors.textStrong },
   btnRow:        { flexDirection: 'row', gap: 10, marginTop: 4 },
-  btnCancel:     { flex: 1, paddingVertical: 11, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: COLORS.lightGray, alignItems: 'center' },
-  btnCancelText: { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textSubtitle },
-  btnConfirm:    { flex: 1, paddingVertical: 11, borderRadius: RADIUS.sm, backgroundColor: COLORS.danger, alignItems: 'center' },
+  btnCancel:     { flex: 1, paddingVertical: 11, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: colors.lightGray, alignItems: 'center' },
+  btnCancelText: { fontFamily: FONTS.medium, fontSize: 14, color: colors.textSubtitle },
+  btnConfirm:    { flex: 1, paddingVertical: 11, borderRadius: RADIUS.sm, backgroundColor: colors.danger, alignItems: 'center' },
   btnConfirmText:{ fontFamily: FONTS.bold, fontSize: 14, color: '#FFF' },
 });
 
 // Welcome popup styles
-const welcomePopS = StyleSheet.create({
+const makeWelcomePopStyles = (colors) => StyleSheet.create({
   backdrop:   { flex: 1, backgroundColor: 'rgba(0,0,0,0.52)', alignItems: 'center', justifyContent: 'center', padding: 32 },
-  card:       { backgroundColor: COLORS.background, borderRadius: 24, paddingHorizontal: 28, paddingTop: 28, paddingBottom: 28, alignItems: 'center', width: '100%', shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.18, shadowRadius: 22, elevation: 14 },
+  card:       { backgroundColor: colors.surface, borderRadius: 24, paddingHorizontal: 28, paddingTop: 28, paddingBottom: 28, alignItems: 'center', width: '100%', shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.18, shadowRadius: 22, elevation: 14 },
   emojiWrap:  { width: 72, height: 72, borderRadius: 36, backgroundColor: '#FFF3EE', alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   emoji:      { fontSize: 36 },
-  title:      { fontFamily: FONTS.bold, fontSize: 18, color: COLORS.textStrong, marginBottom: 4, textAlign: 'center' },
-  groupName:  { fontFamily: FONTS.bold, fontSize: 22, color: COLORS.primary, textAlign: 'center', marginBottom: 14 },
-  message:    { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle, textAlign: 'center', lineHeight: 22, marginBottom: 24 },
-  btn:        { backgroundColor: COLORS.primary, paddingVertical: 14, paddingHorizontal: 28, borderRadius: 14, alignSelf: 'stretch', alignItems: 'center' },
+  title:      { fontFamily: FONTS.bold, fontSize: 18, color: colors.textStrong, marginBottom: 4, textAlign: 'center' },
+  groupName:  { fontFamily: FONTS.bold, fontSize: 22, color: colors.primary, textAlign: 'center', marginBottom: 14 },
+  message:    { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle, textAlign: 'center', lineHeight: 22, marginBottom: 24 },
+  btn:        { backgroundColor: colors.primary, paddingVertical: 14, paddingHorizontal: 28, borderRadius: 14, alignSelf: 'stretch', alignItems: 'center' },
   btnText:    { fontFamily: FONTS.bold, fontSize: 15, color: '#FFF' },
 });
 
 // Join group paste button styles
-const joinS = StyleSheet.create({
+const makeJoinStyles = (colors) => StyleSheet.create({
   pasteBtn:     { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#FFF3EE', borderRadius: RADIUS.sm, borderWidth: 1, borderColor: '#FFD9CC' },
-  pasteBtnText: { fontFamily: FONTS.bold, fontSize: 12, color: COLORS.primary },
+  pasteBtnText: { fontFamily: FONTS.bold, fontSize: 12, color: colors.primary },
 });
 
 // Context menu (3-dots) styles
-const menuS = StyleSheet.create({
+const makeMenuStyles = (colors) => StyleSheet.create({
   backdrop:   { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
-  sheet:      { backgroundColor: COLORS.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 32, paddingTop: 6 },
+  sheet:      { backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 32, paddingTop: 6 },
   handle:     { width: 40, height: 4, borderRadius: 2, backgroundColor: '#DDD', alignSelf: 'center', marginBottom: 8 },
   row:        { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: SPACING.md, paddingVertical: 16 },
-  rowBorder:  { borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
+  rowBorder:  { borderBottomWidth: 1, borderBottomColor: colors.lightGray },
   rowText:    { fontFamily: FONTS.medium, fontSize: 15 },
-  cancelRow:  { marginTop: 8, marginHorizontal: SPACING.md, paddingVertical: 14, borderRadius: RADIUS.sm, backgroundColor: COLORS.lightGray, alignItems: 'center' },
-  cancelText: { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.textSubtitle },
+  cancelRow:  { marginTop: 8, marginHorizontal: SPACING.md, paddingVertical: 14, borderRadius: RADIUS.sm, backgroundColor: colors.lightGray, alignItems: 'center' },
+  cancelText: { fontFamily: FONTS.bold, fontSize: 15, color: colors.textSubtitle },
 });

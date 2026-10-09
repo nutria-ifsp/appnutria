@@ -2,7 +2,7 @@
 //
 // ⚠️  REGRA PERMANENTE — nenhum componente declarado dentro da função principal.
 
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import {
   View, Text, Image, TextInput, TouchableOpacity,
   StyleSheet, FlatList, ActivityIndicator,
@@ -11,9 +11,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
+import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
 import { useFollows } from '../hooks/useFollows';
-import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
+import { FONTS, SPACING, RADIUS } from '../theme';
 
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
 const recentSearchesKey = (uid) => `@nutria/search-cache:${uid}`;
@@ -24,6 +25,8 @@ const itemKey = (item) => item.type === 'query' ? `q:${item.text}` : item.id;
 
 // ── Resultado de busca normal (tamanho padrão) ────────────────────────────────
 function UserSearchRow({ user, isFollowing, isOwnUser, onToggleFollow, onPress }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.8}>
       <Image source={user.avatar_url ? { uri: user.avatar_url } : DEFAULT_AVATAR} style={styles.avatar} />
@@ -50,6 +53,8 @@ function UserSearchRow({ user, isFollowing, isOwnUser, onToggleFollow, onPress }
 
 // ── Perfil no histórico (compacto, sem botão seguir) ──────────────────────────
 function RecentUserRow({ user, onPress, onDelete }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <TouchableOpacity style={styles.recentRow} onPress={onPress} activeOpacity={0.8}>
       <Image
@@ -63,7 +68,7 @@ function RecentUserRow({ user, onPress, onDelete }) {
         )}
       </View>
       <TouchableOpacity onPress={onDelete} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-        <Ionicons name="close" size={15} color={COLORS.textSubtitle} />
+        <Ionicons name="close" size={15} color={colors.textSubtitle} />
       </TouchableOpacity>
     </TouchableOpacity>
   );
@@ -71,14 +76,16 @@ function RecentUserRow({ user, onPress, onDelete }) {
 
 // ── Texto de pesquisa no histórico (compacto) ─────────────────────────────────
 function RecentQueryRow({ text, onPress, onDelete }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <TouchableOpacity style={styles.recentRow} onPress={onPress} activeOpacity={0.8}>
       <View style={styles.recentQueryIcon}>
-        <Ionicons name="time-outline" size={14} color={COLORS.textSubtitle} />
+        <Ionicons name="time-outline" size={14} color={colors.textSubtitle} />
       </View>
       <Text style={[styles.recentUsername, { flex: 1 }]}>{text}</Text>
       <TouchableOpacity onPress={onDelete} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-        <Ionicons name="close" size={15} color={COLORS.textSubtitle} />
+        <Ionicons name="close" size={15} color={colors.textSubtitle} />
       </TouchableOpacity>
     </TouchableOpacity>
   );
@@ -86,6 +93,8 @@ function RecentQueryRow({ text, onPress, onDelete }) {
 
 export default function SearchScreen({ navigation }) {
   const { session } = useUser();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const currentUserId = session?.user?.id;
   const { searchUsers, fetchIsFollowing, toggleFollow, loading } = useFollows(currentUserId);
 
@@ -270,7 +279,7 @@ export default function SearchScreen({ navigation }) {
       {/* Header */}
       <View style={styles.headerBar}>
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <Ionicons name="arrow-back" size={24} color={COLORS.textStrong} />
+          <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Buscar pessoas</Text>
         <View style={{ width: 24 }} />
@@ -278,11 +287,11 @@ export default function SearchScreen({ navigation }) {
 
       {/* Campo de busca */}
       <View style={styles.searchBar}>
-        <Ionicons name="search-outline" size={18} color={COLORS.textSubtitle} style={{ marginRight: 8 }} />
+        <Ionicons name="search-outline" size={18} color={colors.textSubtitle} style={{ marginRight: 8 }} />
         <TextInput
           style={styles.searchInput}
           placeholder="Buscar por @usuário..."
-          placeholderTextColor={COLORS.textSubtitle}
+          placeholderTextColor={colors.textSubtitle}
           value={query}
           onChangeText={handleQueryChange}
           autoCapitalize="none"
@@ -292,7 +301,7 @@ export default function SearchScreen({ navigation }) {
         />
         {query.length > 0 && (
           <TouchableOpacity onPress={() => handleQueryChange('')}>
-            <Ionicons name="close-circle" size={18} color={COLORS.textSubtitle} />
+            <Ionicons name="close-circle" size={18} color={colors.textSubtitle} />
           </TouchableOpacity>
         )}
       </View>
@@ -300,7 +309,7 @@ export default function SearchScreen({ navigation }) {
       {/* Conteúdo */}
       {loading || searching ? (
         <View style={styles.centerContent}>
-          <ActivityIndicator color={COLORS.primary} />
+          <ActivityIndicator color={colors.primary} />
         </View>
       ) : visibleItems.length > 0 ? (
         <FlatList
@@ -324,34 +333,34 @@ export default function SearchScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container:    { flex: 1, backgroundColor: COLORS.background },
-  headerBar:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
-  headerTitle:  { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong },
+const makeStyles = (colors) => StyleSheet.create({
+  container:    { flex: 1, backgroundColor: colors.background },
+  headerBar:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+  headerTitle:  { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
 
-  searchBar:    { flexDirection: 'row', alignItems: 'center', margin: SPACING.md, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: COLORS.lightGray, borderRadius: RADIUS.full },
-  searchInput:  { flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textStrong, padding: 0 },
+  searchBar:    { flexDirection: 'row', alignItems: 'center', margin: SPACING.md, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: colors.lightGray, borderRadius: RADIUS.full },
+  searchInput:  { flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, padding: 0 },
 
   // ── Resultado normal ──────────────────────────────────────────────────────
-  row:                { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray, gap: 12 },
-  avatar:             { width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.lightGray },
+  row:                { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.lightGray, gap: 12 },
+  avatar:             { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.lightGray },
   userInfo:           { flex: 1 },
-  username:           { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.textStrong },
-  streak:             { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.primary, marginTop: 2 },
-  followBtn:          { paddingVertical: 6, paddingHorizontal: 16, borderRadius: RADIUS.sm, backgroundColor: COLORS.primary },
-  followBtnActive:    { backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.lightGray },
-  followBtnText:      { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.background },
-  followBtnTextActive:{ color: COLORS.textStrong },
+  username:           { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong },
+  streak:             { fontFamily: FONTS.regular, fontSize: 12, color: colors.primary, marginTop: 2 },
+  followBtn:          { paddingVertical: 6, paddingHorizontal: 16, borderRadius: RADIUS.sm, backgroundColor: colors.primary },
+  followBtnActive:    { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.lightGray },
+  followBtnText:      { fontFamily: FONTS.bold, fontSize: 13, color: '#FFF' },
+  followBtnTextActive:{ color: colors.textStrong },
 
   // ── Histórico compacto ────────────────────────────────────────────────────
-  recentRow:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray, gap: 10 },
-  recentAvatar:   { width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.lightGray },
-  recentQueryIcon:{ width: 36, height: 36, borderRadius: 18, backgroundColor: COLORS.lightGray, alignItems: 'center', justifyContent: 'center' },
+  recentRow:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: colors.lightGray, gap: 10 },
+  recentAvatar:   { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.lightGray },
+  recentQueryIcon:{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.lightGray, alignItems: 'center', justifyContent: 'center' },
   recentInfo:     { flex: 1 },
-  recentUsername: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.textStrong },
-  recentStreak:   { fontFamily: FONTS.regular, fontSize: 11, color: COLORS.primary, marginTop: 1 },
+  recentUsername: { fontFamily: FONTS.bold, fontSize: 13, color: colors.textStrong },
+  recentStreak:   { fontFamily: FONTS.regular, fontSize: 11, color: colors.primary, marginTop: 1 },
 
   centerContent:  { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: SPACING.xl },
-  emptyText:      { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle, textAlign: 'center' },
-  recentTitle:    { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.textStrong, paddingHorizontal: SPACING.md, paddingTop: 4, paddingBottom: 6 },
+  emptyText:      { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle, textAlign: 'center' },
+  recentTitle:    { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong, paddingHorizontal: SPACING.md, paddingTop: 4, paddingBottom: 6 },
 });

@@ -3,7 +3,7 @@
 // Câmera em tela cheia (retrato). Foto capturada é recortada em quadrado
 // e redimensionada para 1080px (compressão real) antes de ir para a legenda.
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, Image, TouchableOpacity, StyleSheet,
   ActivityIndicator, Alert, Dimensions, Animated,
@@ -13,7 +13,8 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
-import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
+import { useTheme } from '../context/ThemeContext';
+import { FONTS, SPACING, RADIUS } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
 const { width: SW } = Dimensions.get('window');
@@ -33,6 +34,8 @@ async function cropSquareAndCompress(uri, width, height) {
 
 // ── StreakChip — raio + "Ofensiva" ───────────────────────────────────────────
 function StreakChip({ streak }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   if (!streak || streak <= 0) return null;
   return (
     <View style={styles.streakChip}>
@@ -48,6 +51,8 @@ function StreakChip({ streak }) {
 // ── AddMealScreen ─────────────────────────────────────────────────────────────
 export default function AddMealScreen({ navigation }) {
   const { session, profile } = useUser();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const cameraRef = useRef(null);
 
   const [permission, requestPermission] = useCameraPermissions();
@@ -116,7 +121,7 @@ export default function AddMealScreen({ navigation }) {
       <SafeAreaView style={styles.safe} edges={['top']}>
         <Header navigation={navigation} streak={profile?.streak} />
         <View style={styles.permissionBox}>
-          <Ionicons name="camera-outline" size={48} color={COLORS.textSubtitle} />
+          <Ionicons name="camera-outline" size={48} color={colors.textSubtitle} />
           <Text style={styles.permissionText}>Permissão de câmera necessária</Text>
           <TouchableOpacity style={styles.permissionBtn} onPress={requestPermission}>
             <Text style={styles.permissionBtnText}>Conceder permissão</Text>
@@ -181,7 +186,7 @@ export default function AddMealScreen({ navigation }) {
             <TouchableOpacity onPress={handleCapture} disabled={processing} activeOpacity={0.8}>
               <View style={styles.shutterOuter}>
                 {processing
-                  ? <ActivityIndicator color={COLORS.primary} />
+                  ? <ActivityIndicator color={colors.primary} />
                   : <View style={styles.shutterInner} />
                 }
               </View>
@@ -203,10 +208,12 @@ export default function AddMealScreen({ navigation }) {
 
 // Header usado só na tela de permissão
 function Header({ navigation, streak }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.permHeader}>
       <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-        <Ionicons name="arrow-back" size={24} color={COLORS.textStrong} />
+        <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
       </TouchableOpacity>
       <Text style={styles.permHeaderTitle}>Adicionar refeição</Text>
       <StreakChip streak={streak} />
@@ -216,9 +223,9 @@ function Header({ navigation, streak }) {
 
 const SQUARE = SW - 32;
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   fullscreen:   { flex: 1, backgroundColor: '#000' },
-  safe:         { flex: 1, backgroundColor: COLORS.background },
+  safe:         { flex: 1, backgroundColor: colors.background },
 
   // Overlays
   overlayTop:   { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8 },
@@ -227,7 +234,7 @@ const styles = StyleSheet.create({
   overlayStreakText: { fontFamily: FONTS.bold, fontSize: 16, color: '#FFF' },
   streakBadgeSmall:  { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   streakImgSmall:    { position: 'absolute', width: 38, height: 38, resizeMode: 'contain' },
-  streakBadgeNumberSmall: { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.primary, marginTop: -4, marginLeft: 0 },
+  streakBadgeNumberSmall: { fontFamily: FONTS.bold, fontSize: 14, color: colors.primary, marginTop: -4, marginLeft: 0 },
 
   // Moldura quadrada
   squareGuideWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
@@ -238,20 +245,20 @@ const styles = StyleSheet.create({
   controlsRow:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 40, paddingVertical: 20 },
   sideBtn:      { width: 50, height: 50, borderRadius: 25, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center' },
   shutterOuter: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center' },
-  shutterInner: { width: 60, height: 60, borderRadius: 30, backgroundColor: COLORS.primary },
+  shutterInner: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.primary },
 
   // Permissão
-  permHeader:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
-  permHeaderTitle: { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong },
+  permHeader:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+  permHeaderTitle: { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
   permissionBox:{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: SPACING.xl, gap: 14 },
-  permissionText: { fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textSubtitle, textAlign: 'center' },
-  permissionBtn: { backgroundColor: COLORS.primary, paddingVertical: 12, paddingHorizontal: 24, borderRadius: RADIUS.sm },
+  permissionText: { fontFamily: FONTS.regular, fontSize: 15, color: colors.textSubtitle, textAlign: 'center' },
+  permissionBtn: { backgroundColor: colors.primary, paddingVertical: 12, paddingHorizontal: 24, borderRadius: RADIUS.sm },
   permissionBtnText: { fontFamily: FONTS.bold, fontSize: 14, color: '#FFF' },
 
   // StreakChip (header de permissão)
   streakChip:   { flexDirection: 'row', alignItems: 'center', gap: 8 },
   streakBadge:  { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   streakImg:    { position: 'absolute', width: 40, height: 40, resizeMode: 'contain' },
-  streakBadgeNumber: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.primary, marginTop: -4, marginLeft: 0 },
-  streakChipText: { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.textStrong },
+  streakBadgeNumber: { fontFamily: FONTS.bold, fontSize: 13, color: colors.primary, marginTop: -4, marginLeft: 0 },
+  streakChipText: { fontFamily: FONTS.bold, fontSize: 15, color: colors.textStrong },
 });

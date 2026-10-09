@@ -8,6 +8,7 @@ import { View, ActivityIndicator } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { UserProvider, useUser } from './src/context/UserContext';
+import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 
 import Onboarding1Screen  from './src/screens/Onboarding1Screen';
 import Onboarding2Screen  from './src/screens/Onboarding2Screen';
@@ -25,6 +26,7 @@ const Stack = createNativeStackNavigator();
 
 function AppNavigator() {
   const { session, profile, loading } = useUser();
+  const { colors, isDark } = useTheme();
 
   const [fontsLoaded] = useFonts({
     Poppins_400Regular,
@@ -35,8 +37,8 @@ function AppNavigator() {
   // Spinner até fontes e perfil do Supabase estarem prontos
   if (!fontsLoaded || loading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' }}>
-        <ActivityIndicator size="large" color="#FE4A01" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -73,8 +75,20 @@ function AppNavigator() {
   const hasCompletedSetup = isLoggedIn && profile?.calorie_target > 0;
   const needsOnboarding   = isLoggedIn && !hasCompletedSetup;
 
+  const navTheme = {
+    dark: isDark,
+    colors: {
+      primary: colors.primary,
+      background: colors.background,
+      card: colors.surface,
+      text: colors.textStrong,
+      border: colors.border,
+      notification: colors.primary,
+    },
+  };
+
   return (
-    <NavigationContainer>
+    <NavigationContainer theme={navTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>
 
         {!isLoggedIn && (
@@ -112,9 +126,11 @@ function AppNavigator() {
 export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <UserProvider>
-        <AppNavigator />
-      </UserProvider>
+      <ThemeProvider>
+        <UserProvider>
+          <AppNavigator />
+        </UserProvider>
+      </ThemeProvider>
     </GestureHandlerRootView>
   );
 }

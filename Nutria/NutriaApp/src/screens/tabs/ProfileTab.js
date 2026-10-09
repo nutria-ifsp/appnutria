@@ -4,7 +4,7 @@
 //
 // Fase B: menu hambúrguer com Editar Perfil + Alterar Objetivo + Premium
 
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import {
   View, Text, Image, TouchableOpacity, StyleSheet,
   ScrollView, ActivityIndicator, Alert, Modal,
@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useUser } from '../../context/UserContext';
+import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../hooks/useAuth';
 import { useFollows } from '../../hooks/useFollows';
 import { useStreakValidation } from '../../hooks/useStreakValidation';
@@ -20,7 +21,7 @@ import { useAdmin } from '../../hooks/useAdmin';
 import StreakLostPopup from '../../components/StreakLostPopup';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
-import { COLORS, FONTS, SPACING, RADIUS } from '../../theme';
+import { FONTS, SPACING, RADIUS } from '../../theme';
 
 const DEFAULT_AVATAR = require('../../../assets/images/avatar-default.png');
 
@@ -31,6 +32,8 @@ const GRID_ITEM_SIZE  = Math.floor((SCREEN_WIDTH - GRID_GAP * 2) / 3);
 
 // ── PostGridItem ──────────────────────────────────────────────────────────────
 function PostGridItem({ post, onPress }) {
+  const { colors } = useTheme();
+  const gridStyles = useMemo(() => makeGridStyles(colors), [colors]);
   return (
     <TouchableOpacity
       style={gridStyles.item}
@@ -44,6 +47,8 @@ function PostGridItem({ post, onPress }) {
 
 // ── StatColumn ────────────────────────────────────────────────────────────────
 function StatColumn({ count, label, onPress }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <TouchableOpacity
       style={styles.statItem}
@@ -59,10 +64,12 @@ function StatColumn({ count, label, onPress }) {
 
 // ── StreakBadge ───────────────────────────────────────────────────────────────
 function StreakBadge({ streak }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const active = streak > 0;
   return (
     <View style={[styles.streakRow, !active && styles.streakRowInactive]}>
-      <Ionicons name="flame" size={14} color={active ? COLORS.primary : '#BBBBBB'} />
+      <Ionicons name="flame" size={14} color={active ? colors.primary : '#BBBBBB'} />
       <Text style={[styles.streakText, !active && styles.streakTextInactive]}>
         {active
           ? `${streak} ${streak === 1 ? 'dia' : 'dias'} em sequência`
@@ -84,7 +91,9 @@ const DRAWER_WIDTH = SCREEN_W * 0.68;   // 68% — não cobre status bar
 const EDGE_HIT_WIDTH = 24;              // área de borda para abrir arrastando
 const SNAP_THRESHOLD = DRAWER_WIDTH * 0.3;
 
-function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateData, onPremium, onReportsCenter, isAdmin, onLogout, translateRef }) {
+function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateData, onSettings, onPremium, onReportsCenter, isAdmin, onLogout, translateRef }) {
+  const { colors } = useTheme();
+  const drawerStyles = useMemo(() => makeDrawerStyles(colors), [colors]);
   const translateX = useRef(new Animated.Value(DRAWER_WIDTH)).current;
 
   // Expõe translateX para o edgePanResponder da tela pai
@@ -179,30 +188,40 @@ function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateDat
           {/* Itens do menu */}
           <TouchableOpacity style={drawerStyles.item} onPress={onEditProfile}>
             <View style={drawerStyles.itemIcon}>
-              <Ionicons name="person-outline" size={20} color={COLORS.textStrong} />
+              <Ionicons name="person-outline" size={20} color={colors.textStrong} />
             </View>
             <Text style={drawerStyles.itemText}>Editar Perfil</Text>
-            <Ionicons name="chevron-forward" size={16} color={COLORS.textSubtitle} style={{ marginLeft: 'auto' }} />
+            <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} style={{ marginLeft: 'auto' }} />
           </TouchableOpacity>
 
           <View style={drawerStyles.divider} />
 
           <TouchableOpacity style={drawerStyles.item} onPress={onChangeGoal}>
             <View style={drawerStyles.itemIcon}>
-              <Ionicons name="flag-outline" size={20} color={COLORS.textStrong} />
+              <Ionicons name="flag-outline" size={20} color={colors.textStrong} />
             </View>
             <Text style={drawerStyles.itemText}>Alterar Objetivo</Text>
-            <Ionicons name="chevron-forward" size={16} color={COLORS.textSubtitle} style={{ marginLeft: 'auto' }} />
+            <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} style={{ marginLeft: 'auto' }} />
           </TouchableOpacity>
 
           <View style={drawerStyles.divider} />
 
           <TouchableOpacity style={drawerStyles.item} onPress={onUpdateData}>
             <View style={drawerStyles.itemIcon}>
-              <Ionicons name="calculator-outline" size={20} color={COLORS.textStrong} />
+              <Ionicons name="calculator-outline" size={20} color={colors.textStrong} />
             </View>
             <Text style={drawerStyles.itemText}>Atualizar meus dados</Text>
-            <Ionicons name="chevron-forward" size={16} color={COLORS.textSubtitle} style={{ marginLeft: 'auto' }} />
+            <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} style={{ marginLeft: 'auto' }} />
+          </TouchableOpacity>
+
+          <View style={drawerStyles.divider} />
+
+          <TouchableOpacity style={drawerStyles.item} onPress={onSettings}>
+            <View style={drawerStyles.itemIcon}>
+              <Ionicons name="settings-outline" size={20} color={colors.textStrong} />
+            </View>
+            <Text style={drawerStyles.itemText}>Configurações</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} style={{ marginLeft: 'auto' }} />
           </TouchableOpacity>
 
           <View style={drawerStyles.divider} />
@@ -222,10 +241,10 @@ function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateDat
               <View style={drawerStyles.divider} />
               <TouchableOpacity style={drawerStyles.item} onPress={onReportsCenter}>
                 <View style={[drawerStyles.itemIcon, { backgroundColor: '#FDE9E1' }]}>
-                  <Ionicons name="shield-outline" size={20} color={COLORS.primary} />
+                  <Ionicons name="shield-outline" size={20} color={colors.primary} />
                 </View>
                 <Text style={drawerStyles.itemText}>Central de Denúncias</Text>
-                <Ionicons name="chevron-forward" size={16} color={COLORS.textSubtitle} style={{ marginLeft: 'auto' }} />
+                <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} style={{ marginLeft: 'auto' }} />
               </TouchableOpacity>
             </>
           )}
@@ -234,9 +253,9 @@ function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateDat
 
           <TouchableOpacity style={drawerStyles.item} onPress={onLogout}>
             <View style={drawerStyles.itemIcon}>
-              <Ionicons name="log-out-outline" size={20} color={COLORS.danger} />
+              <Ionicons name="log-out-outline" size={20} color={colors.danger} />
             </View>
-            <Text style={[drawerStyles.itemText, { color: COLORS.danger }]}>Sair da conta</Text>
+            <Text style={[drawerStyles.itemText, { color: colors.danger }]}>Sair da conta</Text>
           </TouchableOpacity>
         </Animated.View>
       </View>
@@ -247,6 +266,9 @@ function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateDat
 // ── ProfileTab ────────────────────────────────────────────────────────────────
 export default function ProfileTab({ navigation }) {
   const { profile, session }  = useUser();
+  const { colors }            = useTheme();
+  const styles     = useMemo(() => makeStyles(colors), [colors]);
+  const gridStyles = useMemo(() => makeGridStyles(colors), [colors]);
   const { signOut }           = useAuth();
   const { fetchFollowCounts } = useFollows(session?.user?.id);
   const { validateStreak, showStreakPopup, dismissStreakPopup } = useStreakValidation();
@@ -356,6 +378,11 @@ export default function ProfileTab({ navigation }) {
     navigation?.navigate('ReportsCenter');
   };
 
+  const handleSettings = () => {
+    setMenuOpen(false);
+    navigation?.navigate('Settings');
+  };
+
   const streak  = profile?.streak ?? 0;
   const userId  = session?.user?.id;
   const goalLabel = GOAL_LABELS[profile?.goal] ?? '—';
@@ -415,7 +442,7 @@ export default function ProfileTab({ navigation }) {
         <View style={styles.topBar}>
           <Text style={styles.topBarTitle}>@{profile?.username ?? '...'}</Text>
           <TouchableOpacity onPress={() => setMenuOpen(true)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Ionicons name="menu-outline" size={28} color={COLORS.textStrong} />
+            <Ionicons name="menu-outline" size={28} color={colors.textStrong} />
           </TouchableOpacity>
         </View>
 
@@ -470,10 +497,10 @@ export default function ProfileTab({ navigation }) {
         <Text style={styles.sectionTitle}>Minhas Postagens</Text>
 
         {postsLoading ? (
-          <ActivityIndicator color={COLORS.primary} style={{ marginTop: 20 }} />
+          <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} />
         ) : userPosts.length === 0 ? (
           <View style={styles.noPostsContainer}>
-            <Ionicons name="camera-outline" size={40} color={COLORS.lightGray} />
+            <Ionicons name="camera-outline" size={40} color={colors.lightGray} />
             <Text style={styles.noPostsText}>Nenhuma postagem ainda.</Text>
           </View>
         ) : (
@@ -497,6 +524,7 @@ export default function ProfileTab({ navigation }) {
         onEditProfile={handleEditProfile}
         onChangeGoal={handleChangeGoal}
         onUpdateData={handleUpdateData}
+        onSettings={handleSettings}
         onPremium={handlePremium}
         onReportsCenter={handleReportsCenter}
         isAdmin={isAdmin}
@@ -510,53 +538,53 @@ export default function ProfileTab({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container:    { flex: 1, backgroundColor: COLORS.background },
+const makeStyles = (colors) => StyleSheet.create({
+  container:    { flex: 1, backgroundColor: colors.background },
 
   topBar:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingTop: SPACING.md, paddingBottom: SPACING.xs },
-  topBarTitle:  { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.textStrong },
+  topBarTitle:  { fontFamily: FONTS.bold, fontSize: 17, color: colors.textStrong },
 
   profileHeader:{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm, gap: SPACING.lg },
-  avatar:       { width: 86, height: 86, borderRadius: 43, borderWidth: 3, borderColor: COLORS.primary, backgroundColor: COLORS.lightGray },
-  avatarEditBadge: { position: 'absolute', bottom: 2, right: 2, width: 22, height: 22, borderRadius: 11, backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: COLORS.background },
+  avatar:       { width: 86, height: 86, borderRadius: 43, borderWidth: 3, borderColor: colors.primary, backgroundColor: colors.lightGray },
+  avatarEditBadge: { position: 'absolute', bottom: 2, right: 2, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.background },
   statsRow:     { flex: 1, flexDirection: 'row', justifyContent: 'space-evenly' },
   statItem:     { alignItems: 'center' },
-  statCount:    { fontFamily: FONTS.bold, fontSize: 18, color: COLORS.textStrong },
-  statLabel:    { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSubtitle, marginTop: 2 },
+  statCount:    { fontFamily: FONTS.bold, fontSize: 18, color: colors.textStrong },
+  statLabel:    { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 2 },
 
   infoBlock:    { paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm },
-  fullName:     { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong, marginBottom: 2 },
+  fullName:     { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong, marginBottom: 2 },
   streakRow:    { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 },
   streakRowInactive: { opacity: 0.55 },
-  streakText:   { fontFamily: FONTS.medium, fontSize: 13, color: COLORS.primary },
+  streakText:   { fontFamily: FONTS.medium, fontSize: 13, color: colors.primary },
   streakTextInactive: { fontFamily: FONTS.regular, fontSize: 13, color: '#BBBBBB' },
-  goalText:     { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle, marginBottom: 2 },
-  goalLabel:    { fontFamily: FONTS.bold, color: COLORS.textStrong },
-  calorieText:  { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle },
-  calorieValue: { fontFamily: FONTS.bold, color: COLORS.primary },
+  goalText:     { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginBottom: 2 },
+  goalLabel:    { fontFamily: FONTS.bold, color: colors.textStrong },
+  calorieText:  { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle },
+  calorieValue: { fontFamily: FONTS.bold, color: colors.primary },
 
   // Banner Premium — sempre visível, cor roxa de destaque
   premiumBanner: { flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: SPACING.md, marginBottom: SPACING.md, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 10, backgroundColor: '#F3EEFF', borderWidth: 1, borderColor: '#DDD6FE' },
   premiumTitle:  { fontFamily: FONTS.medium, fontSize: 13, color: '#7C3AED' },
 
-  sectionTitle:     { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.textStrong, textAlign: 'center', marginBottom: SPACING.sm },
+  sectionTitle:     { fontFamily: FONTS.bold, fontSize: 15, color: colors.textStrong, textAlign: 'center', marginBottom: SPACING.sm },
   noPostsContainer: { alignItems: 'center', paddingVertical: SPACING.xl, gap: 8 },
-  noPostsText:      { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.textSubtitle },
+  noPostsText:      { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle },
 });
 
-const gridStyles = StyleSheet.create({
+const makeGridStyles = (colors) => StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP },
   item: { width: GRID_ITEM_SIZE, height: GRID_ITEM_SIZE },
-  img:  { width: '100%', height: '100%', backgroundColor: COLORS.lightGray },
+  img:  { width: '100%', height: '100%', backgroundColor: colors.lightGray },
 });
 
-const drawerStyles = StyleSheet.create({
+const makeDrawerStyles = (colors) => StyleSheet.create({
   root:          { ...StyleSheet.absoluteFillObject, zIndex: 999 },
   overlay:       { ...StyleSheet.absoluteFillObject, backgroundColor: '#000' },
   panel:         {
     position: 'absolute', top: 0, bottom: 0, right: 0,
     width: DRAWER_WIDTH,
-    backgroundColor: COLORS.background,
+    backgroundColor: colors.surface,
     shadowColor: '#000',
     shadowOffset: { width: -6, height: 0 },
     shadowOpacity: 0.22,
@@ -565,10 +593,10 @@ const drawerStyles = StyleSheet.create({
     paddingTop: 72,
     paddingBottom: 40,
   },
-  divider:         { height: 1, backgroundColor: COLORS.lightGray, marginVertical: 4, marginHorizontal: 20 },
+  divider:         { height: 1, backgroundColor: colors.lightGray, marginVertical: 4, marginHorizontal: 20 },
   item:            { flexDirection: 'row', alignItems: 'center', paddingVertical: 15, paddingHorizontal: 20, gap: 14 },
-  itemIcon:        { width: 38, height: 38, borderRadius: 10, backgroundColor: COLORS.lightGray, alignItems: 'center', justifyContent: 'center' },
-  itemText:        { fontFamily: FONTS.medium, fontSize: 14, color: COLORS.textStrong, flex: 1 },
+  itemIcon:        { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.lightGray, alignItems: 'center', justifyContent: 'center' },
+  itemText:        { fontFamily: FONTS.medium, fontSize: 14, color: colors.textStrong, flex: 1 },
   itemPremium:     { backgroundColor: '#3A1C9C', marginHorizontal: 12, marginVertical: 4, borderRadius: 14, paddingHorizontal: 8 },
   itemTextPremium: { fontFamily: FONTS.bold, fontSize: 14, color: '#FFF', flex: 1 },
 });

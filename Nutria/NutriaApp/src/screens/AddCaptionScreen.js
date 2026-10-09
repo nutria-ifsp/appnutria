@@ -3,7 +3,7 @@
 // Tela de legenda — aparece após confirmar a foto na AddMealScreen.
 // Recebe a foto já comprimida via params e publica.
 
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import {
   View, Text, Image, TextInput, TouchableOpacity,
   StyleSheet, ActivityIndicator, Alert, Animated,
@@ -12,13 +12,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
+import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
-import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
+import { FONTS, SPACING, RADIUS } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
 
 // ── StreakChip — raio + "Ofensiva" ───────────────────────────────────────────
 function StreakChip({ streak }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   if (!streak || streak <= 0) return null;
   return (
     <View style={styles.streakChip}>
@@ -34,6 +37,8 @@ function StreakChip({ streak }) {
 export default function AddCaptionScreen({ route, navigation }) {
   const { photoUri } = route.params;
   const { session, profile, updateProfile } = useUser();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const userId = session?.user?.id;
 
   const [caption,    setCaption]    = useState('');
@@ -92,12 +97,12 @@ export default function AddCaptionScreen({ route, navigation }) {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Ionicons name="arrow-back" size={24} color={COLORS.textStrong} />
+          <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Nova publicação</Text>
         <TouchableOpacity onPress={handlePublish} disabled={publishing}>
           {publishing
-            ? <ActivityIndicator size="small" color={COLORS.primary} />
+            ? <ActivityIndicator size="small" color={colors.primary} />
             : <Text style={styles.publishText}>Publicar</Text>
           }
         </TouchableOpacity>
@@ -117,7 +122,7 @@ export default function AddCaptionScreen({ route, navigation }) {
               value={caption}
               onChangeText={setCaption}
               placeholder="Escreva uma legenda..."
-              placeholderTextColor={COLORS.textSubtitle}
+              placeholderTextColor={colors.textSubtitle}
               multiline
               maxLength={300}
               autoFocus
@@ -138,24 +143,24 @@ export default function AddCaptionScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  safe:        { flex: 1, backgroundColor: COLORS.background },
-  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.lightGray },
-  headerTitle: { fontFamily: FONTS.bold, fontSize: 16, color: COLORS.textStrong },
-  publishText: { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.primary },
+const makeStyles = (colors) => StyleSheet.create({
+  safe:        { flex: 1, backgroundColor: colors.background },
+  header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+  headerTitle: { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
+  publishText: { fontFamily: FONTS.bold, fontSize: 15, color: colors.primary },
 
   content:     { padding: SPACING.md },
   row:         { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
-  thumb:       { width: 90, height: 90, borderRadius: 10, backgroundColor: COLORS.lightGray },
-  captionInput:{ flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: COLORS.textStrong, minHeight: 90, textAlignVertical: 'top', paddingTop: 4 },
+  thumb:       { width: 90, height: 90, borderRadius: 10, backgroundColor: colors.lightGray },
+  captionInput:{ flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, minHeight: 90, textAlignVertical: 'top', paddingTop: 4 },
 
-  divider:     { height: 1, backgroundColor: COLORS.lightGray, marginVertical: SPACING.md },
+  divider:     { height: 1, backgroundColor: colors.lightGray, marginVertical: SPACING.md },
 
   streakChip:  { flexDirection: 'row', alignItems: 'center', gap: 8 },
   streakBadge: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   streakImg:   { position: 'absolute', width: 40, height: 40, resizeMode: 'contain' },
-  streakBadgeNumber: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.primary, marginTop: -4, marginLeft: 0 },
-  streakChipText: { fontFamily: FONTS.bold, fontSize: 15, color: COLORS.textStrong },
+  streakBadgeNumber: { fontFamily: FONTS.bold, fontSize: 13, color: colors.primary, marginTop: -4, marginLeft: 0 },
+  streakChipText: { fontFamily: FONTS.bold, fontSize: 15, color: colors.textStrong },
 
-  hint:        { fontFamily: FONTS.regular, fontSize: 13, color: COLORS.textSubtitle, lineHeight: 19, marginTop: SPACING.md },
+  hint:        { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, lineHeight: 19, marginTop: SPACING.md },
 });
