@@ -178,13 +178,8 @@ export default function SettingsScreen({ navigation }) {
           <SettingsRow icon="information-circle-outline" label="Versão do app" value={appVersion} />
           <SettingsRow
             icon="document-text-outline"
-            label="Termos de uso"
-            onPress={() => handleOpenLink('https://nutria.app/termos')}
-          />
-          <SettingsRow
-            icon="lock-closed-outline"
-            label="Política de privacidade"
-            onPress={() => handleOpenLink('https://nutria.app/privacidade')}
+            label="Termos de uso e Política de privacidade"
+            onPress={() => handleOpenLink('https://nutria-ifsp.github.io/website/doc/TC-PP-NUTRIA.pdf')}
             isLast
           />
         </View>
