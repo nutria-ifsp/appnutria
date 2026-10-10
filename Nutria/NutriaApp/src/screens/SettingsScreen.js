@@ -80,12 +80,20 @@ function SettingsSwitchRow({ icon, label, value, onValueChange, isLast }) {
 export default function SettingsScreen({ navigation }) {
   const { colors, isDark, toggleTheme } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { session } = useUser();
+  const { session, profile, updateProfile } = useUser();
   const { signOut } = useAuth();
   const { isAdmin } = useAdmin();
 
   const appVersion = Constants.expoConfig?.version ?? '1.0.0';
   const userEmail  = session?.user?.email ?? null;
+
+  // Preferências de notificação ficam em profiles.notification_prefs (jsonb).
+  // Sem a coluna/valor ainda salvo, assume tudo ativado por padrão.
+  const notifPrefs = profile?.notification_prefs ?? {};
+  const isNotifEnabled = (key) => notifPrefs[key] ?? true;
+  const toggleNotifPref = (key) => {
+    updateProfile({ notification_prefs: { ...notifPrefs, [key]: !isNotifEnabled(key) } });
+  };
 
   const handleChangePassword = () => {
     navigation.navigate('ForgotPassword', { prefillEmail: userEmail ?? '' });
@@ -152,6 +160,42 @@ export default function SettingsScreen({ navigation }) {
             label="Modo escuro"
             value={isDark}
             onValueChange={toggleTheme}
+            isLast
+          />
+        </View>
+
+        {/* ── Notificações ──────────────────────────────────────────── */}
+        <SectionLabel label="NOTIFICAÇÕES" />
+        <View style={styles.card}>
+          <SettingsSwitchRow
+            icon="heart-outline"
+            label="Curtidas"
+            value={isNotifEnabled('likes')}
+            onValueChange={() => toggleNotifPref('likes')}
+          />
+          <SettingsSwitchRow
+            icon="chatbubble-outline"
+            label="Comentários"
+            value={isNotifEnabled('comments')}
+            onValueChange={() => toggleNotifPref('comments')}
+          />
+          <SettingsSwitchRow
+            icon="person-add-outline"
+            label="Novos seguidores"
+            value={isNotifEnabled('follows')}
+            onValueChange={() => toggleNotifPref('follows')}
+          />
+          <SettingsSwitchRow
+            icon="chatbubbles-outline"
+            label="Mensagens de grupo"
+            value={isNotifEnabled('group_messages')}
+            onValueChange={() => toggleNotifPref('group_messages')}
+          />
+          <SettingsSwitchRow
+            icon="flame-outline"
+            label="Lembrete de sequência"
+            value={isNotifEnabled('streak_reminder')}
+            onValueChange={() => toggleNotifPref('streak_reminder')}
             isLast
           />
         </View>

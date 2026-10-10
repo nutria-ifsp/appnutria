@@ -1,0 +1,60 @@
+# Push notifications — scripts de backend
+
+Estes arquivos não são aplicados automaticamente — é preciso colar/deployar
+manualmente no projeto Supabase (`egoceniricvxorzeqihu`).
+
+## Passo a passo
+
+### 1. Deployar as duas Edge Functions primeiro
+
+No dashboard: **Edge Functions → Create a new function**.
+
+- `send-push-notification` → cole o conteúdo de `functions/send-push-notification/index.ts`
+- `streak-reminder` → cole o conteúdo de `functions/streak-reminder/index.ts`
+
+**As duas precisam ser deployadas com "Verify JWT" DESLIGADO** (opção na tela
+de criação da function no dashboard, ou `--no-verify-jwt` via CLI) — elas são
+chamadas pelo `pg_net` direto do banco (trigger/cron), sem token de usuário:
+
+```
+npx supabase login
+npx supabase functions deploy send-push-notification --project-ref egoceniricvxorzeqihu --no-verify-jwt
+npx supabase functions deploy streak-reminder --project-ref egoceniricvxorzeqihu --no-verify-jwt
+```
+
+(rodando dentro da pasta `supabase/`)
+
+### 2. Rodar a primeira migration
+
+Só depois do passo 1. No [SQL Editor do Supabase](https://supabase.com/dashboard/project/egoceniricvxorzeqihu/sql/new),
+cole e rode o conteúdo de `migrations/0001_push_notifications_setup.sql`.
+
+Isso adiciona as colunas `push_token` e `notification_prefs` ao `profiles`,
+habilita a extensão `pg_net` e cria 4 triggers (likes, comments, follows,
+group_messages) que chamam `send-push-notification` via HTTP a cada insert.
+
+Os avisos vermelhos que o editor mostrar nesse arquivo são só o linter de SQL
+do VS Code assumindo dialeto T-SQL — o arquivo é Postgres válido, só rodar no
+SQL Editor do Supabase mesmo.
+
+### 3. Rodar a segunda migration (agendamento do lembrete diário)
+
+Rode `migrations/0002_streak_reminder_cron.sql` no SQL Editor. Isso habilita
+`pg_cron`/`pg_net` e agenda `streak-reminder` pra rodar todo dia às 20h UTC
+(17h em Brasília).
+
+### 4. Testar
+
+- Curta um post de outro usuário com o app aberto em dois devices/contas →
+  o dono do post deve receber o push.
+- Pra testar o lembrete de streak sem esperar o cron, pode invocar a function
+  manualmente pelo dashboard (**Edge Functions → streak-reminder → Invoke**).
+- Pra depurar, **Edge Functions → send-push-notification → Logs** mostra cada
+  chamada recebida do trigger.
+
+## Observação sobre o app (client)
+
+Push remoto **não funciona no Expo Go** a partir do SDK 53 no Android — é
+preciso gerar um development build (`eas build --profile development
+--platform android`, perfil já existe no `eas.json`) pra testar de ponta a
+ponta no celular/emulador.
