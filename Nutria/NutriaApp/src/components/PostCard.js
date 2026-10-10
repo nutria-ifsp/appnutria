@@ -6,7 +6,7 @@ import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import {
   View, Text, Image, TouchableOpacity,
   StyleSheet, TextInput, ActivityIndicator,
-  Alert, Modal, Pressable, Animated,
+  Alert, Modal, Pressable, Animated, Share,
   KeyboardAvoidingView, Platform,
 } from 'react-native';
 
@@ -17,6 +17,7 @@ import LIKE_ANIM from '../../assets/animations/like.json';
 import { FONTS } from '../theme';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
+import { getPostShareUrl } from '../utils/shareLinks';
 
 const DEFAULT_AVATAR    = require('../../assets/images/avatar-default.png');
 const STREAK_BADGE      = require('../../assets/images/streak-badge.png');
@@ -344,6 +345,19 @@ export default function PostCard({
     }).start();
   }, [post.id, onLike, likeAnim]);
 
+  // ── Compartilhar post — link público (deep link com fallback) ─────────────
+  const handleShare = useCallback(async () => {
+    const url = getPostShareUrl(post.id);
+    try {
+      await Share.share({
+        message: `Olha esse post no Nutria! ${url}`,
+        url, // usado pelo share sheet no iOS; no Android o link já vai no message
+      });
+    } catch {
+      // usuário cancelou o share sheet — nada a fazer
+    }
+  }, [post.id]);
+
   // ── Toggle comentários com animação ───────────────────────────────────────
   const handleToggleCommentsAnimated = useCallback(() => {
     handleToggleComments();
@@ -525,6 +539,9 @@ export default function PostCard({
                 color={showComments ? colors.primary : colors.textStrong}
               />
             </Animated.View>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.iconBtn} onPress={handleShare} activeOpacity={0.7}>
+            <Ionicons name="paper-plane-outline" size={24} color={colors.textStrong} />
           </TouchableOpacity>
         </View>
 

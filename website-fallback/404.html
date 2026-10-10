@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nutria</title>
+<style>
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #fff;
+    color: #000;
+    display: flex;
+    min-height: 100vh;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 24px;
+    text-align: center;
+  }
+  .card { max-width: 360px; }
+  .logo { font-size: 30px; font-weight: 800; color: #FE4A01; margin-bottom: 20px; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p { color: #555; font-size: 14px; line-height: 1.5; }
+  .btn {
+    display: inline-block;
+    margin-top: 20px;
+    padding: 14px 28px;
+    background: #FE4A01;
+    color: #fff;
+    border-radius: 12px;
+    text-decoration: none;
+    font-weight: 700;
+  }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">nutria</div>
+
+    <div id="loading">
+      <p>Abrindo o post no app…</p>
+    </div>
+
+    <div id="fallback" class="hidden">
+      <h1>Baixe o Nutria</h1>
+      <p>Para ver esse post você precisa do app Nutria instalado. Em breve
+      disponível nas lojas!</p>
+      <a class="btn" id="retry-link" href="#">Tentar abrir no app</a>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // Esta página é servida pelo GitHub Pages como fallback de 404 —
+      // qualquer URL sob /post/:id que não exista como arquivo real cai aqui.
+      var match = window.location.pathname.match(/\/post\/([^/]+)\/?$/);
+      var postId = match ? decodeURIComponent(match[1]) : null;
+      var deepLink = postId ? 'nutria://post/' + postId : 'nutria://';
+
+      document.getElementById('retry-link').href = deepLink;
+
+      function showFallback() {
+        document.getElementById('loading').classList.add('hidden');
+        document.getElementById('fallback').classList.remove('hidden');
+      }
+
+      if (!postId) {
+        showFallback();
+        return;
+      }
+
+      // Se o deep link abrir o app, a aba perde o foco — nesse caso cancelamos
+      // o fallback. Se continuar em foco depois do timeout, é porque o app
+      // não está instalado.
+      var fallbackTimer = setTimeout(showFallback, 1800);
+      window.addEventListener('blur', function () { clearTimeout(fallbackTimer); });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) clearTimeout(fallbackTimer);
+      });
+
+      window.location.href = deepLink;
+    })();
+  </script>
+</body>
+</html>

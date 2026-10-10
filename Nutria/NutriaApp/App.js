@@ -6,6 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useFonts, Poppins_400Regular, Poppins_500Medium, Poppins_700Bold } from '@expo-google-fonts/poppins';
 import { View, ActivityIndicator } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import * as Linking from 'expo-linking';
 
 import { UserProvider, useUser } from './src/context/UserContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
@@ -25,6 +26,24 @@ import ForgotPasswordScreen from './src/screens/ForgotPasswordScreen';
 import ResetPasswordScreen  from './src/screens/ResetPasswordScreen';
 
 const Stack = createNativeStackNavigator();
+
+// ── Deep linking ──────────────────────────────────────────────────────────
+// 'nutria://post/123' (build nativa/dev client) ou o exp://.../--/post/123
+// do Expo Go em dev abrem direto no post. A URL pública (GitHub Pages) só
+// tenta abrir esse esquema a partir da página de fallback — não é um
+// Universal/App Link verificado ainda (ver issue de compartilhamento).
+const linking = {
+  prefixes: [Linking.createURL('/'), 'nutria://'],
+  config: {
+    screens: {
+      MainApp: {
+        screens: {
+          PostDetail: 'post/:postId',
+        },
+      },
+    },
+  },
+};
 
 function AppNavigator() {
   const { session, profile, loading } = useUser();
@@ -96,7 +115,7 @@ function AppNavigator() {
   };
 
   return (
-    <NavigationContainer theme={navTheme} ref={navigationRef}>
+    <NavigationContainer theme={navTheme} ref={navigationRef} linking={linking}>
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>
 
         {!isLoggedIn && (
