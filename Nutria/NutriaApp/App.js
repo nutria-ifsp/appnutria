@@ -9,6 +9,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { UserProvider, useUser } from './src/context/UserContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { navigationRef } from './src/navigation/navigationRef';
+import { usePushNotifications } from './src/hooks/usePushNotifications';
 
 import Onboarding1Screen  from './src/screens/Onboarding1Screen';
 import Onboarding2Screen  from './src/screens/Onboarding2Screen';
@@ -33,6 +35,12 @@ function AppNavigator() {
     Poppins_500Medium,
     Poppins_700Bold,
   });
+
+  // Só registra o device para push depois que o onboarding termina —
+  // antes disso ainda não há perfil completo para vincular o token.
+  // Precisa ficar antes de qualquer `return` condicional (regras de hooks).
+  const hasCompletedSetupForPush = !!session && profile?.calorie_target > 0;
+  usePushNotifications(hasCompletedSetupForPush ? session?.user?.id : null);
 
   // Spinner até fontes e perfil do Supabase estarem prontos
   if (!fontsLoaded || loading) {
@@ -88,7 +96,7 @@ function AppNavigator() {
   };
 
   return (
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer theme={navTheme} ref={navigationRef}>
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>
 
         {!isLoggedIn && (
