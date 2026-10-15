@@ -61,6 +61,14 @@ async function registerForPushToken() {
 async function handleNotificationTap(data) {
   if (!data?.type) return;
 
+  // A notificação também está na tela de notificações — tocar no push a marca como lida
+  if (data.notificationId) {
+    supabase.from('notifications').update({ read: true }).eq('id', data.notificationId)
+      .then(({ error }) => {
+        if (error) console.warn('usePushNotifications: falha ao marcar como lida:', error.message);
+      });
+  }
+
   switch (data.type) {
     case 'post':
       navigateFromNotification('MainApp', { screen: 'PostDetail', params: { postId: data.postId } });
