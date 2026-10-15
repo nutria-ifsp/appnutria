@@ -438,6 +438,7 @@ function TabsRoot({ route }) {
               directionalLockEnabled
               decelerationRate="fast"
               nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
               style={{ flex: 1 }}
             >
               <View style={{ width: SCREEN_WIDTH, flex: 1 }}>

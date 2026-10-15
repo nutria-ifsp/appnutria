@@ -135,7 +135,7 @@ export default function PostDetailScreen({ route, navigation }) {
         <HeaderBar onBack={() => navigation.goBack()} />
 
         {/* ScrollView para o caso do post + comentários ser longo */}
-        <ScrollView showsVerticalScrollIndicator={false}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {/* Reutiliza exatamente o PostCard do feed — zero duplicação de estilo */}
           <PostCard
             post={post}

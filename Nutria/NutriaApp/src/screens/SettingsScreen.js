@@ -186,6 +186,12 @@ export default function SettingsScreen({ navigation }) {
             onValueChange={() => toggleNotifPref('follows')}
           />
           <SettingsSwitchRow
+            icon="at-outline"
+            label="Menções"
+            value={isNotifEnabled('mentions')}
+            onValueChange={() => toggleNotifPref('mentions')}
+          />
+          <SettingsSwitchRow
             icon="chatbubbles-outline"
             label="Mensagens de grupo"
             value={isNotifEnabled('group_messages')}
