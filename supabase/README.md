@@ -77,3 +77,10 @@ nova. Para as notificações push de menção:
 
 A preferência "Menções" em Configurações grava `notification_prefs.mentions`
 (ativada por padrão).
+
+## Curtidas em comentários
+
+1. Rode `migrations/0005_comment_likes.sql` no SQL Editor (cria a tabela
+   `comment_likes` com RLS e a trigger de push).
+2. Redeploye a Edge Function `send-push-notification` (agora trata
+   `comment_likes` e avisa o autor do comentário; usa a preferência "Curtidas").

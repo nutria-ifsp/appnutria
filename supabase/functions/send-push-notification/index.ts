@@ -1,7 +1,7 @@
 // supabase/functions/send-push-notification/index.ts
 //
 // Disparada pelos webhooks de banco (ver migrations/0001_push_notifications_setup.sql)
-// a cada INSERT em likes, comments, follows, group_messages ou posts
+// a cada INSERT em likes, comment_likes, comments, follows, group_messages ou posts
 // (posts só interessa para menções na legenda).
 // Resolve quem deve receber o push, respeita as preferências de notificação
 // do destinatário e envia via Expo Push API.
@@ -85,6 +85,24 @@ async function buildNotificationJobs(table: string, record: any) {
         title: "Nutria",
         body: `@${actorName} curtiu seu post`,
         data: { type: "post", postId: record.post_id },
+      }];
+    }
+
+    case "comment_likes": {
+      const { data: comment } = await supabase
+        .from("comments")
+        .select("user_id, post_id, content")
+        .eq("id", record.comment_id)
+        .maybeSingle();
+      if (!comment || comment.user_id === record.user_id) return [];
+
+      const actorName = await getUsername(record.user_id);
+      return [{
+        recipientId: comment.user_id,
+        prefKey: "likes",
+        title: "Nutria",
+        body: `@${actorName} curtiu seu comentário: ${truncate(comment.content)}`,
+        data: { type: "post", postId: comment.post_id },
       }];
     }
 

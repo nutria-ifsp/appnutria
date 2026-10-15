@@ -27,8 +27,26 @@ const DEFAULT_AVATAR    = require('../../assets/images/avatar-default.png');
 const STREAK_BADGE      = require('../../assets/images/streak-badge.png');
 const STREAK_BADGE_GRAY = require('../../assets/images/streak-badge-gray.png');
 
+// Curtidas dos comentários de um post, numa query só: { [commentId]: { count, liked } }
+// (comentários sem curtida ficam fora do mapa — o PostCard assume 0/false)
+async function fetchCommentLikes(commentIds, userId) {
+  if (!commentIds.length) return {};
+  const { data, error } = await supabase
+    .from('comment_likes')
+    .select('comment_id, user_id')
+    .in('comment_id', commentIds);
+  if (error) { console.warn('PostCard.fetchCommentLikes:', error.message); return {}; }
+  const map = {};
+  for (const row of data ?? []) {
+    const entry = map[row.comment_id] ?? (map[row.comment_id] = { count: 0, liked: false });
+    entry.count += 1;
+    if (row.user_id === userId) entry.liked = true;
+  }
+  return map;
+}
+
 // ── CommentItem — fora do PostCard (regra permanente) ─────────────────────────
-function CommentItem({ comment, onProfilePress, currentUserId, onDelete }) {
+function CommentItem({ comment, onProfilePress, currentUserId, onDelete, likeCount, liked, onToggleLike }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const isOwn = comment.profiles?.id === currentUserId || comment.user_id === currentUserId;
@@ -59,6 +77,19 @@ function CommentItem({ comment, onProfilePress, currentUserId, onDelete }) {
           <Ionicons name="trash-outline" size={15} color="#CCC" />
         </TouchableOpacity>
       )}
+      <TouchableOpacity
+        onPress={() => onToggleLike(comment.id)}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        style={styles.commentLikeBtn}
+        activeOpacity={0.7}
+      >
+        <Ionicons
+          name={liked ? 'heart' : 'heart-outline'}
+          size={16}
+          color={liked ? colors.danger : colors.textSubtitle}
+        />
+        {likeCount > 0 && <Text style={styles.commentLikeCount}>{likeCount}</Text>}
+      </TouchableOpacity>
     </View>
   );
 }
@@ -241,6 +272,8 @@ export default function PostCard({
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [showComments,    setShowComments]    = useState(false);
   const [comments,        setComments]        = useState([]);
+  const [commentLikes,    setCommentLikes]    = useState({});
+  const pendingCommentLikes = useRef(new Set());
   const [loadingComments, setLoadingComments] = useState(false);
   const [menuVisible,     setMenuVisible]     = useState(false);
   const [menuPos,         setMenuPos]         = useState({ top: 0, right: 0 });
@@ -321,10 +354,35 @@ export default function PostCard({
       const data = await onFetchComments(post.id);
       setComments(data);
       setCommentsCount(data?.length ?? 0);
+      setCommentLikes(await fetchCommentLikes((data ?? []).map(c => c.id), currentUserId));
       setLoadingComments(false);
     }
     setShowComments(v => !v);
-  }, [showComments, comments.length, post.id, onFetchComments]);
+  }, [showComments, comments.length, post.id, onFetchComments, currentUserId]);
+
+  // ── Curtir comentário (otimista; reverte se o banco recusar) ──────────────
+  const handleToggleCommentLike = useCallback(async (commentId) => {
+    // Ignora toques enquanto a curtida anterior desse comentário não terminou
+    if (pendingCommentLikes.current.has(commentId)) return;
+    pendingCommentLikes.current.add(commentId);
+
+    const before = commentLikes[commentId] ?? { count: 0, liked: false };
+    const after  = { count: Math.max(0, before.count + (before.liked ? -1 : 1)), liked: !before.liked };
+    setCommentLikes(prev => ({ ...prev, [commentId]: after }));
+
+    try {
+      const query = before.liked
+        ? supabase.from('comment_likes').delete().eq('comment_id', commentId).eq('user_id', currentUserId)
+        : supabase.from('comment_likes').insert({ comment_id: commentId, user_id: currentUserId });
+      const { error } = await query;
+      if (error) throw error;
+    } catch (err) {
+      console.warn('PostCard.toggleCommentLike:', err.message);
+      setCommentLikes(prev => ({ ...prev, [commentId]: before }));
+    } finally {
+      pendingCommentLikes.current.delete(commentId);
+    }
+  }, [commentLikes, currentUserId]);
 
   // ── Enviar comentário ─────────────────────────────────────────────────────
   const handleSubmitComment = useCallback(async () => {
@@ -717,6 +775,9 @@ export default function PostCard({
                     onProfilePress={onProfilePress}
                     currentUserId={currentUserId}
                     onDelete={handleDeleteComment}
+                    likeCount={commentLikes[c.id]?.count ?? 0}
+                    liked={commentLikes[c.id]?.liked ?? false}
+                    onToggleLike={handleToggleCommentLike}
                   />
                 ))
             }
@@ -832,6 +893,8 @@ const makeStyles = (colors) => StyleSheet.create({
   commentBody:         { flex: 1, backgroundColor: colors.lightGray, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7 },
   commentUsername:     { fontFamily: FONTS.bold, fontSize: 12, color: colors.textStrong, marginBottom: 2 },
   commentText:         { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle },
+  commentLikeBtn:      { alignItems: 'center', minWidth: 24, paddingLeft: 4 },
+  commentLikeCount:    { fontFamily: FONTS.medium, fontSize: 11, color: colors.textSubtitle, marginTop: 1 },
   commentInputRow:     { flexDirection: 'row', alignItems: 'center', marginTop: 8, borderTopWidth: 1, borderTopColor: colors.lightGray, paddingTop: 10, gap: 8 },
   commentInputAvatar:  { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.lightGray, flexShrink: 0 },
   commentInput:        { flex: 1, fontFamily: FONTS.regular, fontSize: 13, color: colors.textStrong, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: colors.lightGray, borderRadius: 16 },
