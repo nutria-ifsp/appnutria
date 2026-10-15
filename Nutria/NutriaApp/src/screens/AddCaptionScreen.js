@@ -1,22 +1,48 @@
 // src/screens/AddCaptionScreen.js
 //
-// Tela de legenda — aparece após confirmar a foto na AddMealScreen.
-// Recebe a foto já comprimida via params e publica.
+// Tela de legenda — aparece após escolher a(s) foto(s) na AddMealScreen.
+// Recebe `photoUris` (até MAX_POST_PHOTOS), permite adicionar/remover fotos
+// e publica o post.
 
-import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, Image, TextInput, TouchableOpacity,
-  StyleSheet, ActivityIndicator, Alert, Animated,
+  StyleSheet, ActivityIndicator, Alert,
   KeyboardAvoidingView, Platform, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
-import { FONTS, SPACING, RADIUS } from '../theme';
+import { MAX_POST_PHOTOS } from '../utils/postImages';
+import { FONTS, SPACING } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
+
+// Upload via XHR+FileReader (único método confiável no Hermes)
+function uriToBytes(uri) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.onload = () => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64 = reader.result.split(',')[1];
+        const binary = atob(base64);
+        const arr = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) arr[i] = binary.charCodeAt(i);
+        resolve(arr);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(xhr.response);
+    };
+    xhr.onerror = reject;
+    xhr.open('GET', uri);
+    xhr.responseType = 'blob';
+    xhr.send();
+  });
+}
 
 // ── StreakChip — raio + "Ofensiva" ───────────────────────────────────────────
 function StreakChip({ streak }) {
@@ -35,62 +61,91 @@ function StreakChip({ streak }) {
 }
 
 export default function AddCaptionScreen({ route, navigation }) {
-  const { photoUri } = route.params;
-  const { session, profile, updateProfile } = useUser();
+  const { photoUris: initialUris, photoUri } = route.params;
+  const { session, profile } = useUser();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const userId = session?.user?.id;
 
+  const [photos,     setPhotos]     = useState(() => initialUris ?? (photoUri ? [photoUri] : []));
   const [caption,    setCaption]    = useState('');
   const [publishing, setPublishing] = useState(false);
+  const [progress,   setProgress]   = useState('');
+
+  const addPhotos = useCallback((uris) => {
+    setPhotos(prev => [...prev, ...uris.filter(u => !prev.includes(u))].slice(0, MAX_POST_PHOTOS));
+  }, []);
+
+  const removePhoto = useCallback((index) => {
+    setPhotos(prev => prev.filter((_, i) => i !== index));
+  }, []);
+
+  const pickFromCamera = useCallback(async () => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') { Alert.alert('Permissão necessária', 'Precisamos da câmera.'); return; }
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.4 });
+    if (!result.canceled) addPhotos([result.assets[0].uri]);
+  }, [addPhotos]);
+
+  const pickFromGallery = useCallback(async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') { Alert.alert('Permissão necessária', 'Precisamos acessar sua galeria.'); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      allowsMultipleSelection: true,
+      selectionLimit: MAX_POST_PHOTOS - photos.length,
+      quality: 0.4,
+    });
+    if (!result.canceled) addPhotos(result.assets.map(a => a.uri));
+  }, [addPhotos, photos.length]);
+
+  const handleAddPhoto = useCallback(() => {
+    Alert.alert('Adicionar foto', 'Como você quer adicionar?', [
+      { text: 'Câmera', onPress: pickFromCamera },
+      { text: 'Galeria', onPress: pickFromGallery },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  }, [pickFromCamera, pickFromGallery]);
 
   const handlePublish = useCallback(async () => {
-    if (publishing) return;
+    if (publishing || photos.length === 0) return;
     setPublishing(true);
+    const uploadedPaths = [];
     try {
-      // Upload via XHR+FileReader (único método confiável no Hermes)
-      const bytes = await new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.onload = () => {
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const base64 = reader.result.split(',')[1];
-            const binary = atob(base64);
-            const arr = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i++) arr[i] = binary.charCodeAt(i);
-            resolve(arr);
-          };
-          reader.onerror = reject;
-          reader.readAsDataURL(xhr.response);
-        };
-        xhr.onerror = reject;
-        xhr.open('GET', photoUri);
-        xhr.responseType = 'blob';
-        xhr.send();
-      });
+      const urls = [];
+      for (let i = 0; i < photos.length; i++) {
+        setProgress(photos.length > 1 ? `${i + 1}/${photos.length}` : '');
+        const bytes = await uriToBytes(photos[i]);
+        const filePath = `${userId}/${Date.now()}-${i}.jpg`;
+        const { error: uploadErr } = await supabase.storage
+          .from('posts').upload(filePath, bytes, { contentType: 'image/jpeg', upsert: false });
+        if (uploadErr) throw uploadErr;
+        uploadedPaths.push(filePath);
+        urls.push(supabase.storage.from('posts').getPublicUrl(filePath).data.publicUrl);
+      }
 
-      const filePath = `${userId}/${Date.now()}.jpg`;
-      const { error: uploadErr } = await supabase.storage
-        .from('posts').upload(filePath, bytes, { contentType: 'image/jpeg', upsert: false });
-      if (uploadErr) throw uploadErr;
-
-      const { data: urlData } = supabase.storage.from('posts').getPublicUrl(filePath);
-
-      // 1. Insere o post — o banco atualiza o streak automaticamente via trigger
+      // image_url = capa (grids, denúncias); image_urls só em posts com 2+ fotos,
+      // assim posts de uma foto seguem funcionando mesmo sem a migration 0003.
+      // O banco atualiza o streak automaticamente via trigger no INSERT.
       const { error: insertErr } = await supabase.from('posts').insert({
         user_id: userId,
-        image_url: urlData.publicUrl,
+        image_url: urls[0],
+        ...(urls.length > 1 ? { image_urls: urls } : {}),
         caption: caption.trim() || null,
       });
       if (insertErr) throw insertErr;
 
       navigation.navigate('TabsRoot', { refresh: Date.now() });
     } catch (err) {
+      // Não deixa fotos órfãs no Storage se o post não chegou a ser criado
+      if (uploadedPaths.length > 0) {
+        supabase.storage.from('posts').remove(uploadedPaths).catch(() => {});
+      }
       Alert.alert('Erro ao publicar', err.message ?? 'Tente novamente.');
     } finally {
       setPublishing(false);
+      setProgress('');
     }
-  }, [photoUri, caption, publishing, userId, profile, navigation, updateProfile]);
+  }, [photos, caption, publishing, userId, navigation]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -100,9 +155,14 @@ export default function AddCaptionScreen({ route, navigation }) {
           <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Nova publicação</Text>
-        <TouchableOpacity onPress={handlePublish} disabled={publishing}>
+        <TouchableOpacity onPress={handlePublish} disabled={publishing || photos.length === 0}>
           {publishing
-            ? <ActivityIndicator size="small" color={colors.primary} />
+            ? (
+              <View style={styles.publishingRow}>
+                {progress ? <Text style={styles.progressText}>{progress}</Text> : null}
+                <ActivityIndicator size="small" color={colors.primary} />
+              </View>
+            )
             : <Text style={styles.publishText}>Publicar</Text>
           }
         </TouchableOpacity>
@@ -114,20 +174,51 @@ export default function AddCaptionScreen({ route, navigation }) {
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          {/* Foto + legenda lado a lado (estilo Instagram) */}
-          <View style={styles.row}>
-            <Image source={{ uri: photoUri }} style={styles.thumb} resizeMode="cover" />
-            <TextInput
-              style={styles.captionInput}
-              value={caption}
-              onChangeText={setCaption}
-              placeholder="Escreva uma legenda..."
-              placeholderTextColor={colors.textSubtitle}
-              multiline
-              maxLength={300}
-              autoFocus
-            />
-          </View>
+          {/* Fotos do post — a primeira é a capa */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.thumbsRow}
+          >
+            {photos.map((uri, i) => (
+              <View key={uri} style={styles.thumbWrap}>
+                <Image source={{ uri }} style={styles.thumb} resizeMode="cover" />
+                {photos.length > 1 && (
+                  <TouchableOpacity
+                    style={styles.removeBtn}
+                    onPress={() => removePhoto(i)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    disabled={publishing}
+                  >
+                    <Ionicons name="close" size={14} color="#FFF" />
+                  </TouchableOpacity>
+                )}
+              </View>
+            ))}
+            {photos.length < MAX_POST_PHOTOS && (
+              <TouchableOpacity
+                style={styles.addTile}
+                onPress={handleAddPhoto}
+                activeOpacity={0.7}
+                disabled={publishing}
+              >
+                <Ionicons name="add" size={28} color={colors.textSubtitle} />
+              </TouchableOpacity>
+            )}
+          </ScrollView>
+          <Text style={styles.photoCount}>{photos.length}/{MAX_POST_PHOTOS} fotos</Text>
+
+          <TextInput
+            style={styles.captionInput}
+            value={caption}
+            onChangeText={setCaption}
+            placeholder="Escreva uma legenda..."
+            placeholderTextColor={colors.textSubtitle}
+            multiline
+            maxLength={300}
+            autoFocus
+          />
 
           <View style={styles.divider} />
 
@@ -148,11 +239,19 @@ const makeStyles = (colors) => StyleSheet.create({
   header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
   headerTitle: { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
   publishText: { fontFamily: FONTS.bold, fontSize: 15, color: colors.primary },
+  publishingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  progressText:  { fontFamily: FONTS.medium, fontSize: 13, color: colors.textSubtitle },
 
   content:     { padding: SPACING.md },
-  row:         { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+
+  thumbsRow:   { paddingTop: 8, paddingRight: 8 },
+  thumbWrap:   { marginRight: 10 },
   thumb:       { width: 90, height: 90, borderRadius: 10, backgroundColor: colors.lightGray },
-  captionInput:{ flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, minHeight: 90, textAlignVertical: 'top', paddingTop: 4 },
+  removeBtn:   { position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.background },
+  addTile:     { width: 90, height: 90, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.textSubtitle, alignItems: 'center', justifyContent: 'center' },
+  photoCount:  { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 8 },
+
+  captionInput:{ fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, minHeight: 90, textAlignVertical: 'top', paddingTop: 4, marginTop: SPACING.md },
 
   divider:     { height: 1, backgroundColor: colors.lightGray, marginVertical: SPACING.md },
 

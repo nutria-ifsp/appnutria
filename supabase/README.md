@@ -58,3 +58,9 @@ Push remoto **não funciona no Expo Go** a partir do SDK 53 no Android — é
 preciso gerar um development build (`eas build --profile development
 --platform android`, perfil já existe no `eas.json`) pra testar de ponta a
 ponta no celular/emulador.
+
+## Carrossel de fotos nos posts
+
+Rode `migrations/0003_post_image_urls.sql` no SQL Editor. Ela adiciona a coluna
+`posts.image_urls text[]` (lista de fotos de posts com 2+ imagens). `image_url`
+continua sendo a capa, então posts antigos e de uma foto não mudam.

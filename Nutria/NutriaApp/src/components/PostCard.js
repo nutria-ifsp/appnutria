@@ -7,7 +7,7 @@ import {
   View, Text, Image, TouchableOpacity,
   StyleSheet, TextInput, ActivityIndicator,
   Alert, Modal, Pressable, Animated, Share,
-  KeyboardAvoidingView, Platform,
+  KeyboardAvoidingView, Platform, FlatList, useWindowDimensions,
 } from 'react-native';
 
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
@@ -18,6 +18,7 @@ import { FONTS } from '../theme';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
 import { getPostShareUrl } from '../utils/shareLinks';
+import { getPostImages } from '../utils/postImages';
 
 const DEFAULT_AVATAR    = require('../../assets/images/avatar-default.png');
 const STREAK_BADGE      = require('../../assets/images/streak-badge.png');
@@ -184,6 +185,12 @@ export default function PostCard({
   const [submitting,      setSubmitting]      = useState(false);
   const [reportVisible,   setReportVisible]   = useState(false);
   const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [imageIndex,      setImageIndex]      = useState(0);
+
+  // Todos os usos do PostCard ocupam a largura inteira da tela.
+  const { width: screenWidth } = useWindowDimensions();
+  const images = useMemo(() => getPostImages(post), [post.image_url, post.image_urls]);
+  const isCarousel = images.length > 1;
 
   const menuBtnRef   = useRef(null);
   const lastTapRef   = useRef(0);
@@ -391,9 +398,12 @@ export default function PostCard({
   }, [imageScale, translateX, translateY]);
 
   // ── Pinch: escala — só ativa com 2 dedos, não compete com scroll de 1 dedo ─
+  // onStart (e não onBegin): onBegin dispara em qualquer toque de 1 dedo, e o
+  // setIsZooming re-renderizava o card trocando zIndex/overflow no meio do
+  // toque — isso cancelava o scroll horizontal do carrossel de fotos.
   const pinchGesture = Gesture.Pinch()
     .runOnJS(true)
-    .onBegin(() => setIsZooming(true))
+    .onStart(() => setIsZooming(true))
     .onUpdate((e) => {
       imageScale.setValue(Math.max(1, Math.min(5, e.scale)));
     })
@@ -499,9 +509,29 @@ export default function PostCard({
             isZooming && styles.imageWrapperZooming,
           ]}
         >
-          <Pressable onPress={handleImagePress}>
-            <Image source={{ uri: post.image_url }} style={styles.postImage} resizeMode="cover" />
-          </Pressable>
+          {isCarousel ? (
+            <FlatList
+              data={images}
+              keyExtractor={(uri, i) => `${i}-${uri}`}
+              horizontal
+              pagingEnabled
+              nestedScrollEnabled
+              showsHorizontalScrollIndicator={false}
+              getItemLayout={(_, i) => ({ length: screenWidth, offset: screenWidth * i, index: i })}
+              onMomentumScrollEnd={(e) => {
+                setImageIndex(Math.round(e.nativeEvent.contentOffset.x / screenWidth));
+              }}
+              renderItem={({ item: uri }) => (
+                <Pressable onPress={handleImagePress} style={{ width: screenWidth }}>
+                  <Image source={{ uri }} style={[styles.postImage, { width: screenWidth }]} resizeMode="cover" />
+                </Pressable>
+              )}
+            />
+          ) : (
+            <Pressable onPress={handleImagePress}>
+              <Image source={{ uri: images[0] }} style={styles.postImage} resizeMode="cover" />
+            </Pressable>
+          )}
           {showHeart && (
             <LottieView
               key={lottieKey}
@@ -515,6 +545,14 @@ export default function PostCard({
           )}
         </Animated.View>
       </GestureDetector>
+
+      {isCarousel && (
+        <View style={styles.dotsRow}>
+          {images.map((_, i) => (
+            <View key={i} style={[styles.dot, i === imageIndex && styles.dotActive]} />
+          ))}
+        </View>
+      )}
 
       {/* ── Footer ────────────────────────────────────────────────────── */}
       <View style={styles.footer}>
@@ -650,6 +688,9 @@ const makeStyles = (colors) => StyleSheet.create({
   imageWrapper:        { width: '100%' },
   imageWrapperZooming: { zIndex: 10 },
   postImage:           { width: '100%', height: 380, backgroundColor: colors.lightGray },
+  dotsRow:             { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, paddingTop: 10 },
+  dot:                 { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.textSubtitle, opacity: 0.35 },
+  dotActive:           { backgroundColor: colors.primary, opacity: 1 },
   heartOverlay:        { position: 'absolute', width: 260, height: 260, top: '50%', left: '50%', marginTop: -130, marginLeft: -130, zIndex: 10 },
   footer:              { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 },
   interactions:        { flexDirection: 'row', gap: 6, marginBottom: 8, alignItems: 'center' },
