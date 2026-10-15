@@ -64,3 +64,16 @@ ponta no celular/emulador.
 Rode `migrations/0003_post_image_urls.sql` no SQL Editor. Ela adiciona a coluna
 `posts.image_urls text[]` (lista de fotos de posts com 2+ imagens). `image_url`
 continua sendo a capa, então posts antigos e de uma foto não mudam.
+
+## Menções (@usuario)
+
+Menções são só texto (`@username` em legendas e comentários) — não há tabela
+nova. Para as notificações push de menção:
+
+1. Redeploye a Edge Function `send-push-notification` com o código atualizado
+   (ela agora trata `posts` e as menções em `comments`).
+2. Rode `migrations/0004_mentions_push.sql` no SQL Editor (cria a trigger de
+   INSERT em `posts`).
+
+A preferência "Menções" em Configurações grava `notification_prefs.mentions`
+(ativada por padrão).

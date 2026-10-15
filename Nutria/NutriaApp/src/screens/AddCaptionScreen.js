@@ -17,6 +17,8 @@ import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
 import { MAX_POST_PHOTOS } from '../utils/postImages';
+import { applyMention } from '../utils/mentions';
+import MentionSuggestions, { useMentionSuggestions } from '../components/MentionSuggestions';
 import { FONTS, SPACING } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
@@ -71,6 +73,7 @@ export default function AddCaptionScreen({ route, navigation }) {
   const [caption,    setCaption]    = useState('');
   const [publishing, setPublishing] = useState(false);
   const [progress,   setProgress]   = useState('');
+  const mentionUsers = useMentionSuggestions(caption);
 
   const addPhotos = useCallback((uris) => {
     setPhotos(prev => [...prev, ...uris.filter(u => !prev.includes(u))].slice(0, MAX_POST_PHOTOS));
@@ -219,6 +222,7 @@ export default function AddCaptionScreen({ route, navigation }) {
             maxLength={300}
             autoFocus
           />
+          <MentionSuggestions users={mentionUsers} onSelect={(u) => setCaption(prev => applyMention(prev, u))} />
 
           <View style={styles.divider} />
 

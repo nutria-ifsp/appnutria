@@ -19,6 +19,9 @@ import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
 import { getPostShareUrl } from '../utils/shareLinks';
 import { getPostImages } from '../utils/postImages';
+import { applyMention } from '../utils/mentions';
+import MentionText from './MentionText';
+import MentionSuggestions, { useMentionSuggestions } from './MentionSuggestions';
 
 const DEFAULT_AVATAR    = require('../../assets/images/avatar-default.png');
 const STREAK_BADGE      = require('../../assets/images/streak-badge.png');
@@ -43,7 +46,9 @@ function CommentItem({ comment, onProfilePress, currentUserId, onDelete }) {
             {comment.profiles?.username ?? 'usuário'}
           </Text>
         </TouchableOpacity>
-        <Text style={styles.commentText}>{comment.content}</Text>
+        <Text style={styles.commentText}>
+          <MentionText text={comment.content} onProfilePress={onProfilePress} />
+        </Text>
       </View>
       {isOwn && (
         <TouchableOpacity
@@ -167,6 +172,7 @@ function EditCaptionModal({ visible, initialCaption, onClose, onSubmit, submitti
   }, [visible, initialCaption]);
 
   const unchanged = text.trim() === (initialCaption ?? '').trim();
+  const mentionUsers = useMentionSuggestions(text);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -191,6 +197,7 @@ function EditCaptionModal({ visible, initialCaption, onClose, onSubmit, submitti
               maxLength={300}
               autoFocus
             />
+            <MentionSuggestions users={mentionUsers} onSelect={(u) => setText(prev => applyMention(prev, u))} />
 
             <View style={reportStyles.actions}>
               <TouchableOpacity style={reportStyles.cancelBtn} onPress={onClose} disabled={submitting}>
@@ -242,6 +249,7 @@ export default function PostCard({
   const [isZooming,       setIsZooming]       = useState(false);
   const [commentsCount,   setCommentsCount]   = useState(0);
   const [commentText,     setCommentText]     = useState('');
+  const commentMentionUsers = useMentionSuggestions(commentText);
   const [submitting,      setSubmitting]      = useState(false);
   const [reportVisible,   setReportVisible]   = useState(false);
   const [reportSubmitting, setReportSubmitting] = useState(false);
@@ -693,7 +701,7 @@ export default function PostCard({
             <Text style={styles.captionUser} onPress={() => onProfilePress?.(authorId)}>
               {author?.username ?? 'usuário'}{' '}
             </Text>
-            {caption}
+            <MentionText text={caption} onProfilePress={onProfilePress} />
           </Text>
         ) : null}
 
@@ -712,6 +720,10 @@ export default function PostCard({
                   />
                 ))
             }
+            <MentionSuggestions
+              users={commentMentionUsers}
+              onSelect={(u) => setCommentText(prev => applyMention(prev, u))}
+            />
             <View style={styles.commentInputRow}>
               <Image
                 source={currentUserAvatar ? { uri: currentUserAvatar } : DEFAULT_AVATAR}

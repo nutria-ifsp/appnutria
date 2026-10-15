@@ -195,6 +195,7 @@ export default function FeedTab({ navigation, feedRef }) {
             ListEmptyComponent={EmptyFeed}
             ListFooterComponent={<ListFooter loadingMore={loadingMore} />}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={posts.length === 0 ? styles.emptyList : { paddingBottom: 110 }}
           />
         )}

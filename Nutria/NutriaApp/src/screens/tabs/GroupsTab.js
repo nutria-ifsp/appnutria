@@ -1188,6 +1188,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
               ? <EmptyState icon="images-outline" message="Nenhuma postagem ainda." />
               : <FlatList ref={flatListRef} data={posts} keyExtractor={i => String(i.id)}
                   renderItem={renderPost} showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
                   contentContainerStyle={{ paddingBottom: 40 }}
                   onRefresh={() => { fetchFeed(); fetchRanking(); }} refreshing={loadFeed} />
           }

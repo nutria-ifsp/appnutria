@@ -586,6 +586,7 @@ export default function GroupDetailScreen({ route, navigation }) {
                 keyExtractor={item => String(item.id)}
                 renderItem={renderPost}
                 showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ paddingBottom: 40 }}
                 onRefresh={fetchFeed}
                 refreshing={loadFeed}

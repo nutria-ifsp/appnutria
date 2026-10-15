@@ -1,7 +1,8 @@
 // supabase/functions/send-push-notification/index.ts
 //
 // Disparada pelos webhooks de banco (ver migrations/0001_push_notifications_setup.sql)
-// a cada INSERT em likes, comments, follows ou group_messages.
+// a cada INSERT em likes, comments, follows, group_messages ou posts
+// (posts só interessa para menções na legenda).
 // Resolve quem deve receber o push, respeita as preferências de notificação
 // do destinatário e envia via Expo Push API.
 
@@ -87,22 +88,50 @@ async function buildNotificationJobs(table: string, record: any) {
       }];
     }
 
+    case "posts": {
+      // Menções na legenda do post novo
+      const mentionedIds = await resolveMentions(record.caption, record.user_id);
+      if (mentionedIds.length === 0) return [];
+
+      const actorName = await getUsername(record.user_id);
+      return mentionedIds.map((id) => ({
+        recipientId: id,
+        prefKey: "mentions",
+        title: "Nutria",
+        body: `@${actorName} mencionou você em um post: ${truncate(record.caption)}`,
+        data: { type: "post", postId: record.id },
+      }));
+    }
+
     case "comments": {
       const { data: post } = await supabase
         .from("posts")
         .select("user_id")
         .eq("id", record.post_id)
         .maybeSingle();
-      if (!post || post.user_id === record.user_id) return [];
 
       const actorName = await getUsername(record.user_id);
-      return [{
-        recipientId: post.user_id,
-        prefKey: "comments",
+      const mentionedIds = await resolveMentions(record.content, record.user_id);
+      const jobs = mentionedIds.map((id) => ({
+        recipientId: id,
+        prefKey: "mentions",
         title: "Nutria",
-        body: `@${actorName} comentou: ${truncate(record.content)}`,
+        body: `@${actorName} mencionou você em um comentário: ${truncate(record.content)}`,
         data: { type: "post", postId: record.post_id },
-      }];
+      }));
+
+      // Dono do post: avisa do comentário, a menos que já tenha recebido a
+      // notificação de menção (evita dois pushes para o mesmo comentário).
+      if (post && post.user_id !== record.user_id && !mentionedIds.includes(post.user_id)) {
+        jobs.push({
+          recipientId: post.user_id,
+          prefKey: "comments",
+          title: "Nutria",
+          body: `@${actorName} comentou: ${truncate(record.content)}`,
+          data: { type: "post", postId: record.post_id },
+        });
+      }
+      return jobs;
     }
 
     case "follows": {
@@ -142,6 +171,25 @@ async function buildNotificationJobs(table: string, record: any) {
     default:
       return [];
   }
+}
+
+// ── Menções: "@username" no texto → ids dos usuários existentes ───────────────
+// Mesma regra do app (src/utils/mentions.js): username [a-z0-9._]{3,20}, e o "@"
+// só conta no início ou depois de um caractere que não seja de username.
+async function resolveMentions(text: string | null, actorId: string): Promise<string[]> {
+  if (!text) return [];
+  const usernames = new Set<string>();
+  for (const m of text.matchAll(/(^|[^a-z0-9._])@([a-z0-9._]{3,20})/gi)) {
+    const username = m[2].replace(/\.+$/, "").toLowerCase();
+    if (username.length >= 3) usernames.add(username);
+  }
+  if (usernames.size === 0) return [];
+
+  const { data } = await supabase
+    .from("profiles")
+    .select("id")
+    .in("username", [...usernames]);
+  return (data ?? []).map((p) => p.id).filter((id) => id !== actorId);
 }
 
 async function getUsername(userId: string) {
