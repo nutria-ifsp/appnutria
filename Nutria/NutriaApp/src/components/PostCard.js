@@ -155,6 +155,66 @@ function ReportModal({ visible, onClose, onSubmit, submitting }) {
   );
 }
 
+// ── EditCaptionModal — fora do PostCard (regra permanente) ─────────────────────
+function EditCaptionModal({ visible, initialCaption, onClose, onSubmit, submitting }) {
+  const { colors } = useTheme();
+  const reportStyles = useMemo(() => makeReportStyles(colors), [colors]);
+  const [text, setText] = useState('');
+
+  // Recarrega a legenda atual sempre que o modal é reaberto
+  useEffect(() => {
+    if (visible) setText(initialCaption ?? '');
+  }, [visible, initialCaption]);
+
+  const unchanged = text.trim() === (initialCaption ?? '').trim();
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
+        <View style={reportStyles.backdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <View style={reportStyles.sheet}>
+            <View style={reportStyles.handle} />
+            <Text style={reportStyles.title}>Editar legenda</Text>
+
+            <TextInput
+              style={[reportStyles.descInput, { minHeight: 100 }]}
+              placeholder="Escreva uma legenda..."
+              placeholderTextColor={colors.textSubtitle}
+              value={text}
+              onChangeText={setText}
+              multiline
+              maxLength={300}
+              autoFocus
+            />
+
+            <View style={reportStyles.actions}>
+              <TouchableOpacity style={reportStyles.cancelBtn} onPress={onClose} disabled={submitting}>
+                <Text style={reportStyles.cancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[reportStyles.submitBtn, unchanged && reportStyles.submitBtnDisabled]}
+                onPress={() => onSubmit(text.trim())}
+                disabled={unchanged || submitting}
+                activeOpacity={0.85}
+              >
+                {submitting
+                  ? <ActivityIndicator size="small" color="#FFF" />
+                  : <Text style={reportStyles.submitText}>Salvar</Text>
+                }
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 // ── PostCard ──────────────────────────────────────────────────────────────────
 export default function PostCard({
   post,
@@ -186,6 +246,13 @@ export default function PostCard({
   const [reportVisible,   setReportVisible]   = useState(false);
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const [imageIndex,      setImageIndex]      = useState(0);
+  const [editVisible,     setEditVisible]     = useState(false);
+  const [editSubmitting,  setEditSubmitting]  = useState(false);
+  // Legenda editada localmente — evita depender de cada tela refazer o fetch.
+  const [editedCaption,   setEditedCaption]   = useState(null);
+  const caption = editedCaption !== null ? editedCaption : post.caption;
+
+  useEffect(() => { setEditedCaption(null); }, [post.caption]);
 
   // Todos os usos do PostCard ocupam a largura inteira da tela.
   const { width: screenWidth } = useWindowDimensions();
@@ -286,6 +353,34 @@ export default function PostCard({
       ]
     );
   }, [post.id, onDeletePost]);
+
+  // ── Editar legenda ────────────────────────────────────────────────────────
+  const handleOpenEdit = useCallback(() => {
+    setMenuVisible(false);
+    setEditVisible(true);
+  }, []);
+
+  const handleSubmitEdit = useCallback(async (newCaption) => {
+    if (editSubmitting) return;
+    setEditSubmitting(true);
+    try {
+      const value = newCaption || null;
+      // .select() permite detectar update bloqueado por RLS (0 linhas, sem erro)
+      const { data, error } = await supabase
+        .from('posts')
+        .update({ caption: value })
+        .eq('id', post.id)
+        .select('id');
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error('Não foi possível editar este post.');
+      setEditedCaption(value ?? '');
+      setEditVisible(false);
+    } catch (err) {
+      Alert.alert('Erro ao editar', err.message ?? 'Tente novamente.');
+    } finally {
+      setEditSubmitting(false);
+    }
+  }, [post.id, editSubmitting]);
 
   // ── Denunciar post ────────────────────────────────────────────────────────
   const handleOpenReport = useCallback(() => {
@@ -477,10 +572,16 @@ export default function PostCard({
               <Pressable style={styles.postMenuBackdrop} onPress={() => setMenuVisible(false)}>
                 <View style={[styles.postMenu, { top: menuPos.top, right: menuPos.right }]}>
                   {isOwnPost ? (
-                    <TouchableOpacity style={styles.postMenuItem} onPress={handleDeletePost}>
-                      <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                      <Text style={styles.postMenuItemText}>Excluir post</Text>
-                    </TouchableOpacity>
+                    <>
+                      <TouchableOpacity style={styles.postMenuItem} onPress={handleOpenEdit}>
+                        <Ionicons name="create-outline" size={16} color={colors.textStrong} />
+                        <Text style={[styles.postMenuItemText, { color: colors.textStrong }]}>Editar legenda</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.postMenuItem} onPress={handleDeletePost}>
+                        <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                        <Text style={styles.postMenuItemText}>Excluir post</Text>
+                      </TouchableOpacity>
+                    </>
                   ) : (
                     <TouchableOpacity style={styles.postMenuItem} onPress={handleOpenReport}>
                       <Ionicons name="flag-outline" size={16} color={colors.textStrong} />
@@ -587,12 +688,12 @@ export default function PostCard({
           {post.likes_count} {post.likes_count === 1 ? 'curtida' : 'curtidas'}
         </Text>
 
-        {post.caption ? (
+        {caption ? (
           <Text style={styles.caption}>
             <Text style={styles.captionUser} onPress={() => onProfilePress?.(authorId)}>
               {author?.username ?? 'usuário'}{' '}
             </Text>
-            {post.caption}
+            {caption}
           </Text>
         ) : null}
 
@@ -651,6 +752,15 @@ export default function PostCard({
           </Text>
         </TouchableOpacity>
       </View>
+
+      {/* ── Editar legenda ────────────────────────────────────────────── */}
+      <EditCaptionModal
+        visible={editVisible}
+        initialCaption={caption}
+        onClose={() => setEditVisible(false)}
+        onSubmit={handleSubmitEdit}
+        submitting={editSubmitting}
+      />
 
       {/* ── Denunciar post ────────────────────────────────────────────── */}
       <ReportModal
