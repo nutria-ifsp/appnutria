@@ -50,7 +50,10 @@ jobs:
       PLATFORM: ${{ inputs.platform || 'android' }}
       PROFILE: ${{ inputs.profile || 'preview' }}
     steps:
+      # Este passo roda ANTES do checkout, quando Nutria/NutriaApp ainda não existe:
+      # por isso ignora o working-directory padrão do job.
       - name: Conferir o secret EXPO_TOKEN
+        working-directory: ${{ github.workspace }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then
             echo "::error::Secret EXPO_TOKEN não configurado. Veja .github/workflows/README.md"
