@@ -6,8 +6,8 @@ import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import {
   View, Text, Image, TouchableOpacity,
   StyleSheet, TextInput, ActivityIndicator,
-  Alert, Modal, Pressable, Animated,
-  KeyboardAvoidingView, Platform,
+  Alert, Modal, Pressable, Animated, Share,
+  KeyboardAvoidingView, Platform, FlatList, useWindowDimensions,
 } from 'react-native';
 
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
@@ -17,13 +17,36 @@ import LIKE_ANIM from '../../assets/animations/like.json';
 import { FONTS } from '../theme';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
+import { getPostShareUrl } from '../utils/shareLinks';
+import { getPostImages } from '../utils/postImages';
+import { applyMention } from '../utils/mentions';
+import MentionText from './MentionText';
+import MentionSuggestions, { useMentionSuggestions } from './MentionSuggestions';
 
 const DEFAULT_AVATAR    = require('../../assets/images/avatar-default.png');
 const STREAK_BADGE      = require('../../assets/images/streak-badge.png');
 const STREAK_BADGE_GRAY = require('../../assets/images/streak-badge-gray.png');
 
+// Curtidas dos comentários de um post, numa query só: { [commentId]: { count, liked } }
+// (comentários sem curtida ficam fora do mapa — o PostCard assume 0/false)
+async function fetchCommentLikes(commentIds, userId) {
+  if (!commentIds.length) return {};
+  const { data, error } = await supabase
+    .from('comment_likes')
+    .select('comment_id, user_id')
+    .in('comment_id', commentIds);
+  if (error) { console.warn('PostCard.fetchCommentLikes:', error.message); return {}; }
+  const map = {};
+  for (const row of data ?? []) {
+    const entry = map[row.comment_id] ?? (map[row.comment_id] = { count: 0, liked: false });
+    entry.count += 1;
+    if (row.user_id === userId) entry.liked = true;
+  }
+  return map;
+}
+
 // ── CommentItem — fora do PostCard (regra permanente) ─────────────────────────
-function CommentItem({ comment, onProfilePress, currentUserId, onDelete }) {
+function CommentItem({ comment, onProfilePress, currentUserId, onDelete, likeCount, liked, onToggleLike }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const isOwn = comment.profiles?.id === currentUserId || comment.user_id === currentUserId;
@@ -41,7 +64,9 @@ function CommentItem({ comment, onProfilePress, currentUserId, onDelete }) {
             {comment.profiles?.username ?? 'usuário'}
           </Text>
         </TouchableOpacity>
-        <Text style={styles.commentText}>{comment.content}</Text>
+        <Text style={styles.commentText}>
+          <MentionText text={comment.content} onProfilePress={onProfilePress} />
+        </Text>
       </View>
       {isOwn && (
         <TouchableOpacity
@@ -52,6 +77,19 @@ function CommentItem({ comment, onProfilePress, currentUserId, onDelete }) {
           <Ionicons name="trash-outline" size={15} color="#CCC" />
         </TouchableOpacity>
       )}
+      <TouchableOpacity
+        onPress={() => onToggleLike(comment.id)}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        style={styles.commentLikeBtn}
+        activeOpacity={0.7}
+      >
+        <Ionicons
+          name={liked ? 'heart' : 'heart-outline'}
+          size={16}
+          color={liked ? colors.danger : colors.textSubtitle}
+        />
+        {likeCount > 0 && <Text style={styles.commentLikeCount}>{likeCount}</Text>}
+      </TouchableOpacity>
     </View>
   );
 }
@@ -153,6 +191,68 @@ function ReportModal({ visible, onClose, onSubmit, submitting }) {
   );
 }
 
+// ── EditCaptionModal — fora do PostCard (regra permanente) ─────────────────────
+function EditCaptionModal({ visible, initialCaption, onClose, onSubmit, submitting }) {
+  const { colors } = useTheme();
+  const reportStyles = useMemo(() => makeReportStyles(colors), [colors]);
+  const [text, setText] = useState('');
+
+  // Recarrega a legenda atual sempre que o modal é reaberto
+  useEffect(() => {
+    if (visible) setText(initialCaption ?? '');
+  }, [visible, initialCaption]);
+
+  const unchanged = text.trim() === (initialCaption ?? '').trim();
+  const mentionUsers = useMentionSuggestions(text);
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
+        <View style={reportStyles.backdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <View style={reportStyles.sheet}>
+            <View style={reportStyles.handle} />
+            <Text style={reportStyles.title}>Editar legenda</Text>
+
+            <TextInput
+              style={[reportStyles.descInput, { minHeight: 100 }]}
+              placeholder="Escreva uma legenda..."
+              placeholderTextColor={colors.textSubtitle}
+              value={text}
+              onChangeText={setText}
+              multiline
+              maxLength={300}
+              autoFocus
+            />
+            <MentionSuggestions users={mentionUsers} onSelect={(u) => setText(prev => applyMention(prev, u))} />
+
+            <View style={reportStyles.actions}>
+              <TouchableOpacity style={reportStyles.cancelBtn} onPress={onClose} disabled={submitting}>
+                <Text style={reportStyles.cancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[reportStyles.submitBtn, unchanged && reportStyles.submitBtnDisabled]}
+                onPress={() => onSubmit(text.trim())}
+                disabled={unchanged || submitting}
+                activeOpacity={0.85}
+              >
+                {submitting
+                  ? <ActivityIndicator size="small" color="#FFF" />
+                  : <Text style={reportStyles.submitText}>Salvar</Text>
+                }
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 // ── PostCard ──────────────────────────────────────────────────────────────────
 export default function PostCard({
   post,
@@ -172,6 +272,8 @@ export default function PostCard({
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [showComments,    setShowComments]    = useState(false);
   const [comments,        setComments]        = useState([]);
+  const [commentLikes,    setCommentLikes]    = useState({});
+  const pendingCommentLikes = useRef(new Set());
   const [loadingComments, setLoadingComments] = useState(false);
   const [menuVisible,     setMenuVisible]     = useState(false);
   const [menuPos,         setMenuPos]         = useState({ top: 0, right: 0 });
@@ -180,9 +282,23 @@ export default function PostCard({
   const [isZooming,       setIsZooming]       = useState(false);
   const [commentsCount,   setCommentsCount]   = useState(0);
   const [commentText,     setCommentText]     = useState('');
+  const commentMentionUsers = useMentionSuggestions(commentText);
   const [submitting,      setSubmitting]      = useState(false);
   const [reportVisible,   setReportVisible]   = useState(false);
   const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [imageIndex,      setImageIndex]      = useState(0);
+  const [editVisible,     setEditVisible]     = useState(false);
+  const [editSubmitting,  setEditSubmitting]  = useState(false);
+  // Legenda editada localmente — evita depender de cada tela refazer o fetch.
+  const [editedCaption,   setEditedCaption]   = useState(null);
+  const caption = editedCaption !== null ? editedCaption : post.caption;
+
+  useEffect(() => { setEditedCaption(null); }, [post.caption]);
+
+  // Todos os usos do PostCard ocupam a largura inteira da tela.
+  const { width: screenWidth } = useWindowDimensions();
+  const images = useMemo(() => getPostImages(post), [post.image_url, post.image_urls]);
+  const isCarousel = images.length > 1;
 
   const menuBtnRef   = useRef(null);
   const lastTapRef   = useRef(0);
@@ -238,10 +354,35 @@ export default function PostCard({
       const data = await onFetchComments(post.id);
       setComments(data);
       setCommentsCount(data?.length ?? 0);
+      setCommentLikes(await fetchCommentLikes((data ?? []).map(c => c.id), currentUserId));
       setLoadingComments(false);
     }
     setShowComments(v => !v);
-  }, [showComments, comments.length, post.id, onFetchComments]);
+  }, [showComments, comments.length, post.id, onFetchComments, currentUserId]);
+
+  // ── Curtir comentário (otimista; reverte se o banco recusar) ──────────────
+  const handleToggleCommentLike = useCallback(async (commentId) => {
+    // Ignora toques enquanto a curtida anterior desse comentário não terminou
+    if (pendingCommentLikes.current.has(commentId)) return;
+    pendingCommentLikes.current.add(commentId);
+
+    const before = commentLikes[commentId] ?? { count: 0, liked: false };
+    const after  = { count: Math.max(0, before.count + (before.liked ? -1 : 1)), liked: !before.liked };
+    setCommentLikes(prev => ({ ...prev, [commentId]: after }));
+
+    try {
+      const query = before.liked
+        ? supabase.from('comment_likes').delete().eq('comment_id', commentId).eq('user_id', currentUserId)
+        : supabase.from('comment_likes').insert({ comment_id: commentId, user_id: currentUserId });
+      const { error } = await query;
+      if (error) throw error;
+    } catch (err) {
+      console.warn('PostCard.toggleCommentLike:', err.message);
+      setCommentLikes(prev => ({ ...prev, [commentId]: before }));
+    } finally {
+      pendingCommentLikes.current.delete(commentId);
+    }
+  }, [commentLikes, currentUserId]);
 
   // ── Enviar comentário ─────────────────────────────────────────────────────
   const handleSubmitComment = useCallback(async () => {
@@ -278,6 +419,34 @@ export default function PostCard({
       ]
     );
   }, [post.id, onDeletePost]);
+
+  // ── Editar legenda ────────────────────────────────────────────────────────
+  const handleOpenEdit = useCallback(() => {
+    setMenuVisible(false);
+    setEditVisible(true);
+  }, []);
+
+  const handleSubmitEdit = useCallback(async (newCaption) => {
+    if (editSubmitting) return;
+    setEditSubmitting(true);
+    try {
+      const value = newCaption || null;
+      // .select() permite detectar update bloqueado por RLS (0 linhas, sem erro)
+      const { data, error } = await supabase
+        .from('posts')
+        .update({ caption: value })
+        .eq('id', post.id)
+        .select('id');
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error('Não foi possível editar este post.');
+      setEditedCaption(value ?? '');
+      setEditVisible(false);
+    } catch (err) {
+      Alert.alert('Erro ao editar', err.message ?? 'Tente novamente.');
+    } finally {
+      setEditSubmitting(false);
+    }
+  }, [post.id, editSubmitting]);
 
   // ── Denunciar post ────────────────────────────────────────────────────────
   const handleOpenReport = useCallback(() => {
@@ -344,6 +513,19 @@ export default function PostCard({
     }).start();
   }, [post.id, onLike, likeAnim]);
 
+  // ── Compartilhar post — link público (deep link com fallback) ─────────────
+  const handleShare = useCallback(async () => {
+    const url = getPostShareUrl(post.id);
+    try {
+      await Share.share({
+        message: `Olha esse post no Nutria! ${url}`,
+        url, // usado pelo share sheet no iOS; no Android o link já vai no message
+      });
+    } catch {
+      // usuário cancelou o share sheet — nada a fazer
+    }
+  }, [post.id]);
+
   // ── Toggle comentários com animação ───────────────────────────────────────
   const handleToggleCommentsAnimated = useCallback(() => {
     handleToggleComments();
@@ -377,9 +559,12 @@ export default function PostCard({
   }, [imageScale, translateX, translateY]);
 
   // ── Pinch: escala — só ativa com 2 dedos, não compete com scroll de 1 dedo ─
+  // onStart (e não onBegin): onBegin dispara em qualquer toque de 1 dedo, e o
+  // setIsZooming re-renderizava o card trocando zIndex/overflow no meio do
+  // toque — isso cancelava o scroll horizontal do carrossel de fotos.
   const pinchGesture = Gesture.Pinch()
     .runOnJS(true)
-    .onBegin(() => setIsZooming(true))
+    .onStart(() => setIsZooming(true))
     .onUpdate((e) => {
       imageScale.setValue(Math.max(1, Math.min(5, e.scale)));
     })
@@ -453,10 +638,16 @@ export default function PostCard({
               <Pressable style={styles.postMenuBackdrop} onPress={() => setMenuVisible(false)}>
                 <View style={[styles.postMenu, { top: menuPos.top, right: menuPos.right }]}>
                   {isOwnPost ? (
-                    <TouchableOpacity style={styles.postMenuItem} onPress={handleDeletePost}>
-                      <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                      <Text style={styles.postMenuItemText}>Excluir post</Text>
-                    </TouchableOpacity>
+                    <>
+                      <TouchableOpacity style={styles.postMenuItem} onPress={handleOpenEdit}>
+                        <Ionicons name="create-outline" size={16} color={colors.textStrong} />
+                        <Text style={[styles.postMenuItemText, { color: colors.textStrong }]}>Editar legenda</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.postMenuItem} onPress={handleDeletePost}>
+                        <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                        <Text style={styles.postMenuItemText}>Excluir post</Text>
+                      </TouchableOpacity>
+                    </>
                   ) : (
                     <TouchableOpacity style={styles.postMenuItem} onPress={handleOpenReport}>
                       <Ionicons name="flag-outline" size={16} color={colors.textStrong} />
@@ -485,9 +676,29 @@ export default function PostCard({
             isZooming && styles.imageWrapperZooming,
           ]}
         >
-          <Pressable onPress={handleImagePress}>
-            <Image source={{ uri: post.image_url }} style={styles.postImage} resizeMode="cover" />
-          </Pressable>
+          {isCarousel ? (
+            <FlatList
+              data={images}
+              keyExtractor={(uri, i) => `${i}-${uri}`}
+              horizontal
+              pagingEnabled
+              nestedScrollEnabled
+              showsHorizontalScrollIndicator={false}
+              getItemLayout={(_, i) => ({ length: screenWidth, offset: screenWidth * i, index: i })}
+              onMomentumScrollEnd={(e) => {
+                setImageIndex(Math.round(e.nativeEvent.contentOffset.x / screenWidth));
+              }}
+              renderItem={({ item: uri }) => (
+                <Pressable onPress={handleImagePress} style={{ width: screenWidth }}>
+                  <Image source={{ uri }} style={[styles.postImage, { width: screenWidth }]} resizeMode="cover" />
+                </Pressable>
+              )}
+            />
+          ) : (
+            <Pressable onPress={handleImagePress}>
+              <Image source={{ uri: images[0] }} style={styles.postImage} resizeMode="cover" />
+            </Pressable>
+          )}
           {showHeart && (
             <LottieView
               key={lottieKey}
@@ -501,6 +712,14 @@ export default function PostCard({
           )}
         </Animated.View>
       </GestureDetector>
+
+      {isCarousel && (
+        <View style={styles.dotsRow}>
+          {images.map((_, i) => (
+            <View key={i} style={[styles.dot, i === imageIndex && styles.dotActive]} />
+          ))}
+        </View>
+      )}
 
       {/* ── Footer ────────────────────────────────────────────────────── */}
       <View style={styles.footer}>
@@ -526,18 +745,21 @@ export default function PostCard({
               />
             </Animated.View>
           </TouchableOpacity>
+          <TouchableOpacity style={styles.iconBtn} onPress={handleShare} activeOpacity={0.7}>
+            <Ionicons name="paper-plane-outline" size={24} color={colors.textStrong} />
+          </TouchableOpacity>
         </View>
 
         <Text style={styles.likesCount}>
           {post.likes_count} {post.likes_count === 1 ? 'curtida' : 'curtidas'}
         </Text>
 
-        {post.caption ? (
+        {caption ? (
           <Text style={styles.caption}>
             <Text style={styles.captionUser} onPress={() => onProfilePress?.(authorId)}>
               {author?.username ?? 'usuário'}{' '}
             </Text>
-            {post.caption}
+            <MentionText text={caption} onProfilePress={onProfilePress} />
           </Text>
         ) : null}
 
@@ -553,9 +775,16 @@ export default function PostCard({
                     onProfilePress={onProfilePress}
                     currentUserId={currentUserId}
                     onDelete={handleDeleteComment}
+                    likeCount={commentLikes[c.id]?.count ?? 0}
+                    liked={commentLikes[c.id]?.liked ?? false}
+                    onToggleLike={handleToggleCommentLike}
                   />
                 ))
             }
+            <MentionSuggestions
+              users={commentMentionUsers}
+              onSelect={(u) => setCommentText(prev => applyMention(prev, u))}
+            />
             <View style={styles.commentInputRow}>
               <Image
                 source={currentUserAvatar ? { uri: currentUserAvatar } : DEFAULT_AVATAR}
@@ -597,6 +826,15 @@ export default function PostCard({
         </TouchableOpacity>
       </View>
 
+      {/* ── Editar legenda ────────────────────────────────────────────── */}
+      <EditCaptionModal
+        visible={editVisible}
+        initialCaption={caption}
+        onClose={() => setEditVisible(false)}
+        onSubmit={handleSubmitEdit}
+        submitting={editSubmitting}
+      />
+
       {/* ── Denunciar post ────────────────────────────────────────────── */}
       <ReportModal
         visible={reportVisible}
@@ -633,6 +871,9 @@ const makeStyles = (colors) => StyleSheet.create({
   imageWrapper:        { width: '100%' },
   imageWrapperZooming: { zIndex: 10 },
   postImage:           { width: '100%', height: 380, backgroundColor: colors.lightGray },
+  dotsRow:             { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, paddingTop: 10 },
+  dot:                 { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.textSubtitle, opacity: 0.35 },
+  dotActive:           { backgroundColor: colors.primary, opacity: 1 },
   heartOverlay:        { position: 'absolute', width: 260, height: 260, top: '50%', left: '50%', marginTop: -130, marginLeft: -130, zIndex: 10 },
   footer:              { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 },
   interactions:        { flexDirection: 'row', gap: 6, marginBottom: 8, alignItems: 'center' },
@@ -652,6 +893,8 @@ const makeStyles = (colors) => StyleSheet.create({
   commentBody:         { flex: 1, backgroundColor: colors.lightGray, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7 },
   commentUsername:     { fontFamily: FONTS.bold, fontSize: 12, color: colors.textStrong, marginBottom: 2 },
   commentText:         { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle },
+  commentLikeBtn:      { alignItems: 'center', minWidth: 24, paddingLeft: 4 },
+  commentLikeCount:    { fontFamily: FONTS.medium, fontSize: 11, color: colors.textSubtitle, marginTop: 1 },
   commentInputRow:     { flexDirection: 'row', alignItems: 'center', marginTop: 8, borderTopWidth: 1, borderTopColor: colors.lightGray, paddingTop: 10, gap: 8 },
   commentInputAvatar:  { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.lightGray, flexShrink: 0 },
   commentInput:        { flex: 1, fontFamily: FONTS.regular, fontSize: 13, color: colors.textStrong, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: colors.lightGray, borderRadius: 16 },

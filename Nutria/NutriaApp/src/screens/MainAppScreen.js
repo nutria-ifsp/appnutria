@@ -38,8 +38,10 @@ import ForgotPasswordScreen from './ForgotPasswordScreen';
 import ResetPasswordScreen  from './ResetPasswordScreen';
 import ReportsCenterScreen  from './ReportsCenterScreen';
 import SettingsScreen       from './SettingsScreen';
+import NotificationsScreen  from './NotificationsScreen';
 import { useUser }         from '../context/UserContext';
 import { useTheme }        from '../context/ThemeContext';
+import { useNotifications } from '../context/NotificationsContext';
 import { supabase }        from '../../supabase';
 import { FONTS, SPACING, RADIUS } from '../theme';
 
@@ -121,19 +123,37 @@ function AnimatedNavbar({ navPosition, activeIndex, screenWidth, onTabPress, ins
   );
 }
 
-// ── TopHeader — + esquerda, logo centro, busca direita ───────────────────────
-function TopHeader({ onAdd, onSearch }) {
+// ── TopHeader — + esquerda, logo centro, sino e busca à direita ──────────────
+// Os dois lados têm a mesma largura para o logo continuar centralizado.
+function TopHeader({ onAdd, onSearch, onNotifications }) {
   const { colors } = useTheme();
+  const { unreadCount } = useNotifications();
   const navStyles = useMemo(() => makeNavStyles(colors), [colors]);
   return (
     <View style={navStyles.topHeader}>
-      <TouchableOpacity onPress={onAdd} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-        <Ionicons name="add" size={30} color={colors.textStrong} />
-      </TouchableOpacity>
+      <View style={navStyles.headerSideLeft}>
+        <TouchableOpacity onPress={onAdd} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <Ionicons name="add" size={30} color={colors.textStrong} />
+        </TouchableOpacity>
+      </View>
       <Image source={LOGO} style={navStyles.headerLogo} resizeMode="contain" />
-      <TouchableOpacity onPress={onSearch} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-        <Ionicons name="search-outline" size={26} color={colors.textStrong} />
-      </TouchableOpacity>
+      <View style={navStyles.headerSideRight}>
+        <TouchableOpacity onPress={onNotifications} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <Ionicons
+            name={unreadCount > 0 ? 'notifications' : 'notifications-outline'}
+            size={25}
+            color={colors.textStrong}
+          />
+          {unreadCount > 0 && (
+            <View style={navStyles.bellBadge}>
+              <Text style={navStyles.bellBadgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+        <TouchableOpacity onPress={onSearch} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <Ionicons name="search-outline" size={26} color={colors.textStrong} />
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -423,6 +443,7 @@ function TabsRoot({ route }) {
         <TopHeader
           onAdd={() => navigation.navigate('AddMeal')}
           onSearch={() => navigation.navigate('Search')}
+          onNotifications={() => navigation.navigate('Notifications')}
         />
 
         <View style={styles.content}>
@@ -438,6 +459,7 @@ function TabsRoot({ route }) {
               directionalLockEnabled
               decelerationRate="fast"
               nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
               style={{ flex: 1 }}
             >
               <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
@@ -486,6 +508,7 @@ export default function MainAppScreen() {
       <Stack.Screen name="GroupDetail"     component={GroupDetailScreen} />
       <Stack.Screen name="ReportsCenter"   component={ReportsCenterScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Settings"        component={SettingsScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="Notifications"   component={NotificationsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ForgotPassword"  component={ForgotPasswordScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ResetPassword"   component={ResetPasswordScreen}  options={{ animation: 'slide_from_right' }} />
       <Stack.Screen
@@ -521,6 +544,16 @@ const makeNavStyles = (colors) => StyleSheet.create({
     backgroundColor: colors.background,
   },
   headerLogo: { height: 30, width: 110 },
+  headerSideLeft:  { width: 72, alignItems: 'flex-start' },
+  headerSideRight: { width: 72, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 14 },
+  bellBadge: {
+    position: 'absolute', top: -5, right: -7,
+    minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3,
+    backgroundColor: colors.danger,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, borderColor: colors.background,
+  },
+  bellBadgeText: { fontFamily: FONTS.bold, fontSize: 9, color: '#FFF' },
 
   // ── Navbar flutuante moderna ─────────────────────────────────────
   navWrapper: {

@@ -22,12 +22,14 @@
         "backgroundColor": "#FE4A01"
       },
       "package": "com.nutria.app",
+      "googleServicesFile": "./google-services.json",
       "versionCode": 1,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.POST_NOTIFICATIONS"
       ]
     },
     "plugins": [
@@ -42,13 +44,20 @@
         {
           "photosPermission": "O Nutria precisa acessar sua galeria para escolher fotos das suas refeições."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/app-icon.png",
+          "color": "#FE4A01"
+        }
       ]
     ],
+    "owner": "alicfb",
     "extra": {
       "eas": {
-        "projectId": "116466b9-66e5-4888-87d4-5a056aef93d6"
+        "projectId": "028428ca-ea8e-45b7-aca6-5aca101316b6"
       }
-    },
-    "owner": "diegodfb"
+    }
   }
 }

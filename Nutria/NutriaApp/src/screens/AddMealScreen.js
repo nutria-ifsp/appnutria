@@ -14,6 +14,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
+import { MAX_POST_PHOTOS } from '../utils/postImages';
 import { FONTS, SPACING, RADIUS } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
@@ -84,7 +85,7 @@ export default function AddMealScreen({ navigation }) {
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.4 });
       const cropped = await cropSquareAndCompress(photo.uri, photo.width, photo.height);
-      navigation.navigate('AddCaption', { photoUri: cropped });
+      navigation.navigate('AddCaption', { photoUris: [cropped] });
     } catch (err) {
       Alert.alert('Erro', 'Não foi possível capturar a foto.');
     } finally {
@@ -92,7 +93,9 @@ export default function AddMealScreen({ navigation }) {
     }
   }, [processing, navigation]);
 
-  // ── Galeria → crop 1:1 + compressão → tela de legenda ─────────────────────
+  // ── Galeria (até MAX_POST_PHOTOS fotos) → compressão → tela de legenda ────
+  // Seleção múltipla não permite recorte (allowsEditing) — o PostCard já
+  // recorta com resizeMode="cover" na exibição.
   const handleGallery = useCallback(async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
@@ -100,13 +103,15 @@ export default function AddMealScreen({ navigation }) {
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
-      allowsEditing: true, aspect: [1, 1], quality: 0.4,
+      allowsMultipleSelection: true, selectionLimit: MAX_POST_PHOTOS, quality: 0.4,
     });
     if (!result.canceled) {
       setProcessing(true);
       try {
-        const compressed = await compressImage(result.assets[0].uri);
-        navigation.navigate('AddCaption', { photoUri: compressed });
+        const compressed = await Promise.all(
+          result.assets.slice(0, MAX_POST_PHOTOS).map(a => compressImage(a.uri))
+        );
+        navigation.navigate('AddCaption', { photoUris: compressed });
       } catch {
         Alert.alert('Erro', 'Não foi possível processar a imagem.');
       } finally {

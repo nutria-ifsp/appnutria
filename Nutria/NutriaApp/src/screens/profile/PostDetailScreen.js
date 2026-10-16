@@ -50,7 +50,7 @@ export default function PostDetailScreen({ route, navigation }) {
     setLoading(true);
     const { data } = await supabase
       .from('posts')
-      .select('id, image_url, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak )')
+      .select('id, image_url, image_urls, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak )')
       .eq('id', postId)
       .single();
 
@@ -135,7 +135,7 @@ export default function PostDetailScreen({ route, navigation }) {
         <HeaderBar onBack={() => navigation.goBack()} />
 
         {/* ScrollView para o caso do post + comentários ser longo */}
-        <ScrollView showsVerticalScrollIndicator={false}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {/* Reutiliza exatamente o PostCard do feed — zero duplicação de estilo */}
           <PostCard
             post={post}

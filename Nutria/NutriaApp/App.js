@@ -6,9 +6,13 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useFonts, Poppins_400Regular, Poppins_500Medium, Poppins_700Bold } from '@expo-google-fonts/poppins';
 import { View, ActivityIndicator } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import * as Linking from 'expo-linking';
 
 import { UserProvider, useUser } from './src/context/UserContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { NotificationsProvider } from './src/context/NotificationsContext';
+import { navigationRef } from './src/navigation/navigationRef';
+import { usePushNotifications } from './src/hooks/usePushNotifications';
 
 import Onboarding1Screen  from './src/screens/Onboarding1Screen';
 import Onboarding2Screen  from './src/screens/Onboarding2Screen';
@@ -24,6 +28,24 @@ import ResetPasswordScreen  from './src/screens/ResetPasswordScreen';
 
 const Stack = createNativeStackNavigator();
 
+// ── Deep linking ──────────────────────────────────────────────────────────
+// 'nutria://post/123' (build nativa/dev client) ou o exp://.../--/post/123
+// do Expo Go em dev abrem direto no post. A URL pública (GitHub Pages) só
+// tenta abrir esse esquema a partir da página de fallback — não é um
+// Universal/App Link verificado ainda (ver issue de compartilhamento).
+const linking = {
+  prefixes: [Linking.createURL('/'), 'nutria://'],
+  config: {
+    screens: {
+      MainApp: {
+        screens: {
+          PostDetail: 'post/:postId',
+        },
+      },
+    },
+  },
+};
+
 function AppNavigator() {
   const { session, profile, loading } = useUser();
   const { colors, isDark } = useTheme();
@@ -33,6 +55,12 @@ function AppNavigator() {
     Poppins_500Medium,
     Poppins_700Bold,
   });
+
+  // Só registra o device para push depois que o onboarding termina —
+  // antes disso ainda não há perfil completo para vincular o token.
+  // Precisa ficar antes de qualquer `return` condicional (regras de hooks).
+  const hasCompletedSetupForPush = !!session && profile?.calorie_target > 0;
+  usePushNotifications(hasCompletedSetupForPush ? session?.user?.id : null);
 
   // Spinner até fontes e perfil do Supabase estarem prontos
   if (!fontsLoaded || loading) {
@@ -88,7 +116,7 @@ function AppNavigator() {
   };
 
   return (
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer theme={navTheme} ref={navigationRef} linking={linking}>
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>
 
         {!isLoggedIn && (
@@ -128,7 +156,9 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider>
         <UserProvider>
-          <AppNavigator />
+          <NotificationsProvider>
+            <AppNavigator />
+          </NotificationsProvider>
         </UserProvider>
       </ThemeProvider>
     </GestureHandlerRootView>

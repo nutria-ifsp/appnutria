@@ -322,7 +322,7 @@ export default function SearchScreen({ navigation }) {
         />
       ) : isInSearch ? (
         <View style={styles.centerContent}>
-          <Text style={styles.emptyText}>Nenhum resultado para "{query}"</Text>
+          <Text style={styles.emptyText}>Nenhum resultado para &quot;{query}&quot;</Text>
         </View>
       ) : (
         <View style={styles.centerContent}>

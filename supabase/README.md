@@ -1,0 +1,99 @@
+# Push notifications — scripts de backend
+
+Estes arquivos não são aplicados automaticamente — é preciso colar/deployar
+manualmente no projeto Supabase (`egoceniricvxorzeqihu`).
+
+## Passo a passo
+
+### 1. Deployar as duas Edge Functions primeiro
+
+No dashboard: **Edge Functions → Create a new function**.
+
+- `send-push-notification` → cole o conteúdo de `functions/send-push-notification/index.ts`
+- `streak-reminder` → cole o conteúdo de `functions/streak-reminder/index.ts`
+
+**As duas precisam ser deployadas com "Verify JWT" DESLIGADO** (opção na tela
+de criação da function no dashboard, ou `--no-verify-jwt` via CLI) — elas são
+chamadas pelo `pg_net` direto do banco (trigger/cron), sem token de usuário:
+
+```
+npx supabase login
+npx supabase functions deploy send-push-notification --project-ref egoceniricvxorzeqihu --no-verify-jwt
+npx supabase functions deploy streak-reminder --project-ref egoceniricvxorzeqihu --no-verify-jwt
+```
+
+(rodando dentro da pasta `supabase/`)
+
+### 2. Rodar a primeira migration
+
+Só depois do passo 1. No [SQL Editor do Supabase](https://supabase.com/dashboard/project/egoceniricvxorzeqihu/sql/new),
+cole e rode o conteúdo de `migrations/0001_push_notifications_setup.sql`.
+
+Isso adiciona as colunas `push_token` e `notification_prefs` ao `profiles`,
+habilita a extensão `pg_net` e cria 4 triggers (likes, comments, follows,
+group_messages) que chamam `send-push-notification` via HTTP a cada insert.
+
+Os avisos vermelhos que o editor mostrar nesse arquivo são só o linter de SQL
+do VS Code assumindo dialeto T-SQL — o arquivo é Postgres válido, só rodar no
+SQL Editor do Supabase mesmo.
+
+### 3. Rodar a segunda migration (agendamento do lembrete diário)
+
+Rode `migrations/0002_streak_reminder_cron.sql` no SQL Editor. Isso habilita
+`pg_cron`/`pg_net` e agenda `streak-reminder` pra rodar todo dia às 20h UTC
+(17h em Brasília).
+
+### 4. Testar
+
+- Curta um post de outro usuário com o app aberto em dois devices/contas →
+  o dono do post deve receber o push.
+- Pra testar o lembrete de streak sem esperar o cron, pode invocar a function
+  manualmente pelo dashboard (**Edge Functions → streak-reminder → Invoke**).
+- Pra depurar, **Edge Functions → send-push-notification → Logs** mostra cada
+  chamada recebida do trigger.
+
+## Observação sobre o app (client)
+
+Push remoto **não funciona no Expo Go** a partir do SDK 53 no Android — é
+preciso gerar um development build (`eas build --profile development
+--platform android`, perfil já existe no `eas.json`) pra testar de ponta a
+ponta no celular/emulador.
+
+## Carrossel de fotos nos posts
+
+Rode `migrations/0003_post_image_urls.sql` no SQL Editor. Ela adiciona a coluna
+`posts.image_urls text[]` (lista de fotos de posts com 2+ imagens). `image_url`
+continua sendo a capa, então posts antigos e de uma foto não mudam.
+
+## Menções (@usuario)
+
+Menções são só texto (`@username` em legendas e comentários) — não há tabela
+nova. Para as notificações push de menção:
+
+1. Redeploye a Edge Function `send-push-notification` com o código atualizado
+   (ela agora trata `posts` e as menções em `comments`).
+2. Rode `migrations/0004_mentions_push.sql` no SQL Editor (cria a trigger de
+   INSERT em `posts`).
+
+A preferência "Menções" em Configurações grava `notification_prefs.mentions`
+(ativada por padrão).
+
+## Curtidas em comentários
+
+1. Rode `migrations/0005_comment_likes.sql` no SQL Editor (cria a tabela
+   `comment_likes` com RLS e a trigger de push).
+2. Redeploye a Edge Function `send-push-notification` (agora trata
+   `comment_likes` e avisa o autor do comentário; usa a preferência "Curtidas").
+
+## Tela de notificações
+
+As notificações passam a ser gravadas na tabela `notifications` (além do push):
+
+1. Rode `migrations/0006_notifications.sql` no SQL Editor (tabela, RLS e
+   realtime).
+2. Redeploye a Edge Function `send-push-notification` (agora grava o registro
+   antes de enviar o push; tipo desligado em `notification_prefs` não gera nada,
+   e quem não tem `push_token` ainda recebe o item na lista).
+
+Curtidas em post/comentário e novo seguidor repetidos (curtir → descurtir →
+curtir) não geram uma notificação nova se a anterior ainda existe.
