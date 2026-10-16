@@ -18,7 +18,8 @@ npm run check    # expo export --platform android (compila o app inteiro)
 ## Configurar o EAS Build (uma vez só)
 
 1. **Token da Expo.** No [expo.dev](https://expo.dev), com a conta dona do projeto
-   (`owner` no `app.json`: `diegodfb`): *Account settings → Access tokens → Create token*.
+   (`owner` no `app.json`: `alicfb`; o username precisa ser igual ao da conta, confira com
+   `npx eas-cli whoami`): *Account settings → Access tokens → Create token*.
 2. **Secret no GitHub.** No repositório: *Settings → Secrets and variables → Actions →
    New repository secret*, nome `EXPO_TOKEN`, valor = o token.
 3. **Credenciais do Android.** O build roda sem interação, então a keystore precisa
