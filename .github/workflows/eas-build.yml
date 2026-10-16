@@ -50,7 +50,10 @@ jobs:
       PLATFORM: ${{ inputs.platform || 'android' }}
       PROFILE: ${{ inputs.profile || 'preview' }}
     steps:
+      # Este passo roda ANTES do checkout, quando Nutria/NutriaApp ainda não existe:
+      # por isso ignora o working-directory padrão do job.
       - name: Conferir o secret EXPO_TOKEN
+        working-directory: ${{ github.workspace }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then
             echo "::error::Secret EXPO_TOKEN não configurado. Veja .github/workflows/README.md"
@@ -89,9 +92,10 @@ jobs:
           {
             echo "## EAS Build"
             echo "- Plataforma: \`$PLATFORM\`  ·  Perfil: \`$PROFILE\`  ·  Ref: \`$GITHUB_REF_NAME\`"
-            if [ -s build.json ]; then
-              jq -r '.[] | "- \(.platform): \(.buildDetailsPageUrl)"' build.json
+            # O JSON do EAS não traz um campo de link pronto: monta a URL com dono/slug/id.
+            if [ -s build.json ] && jq -e . build.json > /dev/null 2>&1; then
+              jq -r '.[] | "- \(.platform): https://expo.dev/accounts/\(.app.ownerAccount.name)/projects/\(.app.slug)/builds/\(.id)"' build.json
             else
-              echo "- Nenhum build foi enfileirado (veja o log do passo anterior)."
+              echo "- Não foi possível ler o resultado do build (veja o log do passo anterior ou expo.dev)."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
