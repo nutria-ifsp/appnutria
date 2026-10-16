@@ -22,6 +22,7 @@
         "backgroundColor": "#FE4A01"
       },
       "package": "com.nutria.app",
+      "googleServicesFile": "./google-services.json",
       "versionCode": 1,
       "permissions": [
         "android.permission.CAMERA",

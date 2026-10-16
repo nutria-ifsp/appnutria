@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Chave de conta de servico do Firebase (FCM V1) — SECRETA, so vai para o EAS.
+# O google-services.json (sem "adminsdk") pode ser commitado.
+*firebase-adminsdk*.json
+service-account*.json

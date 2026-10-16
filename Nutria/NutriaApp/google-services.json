@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "847067126388",
+    "project_id": "nutria-ed757",
+    "storage_bucket": "nutria-ed757.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:847067126388:android:92f4e0730f73f3a3bb4f21",
+        "android_client_info": {
+          "package_name": "com.nutria.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDww_qGcL10B1fPVKDxA5Q2ipAx7N1fPWk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
