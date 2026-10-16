@@ -104,6 +104,8 @@ function FilterTabs({ options, active, onChange, counts, style }) {
 
 // ── ImagePreviewModal — visualizar o post denunciado em tela cheia ───────────
 function ImagePreviewModal({ visible, uri, onClose }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.previewBackdrop} onPress={onClose}>

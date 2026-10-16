@@ -1,0 +1,45 @@
+name: CI
+
+# Roda em todo PR para Develop_Teste/main e quando algo entra nessas branches.
+# Verifica duas coisas:
+#   1. lint  — erros do ESLint bloqueiam; avisos aparecem no log mas não bloqueiam
+#   2. build — o app compila inteiro (expo export do bundle Android)
+on:
+  pull_request:
+    branches: [Develop_Teste, main]
+  push:
+    branches: [Develop_Teste, main]
+
+# Um push novo no mesmo PR cancela a execução anterior
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-bundle:
+    name: Lint e build do bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Nutria/NutriaApp
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Nutria/NutriaApp/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Build do bundle Android (expo export)
+        run: npm run check
