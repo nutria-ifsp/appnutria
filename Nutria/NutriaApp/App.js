@@ -10,6 +10,7 @@ import * as Linking from 'expo-linking';
 
 import { UserProvider, useUser } from './src/context/UserContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { NotificationsProvider } from './src/context/NotificationsContext';
 import { navigationRef } from './src/navigation/navigationRef';
 import { usePushNotifications } from './src/hooks/usePushNotifications';
 
@@ -155,7 +156,9 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider>
         <UserProvider>
-          <AppNavigator />
+          <NotificationsProvider>
+            <AppNavigator />
+          </NotificationsProvider>
         </UserProvider>
       </ThemeProvider>
     </GestureHandlerRootView>

@@ -84,3 +84,16 @@ A preferência "Menções" em Configurações grava `notification_prefs.mentions
    `comment_likes` com RLS e a trigger de push).
 2. Redeploye a Edge Function `send-push-notification` (agora trata
    `comment_likes` e avisa o autor do comentário; usa a preferência "Curtidas").
+
+## Tela de notificações
+
+As notificações passam a ser gravadas na tabela `notifications` (além do push):
+
+1. Rode `migrations/0006_notifications.sql` no SQL Editor (tabela, RLS e
+   realtime).
+2. Redeploye a Edge Function `send-push-notification` (agora grava o registro
+   antes de enviar o push; tipo desligado em `notification_prefs` não gera nada,
+   e quem não tem `push_token` ainda recebe o item na lista).
+
+Curtidas em post/comentário e novo seguidor repetidos (curtir → descurtir →
+curtir) não geram uma notificação nova se a anterior ainda existe.
