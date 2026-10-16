@@ -52,11 +52,11 @@
         }
       ]
     ],
+    "owner": "alicfb",
     "extra": {
       "eas": {
-        "projectId": "116466b9-66e5-4888-87d4-5a056aef93d6"
+        "projectId": "028428ca-ea8e-45b7-aca6-5aca101316b6"
       }
-    },
-    "owner": "alicfb"
+    }
   }
 }
