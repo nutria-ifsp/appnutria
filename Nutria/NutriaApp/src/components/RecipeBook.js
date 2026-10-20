@@ -10,7 +10,7 @@
 // src/utils/recipes.js. Sem imagem, a página mostra um espaço reservado com o emoji.
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { View, Text, Image, ScrollView, TouchableOpacity, Animated, Easing, StyleSheet } from 'react-native';
+import { View, Text, Image, TouchableOpacity, Animated, Easing, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { getGoalType } from '../utils/weeklyGoals';
@@ -63,8 +63,7 @@ function Badge({ result, onPress, p, styles }) {
 }
 
 // openRequest: { key, nonce } — pede para abrir a receita da semana `key` (a tela rola até o livro antes).
-// onScrollLock(true/false): avisa quando o dedo está rolando a receita, para a tela de fora não rolar junto.
-export default function RecipeBook({ results, openRequest, onScrollLock }) {
+export default function RecipeBook({ results, openRequest }) {
   const { colors, isDark } = useTheme();
   const p = useMemo(() => paper(isDark), [isDark]);
   const styles = useMemo(() => makeStyles(colors, p), [colors, p]);
@@ -113,7 +112,8 @@ export default function RecipeBook({ results, openRequest, onScrollLock }) {
   ];
 
   return (
-    <View style={[styles.book, { height: bookHeight }]}>
+    // Índice de badges: altura fixa de 3 linhas. Receita aberta: o livro cresce com o texto (sem rolagem própria)
+    <View style={[styles.book, opened ? { minHeight: bookHeight } : { height: bookHeight }]}>
       {/* ── Página da esquerda ───────────────────────────────────────── */}
       <View style={[styles.page, styles.pageLeft]} onLayout={(e) => setPageW(e.nativeEvent.layout.width)}>
         {opened ? (
@@ -174,23 +174,12 @@ export default function RecipeBook({ results, openRequest, onScrollLock }) {
       <Animated.View style={rightStyle}>
         {opened ? (
           <>
-            <ScrollView
-              nestedScrollEnabled
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 6 }}
-              // Trava a tela de fora ao encostar e só solta quando o dedo sai. O Android cancela o toque
-              // para o JS assim que a rolagem nativa começa, então soltar no cancelamento fazia a tela
-              // de fora assumir o mesmo gesto ao chegar no fim da receita.
-              onTouchStart={() => onScrollLock?.(true)}
-              onTouchEnd={() => onScrollLock?.(false)}
-              onScrollEndDrag={() => onScrollLock?.(false)}
-              onMomentumScrollEnd={() => onScrollLock?.(false)}
-            >
+            <View>
               <Text style={styles.section}>Ingredientes</Text>
               {recipe.ingredients.map(ing => <Text key={ing} style={styles.line}>•  {ing}</Text>)}
               <Text style={styles.section}>Modo de preparo</Text>
               {recipe.steps.map((step, i) => <Text key={step} style={styles.line}>{i + 1}.  {step}</Text>)}
-            </ScrollView>
+            </View>
           </>
         ) : (
           <>
