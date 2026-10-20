@@ -632,8 +632,10 @@ export default function PostCard({
     const replyCount = comments.filter(c => c.parent_id === commentId).length;
 
     const doDelete = async () => {
-      const { error } = await supabase.from('comments').delete().eq('id', commentId);
-      if (error) {
+      // .select() devolve as linhas apagadas: sem ele, uma exclusão barrada pela RLS volta
+      // com 0 linhas e sem erro, e o comentário sumia da tela mas continuava no banco.
+      const { data, error } = await supabase.from('comments').delete().eq('id', commentId).select('id');
+      if (error || !data || data.length === 0) {
         Alert.alert('Não foi possível excluir', 'Tente novamente em instantes.');
         return;
       }
