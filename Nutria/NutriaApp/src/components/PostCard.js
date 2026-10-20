@@ -1268,8 +1268,9 @@ const makeStyles = (colors) => StyleSheet.create({
   reactionIcons:       { flexDirection: 'row', alignItems: 'center', gap: 3 },
   summaryEmoji:        { fontSize: 14 },
   reactionTotal:       { fontFamily: FONTS.bold, fontSize: 13, color: colors.textSubtitle, marginLeft: 2 },
-  reactIconWrap:       { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
-  reactionEmoji:       { fontSize: 24 },
+  reactIconWrap:       { width: 26, height: 28, alignItems: 'center', justifyContent: 'center' },
+  // largura/altura fixas e sem folga de fonte: o emoji fica alinhado com os outros ícones
+  reactionEmoji:       { width: 26, height: 28, fontSize: 20, lineHeight: 28, textAlign: 'center', textAlignVertical: 'center', includeFontPadding: false },
   caption:             { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, lineHeight: 18, marginBottom: 4 },
   captionUser:         { fontFamily: FONTS.bold, color: colors.textStrong },
   viewCommentsLink:    { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginTop: 2 },
