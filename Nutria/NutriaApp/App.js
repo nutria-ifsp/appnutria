@@ -11,6 +11,7 @@ import * as Linking from 'expo-linking';
 import { UserProvider, useUser } from './src/context/UserContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { NotificationsProvider } from './src/context/NotificationsContext';
+import { SavedPostsProvider } from './src/context/SavedPostsContext';
 import { navigationRef } from './src/navigation/navigationRef';
 import { usePushNotifications } from './src/hooks/usePushNotifications';
 
@@ -157,7 +158,9 @@ export default function App() {
       <ThemeProvider>
         <UserProvider>
           <NotificationsProvider>
-            <AppNavigator />
+            <SavedPostsProvider>
+              <AppNavigator />
+            </SavedPostsProvider>
           </NotificationsProvider>
         </UserProvider>
       </ThemeProvider>
