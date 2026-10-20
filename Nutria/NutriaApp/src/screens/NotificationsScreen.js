@@ -18,6 +18,7 @@ import { useNotifications } from '../context/NotificationsContext';
 import { supabase } from '../../supabase';
 import { FONTS, SPACING } from '../theme';
 import { getReaction } from '../utils/reactions';
+import { getGoalType } from '../utils/weeklyGoals';
 
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
 
@@ -38,7 +39,7 @@ function describe(n) {
     case 'reply':         return 'respondeu seu comentário';
     case 'mention':       return n.comment_id ? 'mencionou você em um comentário' : 'mencionou você em um post';
     case 'follow':        return 'começou a seguir você';
-    case 'goal_completed': return 'Você variou o prato em todos os grupos.';
+    case 'goal_completed': return getGoalType(n.content).doneText;   // content = qual meta fechou
     case 'group_message': return `enviou uma mensagem em ${n.group?.name ?? 'um grupo'}`;
     default:              return 'interagiu com você';
   }

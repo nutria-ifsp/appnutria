@@ -53,7 +53,10 @@ Deno.serve(async (req) => {
     const { table, record } = payload;
     const op: string = payload.op ?? "INSERT";
 
-    const jobs = await buildNotificationJobs(table, record, op);
+    const jobs = [
+      ...(await buildNotificationJobs(table, record, op)),
+      ...(await buildGoalJobs(table, record, op)),
+    ];
     if (jobs.length === 0) {
       return new Response(JSON.stringify({ skipped: true }), { status: 200 });
     }
@@ -230,15 +233,13 @@ async function buildNotificationJobs(table: string, record: any, op: string): Pr
     }
 
     case "posts": {
-      // Meta da semana: INSERT ou edição dos grupos pode concluir a meta
-      const goalJobs = await buildGoalJobs(record);
       // Menções na legenda: só no post novo (edição de grupos não reenvia)
-      if (op === "UPDATE") return goalJobs;
+      if (op === "UPDATE") return [];
       const mentionedIds = await resolveMentions(record.caption, record.user_id);
-      if (mentionedIds.length === 0) return goalJobs;
+      if (mentionedIds.length === 0) return [];
 
       const actorName = await getUsername(record.user_id);
-      const mentionJobs: Job[] = mentionedIds.map((id) => ({
+      return mentionedIds.map((id) => ({
         recipientId: id,
         prefKey: "mentions",
         title: "Nutria",
@@ -251,7 +252,6 @@ async function buildNotificationJobs(table: string, record: any, op: string): Pr
           content: record.caption,
         },
       }));
-      return [...goalJobs, ...mentionJobs];
     }
 
     case "comments": {
@@ -417,9 +417,22 @@ function truncate(text: string, max = 80) {
   return text.length > max ? text.slice(0, max) + "…" : text;
 }
 
-// ── Meta da semana (variedade no prato) ────────────────────────────────────────
-// Mesmos 5 grupos de src/utils/foodGroups.js (GOAL_GROUPS); ultraprocessado não conta.
+// ── Meta da semana ─────────────────────────────────────────────────────────────
+// Mesmas regras de src/utils/weeklyGoals.js (profiles.weekly_goal); ao mudar uma, mude a outra.
+//   variety     — os 5 grupos alimentares nos posts da semana
+//   consistency — posts em 5 dias diferentes
+//   full_day    — café da manhã, almoço, lanche e jantar
+//   encourage   — curtir/reagir/comentar em 5 posts de outras pessoas
 const GOAL_GROUP_KEYS = ["vegetais", "frutas", "proteina", "carboidrato", "gordura_boa"];
+const FULL_DAY_MEALS = ["cafe_da_manha", "almoco", "lanche", "jantar"];
+const GOAL_TARGET = 5;
+
+const GOAL_BODY: Record<string, string> = {
+  variety: "Você variou o prato em todos os grupos esta semana.",
+  consistency: "Você postou em 5 dias diferentes esta semana.",
+  full_day: "Você registrou todas as refeições do dia esta semana.",
+  encourage: "Você incentivou 5 posts esta semana.",
+};
 
 // Início da semana (segunda 00:00) no horário de Brasília (UTC-3), em ISO UTC
 function startOfWeekBRT(now = new Date()): string {
@@ -429,39 +442,84 @@ function startOfWeekBRT(now = new Date()): string {
   return new Date(mondayBrt + 3 * 3600 * 1000).toISOString();
 }
 
-async function buildGoalJobs(record: any): Promise<Job[]> {
-  const groups: string[] = Array.isArray(record.food_groups) ? record.food_groups : [];
-  if (!groups.some((g) => GOAL_GROUP_KEYS.includes(g))) return [];
+// Dia (horário de Brasília) de um timestamp, como "2026-10-20"
+const brtDay = (iso: string) => new Date(new Date(iso).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10);
 
-  const weekStart = startOfWeekBRT();
+async function postsGoalDone(goal: string, userId: string, weekStart: string): Promise<boolean> {
   const { data: posts } = await supabase
     .from("posts")
-    .select("food_groups")
-    .eq("user_id", record.user_id)
+    .select("created_at, food_groups, meal_type")
+    .eq("user_id", userId)
     .gte("created_at", weekStart);
+  const week = posts ?? [];
 
+  if (goal === "consistency") {
+    return new Set(week.map((p) => brtDay(p.created_at))).size >= GOAL_TARGET;
+  }
+  if (goal === "full_day") {
+    const got = new Set(week.map((p) => p.meal_type));
+    return FULL_DAY_MEALS.every((m) => got.has(m));
+  }
   const reached = new Set<string>();
-  for (const p of posts ?? []) {
+  for (const p of week) {
     for (const g of p.food_groups ?? []) if (GOAL_GROUP_KEYS.includes(g)) reached.add(g);
   }
-  if (reached.size < GOAL_GROUP_KEYS.length) return [];
+  return reached.size >= GOAL_GROUP_KEYS.length;
+}
 
-  // Uma vez por semana
+async function encourageGoalDone(userId: string, weekStart: string): Promise<boolean> {
+  const [likes, reacts, comments] = await Promise.all([
+    supabase.from("likes").select("post_id").eq("user_id", userId).gte("created_at", weekStart),
+    supabase.from("post_reactions").select("post_id").eq("user_id", userId).gte("created_at", weekStart),
+    supabase.from("comments").select("post_id").eq("user_id", userId).gte("created_at", weekStart),
+  ]);
+  const ids = new Set<number>();
+  for (const r of [likes, reacts, comments]) for (const row of r.data ?? []) ids.add(row.post_id);
+  if (ids.size < GOAL_TARGET) return false;
+  const { data: posts } = await supabase.from("posts").select("id, user_id").in("id", [...ids]);
+  return (posts ?? []).filter((p) => p.user_id !== userId).length >= GOAL_TARGET;
+}
+
+// Avisa quando a meta escolhida fecha. Posts mexem nas metas de post; curtidas, reações e
+// comentários só na "Incentivar". Uma vez por semana, qualquer que seja a meta.
+async function buildGoalJobs(table: string, record: any, op: string): Promise<Job[]> {
+  const userId: string | undefined = record?.user_id;
+  if (!userId) return [];
+  if (table === "posts") {
+    // edição só interessa se mexeu nos grupos (o trigger já filtra)
+  } else if (["likes", "comments", "post_reactions"].includes(table)) {
+    if (op === "UPDATE") return [];
+  } else {
+    return [];
+  }
+
+  const { data: profile } = await supabase.from("profiles").select("weekly_goal").eq("id", userId).maybeSingle();
+  const goal: string = profile?.weekly_goal ?? "variety";
+  // posts não mexem em "Incentivar"; interações só mexem nela
+  if ((table === "posts") === (goal === "encourage")) return [];
+
+  const weekStart = startOfWeekBRT();
+  const done = goal === "encourage"
+    ? await encourageGoalDone(userId, weekStart)
+    : await postsGoalDone(goal, userId, weekStart);
+  if (!done) return [];
+
   const { data: already } = await supabase
     .from("notifications")
     .select("id")
-    .eq("user_id", record.user_id)
+    .eq("user_id", userId)
     .eq("type", "goal_completed")
     .gte("created_at", weekStart)
     .limit(1);
   if (already && already.length > 0) return [];
 
   return [{
-    recipientId: record.user_id,
+    recipientId: userId,
     prefKey: "goals",
     title: "Meta da semana concluída! 🎉",
-    body: "Você variou o prato em todos os grupos esta semana.",
+    body: GOAL_BODY[goal] ?? GOAL_BODY.variety,
     data: { type: "goals" },
-    notification: { type: "goal_completed", actorId: record.user_id },
+    // content guarda qual meta foi concluída (o app monta o texto a partir dela)
+    notification: { type: "goal_completed", actorId: userId, content: goal },
   }];
 }

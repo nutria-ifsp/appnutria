@@ -16,7 +16,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
-import { startOfWeek, buildGoalProgress } from '../utils/foodGroups';
+import { startOfWeek } from '../utils/foodGroups';
+import { buildGoalProgress, DEFAULT_GOAL } from '../utils/weeklyGoals';
 import { MAX_POST_PHOTOS } from '../utils/postImages';
 import { applySuggestion } from '../utils/mentions';
 import { suggestMealType } from '../utils/mealTypes';
@@ -136,9 +137,9 @@ export default function AddCaptionScreen({ route, navigation }) {
 
       // Posts da semana, para mostrar o progresso da meta depois (nunca bloqueia a publicação)
       let weekPosts = [];
-      if (foodGroups.length) {
+      {
         try {
-          const { data } = await supabase.from('posts').select('created_at, food_groups')
+          const { data } = await supabase.from('posts').select('created_at, food_groups, meal_type')
             .eq('user_id', userId).gte('created_at', startOfWeek().toISOString());
           weekPosts = data ?? [];
         } catch { /* sem o modal, só isso */ }
@@ -158,7 +159,7 @@ export default function AddCaptionScreen({ route, navigation }) {
       });
       if (insertErr) throw insertErr;
 
-      const goalProgress = buildGoalProgress(weekPosts, foodGroups);
+      const goalProgress = buildGoalProgress(profile?.weekly_goal ?? DEFAULT_GOAL, weekPosts, { food_groups: foodGroups, meal_type: mealType });
       navigation.navigate('TabsRoot', { refresh: Date.now(), ...(goalProgress ? { goalProgress } : {}) });
     } catch (err) {
       // Não deixa fotos órfãs no Storage se o post não chegou a ser criado

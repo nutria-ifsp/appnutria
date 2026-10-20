@@ -185,3 +185,19 @@ A curtida (coração) continua como sempre, e há três reações separadas: "bo
    também desfaz a primeira versão da 0014 (reação dentro de `likes`), se ela já tiver sido rodada.
 
 **Rode a migration antes** de usar o app novo, senão os feeds falham ao carregar (coluna `reactions` inexistente).
+
+## Tipos de meta semanal
+
+Cada pessoa escolhe a meta da semana na aba Metas do perfil ("Trocar meta") e pode mudar quando quiser; o
+progresso é calculado dos posts e interações da semana, então trocar no meio não perde nada. Tipos: `variety`
+(os 5 grupos alimentares, o padrão), `consistency` (posts em 5 dias diferentes), `full_day` (café da manhã, almoço,
+lanche e jantar) e `encourage` (curtir, reagir ou comentar em 5 posts de outras pessoas). A escolha fica em
+`profiles.weekly_goal`.
+
+1. Faça o deploy da Edge Function `send-push-notification` (Verify JWT desligado). Ela passa a avaliar a meta
+   escolhida (também ao curtir, reagir ou comentar, para a meta "Incentivar") e avisa uma vez por semana.
+2. Depois rode `migrations/0015_weekly_goal_type.sql` no SQL Editor: adiciona `profiles.weekly_goal` (padrão
+   `variety`, então quem já usava a meta de variedade continua nela).
+
+As regras de cada meta existem em dois lugares (`src/utils/weeklyGoals.js` e a Edge Function): ao mudar uma, mude
+a outra. **Rode a migration antes** de abrir o app novo, senão trocar de meta falha.

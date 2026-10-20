@@ -22,6 +22,8 @@ import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility
 import StreakLostPopup from '../../components/StreakLostPopup';
 import SavedPostsGrid from '../../components/SavedPostsGrid';
 import WeeklyPlateGoal from '../../components/WeeklyPlateGoal';
+import GoalPickerModal from '../../components/GoalPickerModal';
+import { getGoalType, fetchEncouraged, DEFAULT_GOAL } from '../../utils/weeklyGoals';
 import { onPostUpdated } from '../../utils/postEvents';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../../supabase';
@@ -301,7 +303,7 @@ function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateDat
 
 // ── ProfileTab ────────────────────────────────────────────────────────────────
 export default function ProfileTab({ navigation }) {
-  const { profile, session }  = useUser();
+  const { profile, session, updateProfile } = useUser();
   const { colors }            = useTheme();
   const styles     = useMemo(() => makeStyles(colors), [colors]);
   const gridStyles = useMemo(() => makeGridStyles(colors), [colors]);
@@ -339,6 +341,27 @@ export default function ProfileTab({ navigation }) {
       .catch(() => { if (alive) setGoalCardClosed(false); });   // sem leitura: mostra o cartão
     return () => { alive = false; };
   }, [goalCardKey, session?.user?.id]);
+
+  // ── Tipo da meta semanal (profiles.weekly_goal) ──────────────────────────────
+  const goalKey = profile?.weekly_goal ?? DEFAULT_GOAL;
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [encouraged, setEncouraged] = useState(0);   // posts de outras pessoas incentivados na semana
+
+  // A meta "Incentivar" depende de curtidas/reações/comentários: relê ao escolher a meta e ao abrir a aba Metas
+  useEffect(() => {
+    const uid = session?.user?.id;
+    if (goalKey !== 'encourage' || !uid) return;
+    let alive = true;
+    fetchEncouraged(uid).then((n) => { if (alive) setEncouraged(n); }).catch(() => {});
+    return () => { alive = false; };
+  }, [goalKey, gridTab, session?.user?.id]);
+
+  const handleSelectGoal = useCallback(async (key) => {
+    setPickerOpen(false);
+    if (key === goalKey) return;
+    const { error } = await updateProfile({ weekly_goal: key });
+    if (error) Alert.alert('Não foi possível trocar a meta', 'Tente novamente em instantes.');
+  }, [goalKey, updateProfile]);
 
   const handleCloseGoalCard = useCallback(() => {
     setGoalCardClosed(true);
@@ -423,7 +446,7 @@ export default function ProfileTab({ navigation }) {
     setPostsLoading(true);
     const { data } = await supabase
       .from('posts')
-      .select('id, image_url, likes_count, created_at, food_groups')
+      .select('id, image_url, likes_count, created_at, food_groups, meal_type')
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
     setUserPosts(data ?? []);
@@ -589,7 +612,9 @@ export default function ProfileTab({ navigation }) {
         {/* O cartão do topo some quando está fechado ou quando a aba Metas já mostra a meta */}
         {goalCardClosed === false && gridTab !== 'goals' && (
           <WeeklyPlateGoal
+            goalKey={goalKey}
             posts={userPosts}
+            encouraged={encouraged}
             onDismiss={handleCloseGoalCard}
             onSeeGoals={() => setGridTab('goals')}
           />
@@ -600,12 +625,13 @@ export default function ProfileTab({ navigation }) {
 
         {gridTab === 'goals' ? (
           <View style={{ paddingTop: SPACING.md }}>
-            <WeeklyPlateGoal posts={userPosts} />
-            <Text style={styles.goalsHelp}>
-              A cada semana (de segunda a domingo), marque nos seus posts os grupos que tinha no prato.
-              Ao completar os 5 grupos, a meta da semana é concluída. O ultraprocessado não conta a favor
-              nem contra.
-            </Text>
+            <WeeklyPlateGoal
+              goalKey={goalKey}
+              posts={userPosts}
+              encouraged={encouraged}
+              onChange={() => setPickerOpen(true)}
+            />
+            <Text style={styles.goalsHelp}>{getGoalType(goalKey).help}</Text>
           </View>
         ) : gridTab === 'saved' ? (
           <SavedPostsGrid navigation={navigation} userId={session?.user?.id} loadMoreTick={loadMoreTick} />
@@ -629,6 +655,13 @@ export default function ProfileTab({ navigation }) {
           </View>
         )}
       </ScrollView>
+
+      <GoalPickerModal
+        visible={pickerOpen}
+        current={goalKey}
+        onSelect={handleSelectGoal}
+        onClose={() => setPickerOpen(false)}
+      />
 
       {/* ── Menu hambúrguer ───────────────────────────────────────────────── */}
       <SideDrawer

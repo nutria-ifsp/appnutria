@@ -43,7 +43,8 @@ export default function PlateIndicator({ groups, slots, size = 34 }) {
   const slices = useMemo(() => {
     if (slots) {
       const on = new Set(groups ?? []);
-      return slots.map(getFoodGroup).filter(Boolean).map(g => ({ ...g, active: on.has(g.key) }));
+      // slot = chave de grupo alimentar ou um passo { key, color } de qualquer meta
+      return slots.map(s => (typeof s === 'string' ? getFoodGroup(s) : s)).filter(Boolean).map(g => ({ ...g, active: on.has(g.key) }));
     }
     return (groups ?? []).map(getFoodGroup).filter(Boolean).map(g => ({ ...g, active: true }));
   }, [groups, slots]);

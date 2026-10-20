@@ -51,21 +51,3 @@ export function weeklyProgress(posts, now = new Date()) {
   const keys = GOAL_GROUPS.filter(g => reached.has(g.key)).map(g => g.key);
   return { reached: keys, total: GOAL_GROUPS.length, done: keys.length === GOAL_GROUPS.length };
 }
-
-// Progresso que um post novo acabou de causar na meta da semana (para o modal pós-post).
-// `existing`: posts da semana já publicados; `groups`: grupos do post novo. Retorna null
-// se o post não tem nenhum grupo da meta (nada a mostrar).
-export function buildGoalProgress(existing, groups, now = new Date()) {
-  const added = normalizeGroups(groups).filter(g => g !== 'ultraprocessado');
-  if (added.length === 0) return null;
-  const before = weeklyProgress(existing, now).reached;
-  const after = weeklyProgress([...(existing ?? []), { created_at: now.toISOString(), food_groups: added }], now).reached;
-  return {
-    before,
-    after,
-    newKeys: after.filter(k => !before.includes(k)),
-    done: after.length === GOAL_GROUPS.length,
-    alreadyDone: before.length === GOAL_GROUPS.length,
-    nonce: now.getTime(),
-  };
-}
