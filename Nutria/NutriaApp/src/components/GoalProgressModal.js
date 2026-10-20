@@ -18,7 +18,7 @@ const SLOTS = GOAL_GROUPS.map(g => g.key);
 const PLATE = 150;
 const DONE_GREEN = '#379A51';
 const FIRST_POP = 350;   // ms até o primeiro grupo aparecer
-const POP_EVERY = 160;   // ms entre o início de um grupo e o do próximo (sobrepostos)
+const POP_EVERY = 260;   // ms entre o início de um grupo e o do próximo (sobrepostos)
 
 export default function GoalProgressModal({ data, onClose }) {
   if (!data) return null;
