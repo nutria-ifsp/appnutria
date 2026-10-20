@@ -90,6 +90,12 @@ async function handleNotificationTap(data) {
       navigateFromNotification('MainApp', { screen: 'GroupChat', params: { group: group ?? { id: data.groupId } } });
       break;
     }
+    case 'goals':
+      navigateFromNotification('MainApp', {
+        screen: 'TabsRoot',
+        params: { switchTab: 'profile', profileTab: 'goals', switchNonce: Date.now() },
+      });
+      break;
     case 'streak':
     default:
       navigateFromNotification('MainApp', { screen: 'TabsRoot' });

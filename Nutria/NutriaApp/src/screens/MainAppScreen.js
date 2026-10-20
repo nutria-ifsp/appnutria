@@ -16,6 +16,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
+import GoalProgressModal from '../components/GoalProgressModal';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -363,7 +364,16 @@ function TabsRoot({ route }) {
 
   useEffect(() => {
     if (route.params?.switchTab) goToTab(route.params.switchTab);
-  }, [route.params?.switchTab]);
+  }, [route.params?.switchTab, route.params?.switchNonce]);
+
+  // Progresso da meta da semana logo depois de publicar (vem do AddCaptionScreen)
+  const [goalModal, setGoalModal] = useState(null);
+  useEffect(() => {
+    const gp = route.params?.goalProgress;
+    if (!gp) return;
+    setGoalModal(gp);
+    navigation.setParams({ goalProgress: undefined });
+  }, [route.params?.goalProgress, navigation]);
 
   // ── Clique na navbar: troca de conteúdo instantânea + animação só da bubble
   const goToTab = (tabKey) => {
@@ -465,6 +475,7 @@ function TabsRoot({ route }) {
   return (
     <View style={[styles.safeArea, { paddingTop: insets.top }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+      <GoalProgressModal data={goalModal} onClose={() => setGoalModal(null)} />
       <View style={styles.container}>
 
         {/* Header superior: + | logo | busca */}

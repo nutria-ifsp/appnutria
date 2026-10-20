@@ -32,6 +32,7 @@ function describe(n) {
     case 'reply':         return 'respondeu seu comentário';
     case 'mention':       return n.comment_id ? 'mencionou você em um comentário' : 'mencionou você em um post';
     case 'follow':        return 'começou a seguir você';
+    case 'goal_completed': return 'Você variou o prato em todos os grupos.';
     case 'group_message': return `enviou uma mensagem em ${n.group?.name ?? 'um grupo'}`;
     default:              return 'interagiu com você';
   }
@@ -68,6 +69,7 @@ const NotificationRow = React.memo(function NotificationRow({ item, onPress, onD
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const badge = badgeFor(item.type, colors);
+  const isGoal = item.type === 'goal_completed';
 
   return (
     <TouchableOpacity
@@ -75,19 +77,29 @@ const NotificationRow = React.memo(function NotificationRow({ item, onPress, onD
       onPress={() => onPress(item)}
       activeOpacity={0.7}
     >
-      <View style={styles.avatarWrap}>
-        <Image
-          source={item.actor?.avatar_url ? { uri: item.actor.avatar_url } : DEFAULT_AVATAR}
-          style={styles.avatar}
-        />
-        <View style={styles.typeBadge}>
-          <Ionicons name={badge.name} size={11} color={badge.color} />
+      {isGoal ? (
+        <View style={[styles.avatar, styles.goalIcon]}>
+          <Ionicons name="trophy" size={22} color="#FFFFFF" />
         </View>
-      </View>
+      ) : (
+        <View style={styles.avatarWrap}>
+          <Image
+            source={item.actor?.avatar_url ? { uri: item.actor.avatar_url } : DEFAULT_AVATAR}
+            style={styles.avatar}
+          />
+          <View style={styles.typeBadge}>
+            <Ionicons name={badge.name} size={11} color={badge.color} />
+          </View>
+        </View>
+      )}
 
       <View style={styles.body}>
         <Text style={styles.text} numberOfLines={2}>
-          <Text style={styles.username}>@{item.actor?.username ?? 'alguém'}</Text>
+          {isGoal ? (
+            <Text style={styles.username}>Meta da semana concluída!</Text>
+          ) : (
+            <Text style={styles.username}>@{item.actor?.username ?? 'alguém'}</Text>
+          )}
           {' '}{describe(item)}
         </Text>
         {showsSnippet(item) && (
@@ -155,6 +167,11 @@ export default function NotificationsScreen({ navigation }) {
   // Marca como lida e leva ao conteúdo de origem
   const handlePress = useCallback(async (n) => {
     markRead(n.id);
+
+    if (n.type === 'goal_completed') {
+      navigation.navigate('TabsRoot', { switchTab: 'profile', profileTab: 'goals', switchNonce: Date.now() });
+      return;
+    }
 
     if (n.type === 'follow') {
       if (n.actor?.id) navigation.navigate('PublicProfile', { userId: n.actor.id });
@@ -255,6 +272,7 @@ const makeStyles = (colors) => StyleSheet.create({
   row:           { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACING.md, paddingVertical: 12 },
   rowUnread:     { backgroundColor: colors.primary + '14' },
   avatarWrap:    { width: 46, height: 46 },
+  goalIcon:      { alignItems: 'center', justifyContent: 'center', backgroundColor: '#379A51' },
   avatar:        { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.lightGray },
   typeBadge:     { position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
   body:          { flex: 1 },

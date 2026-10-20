@@ -45,7 +45,7 @@ export function useFeed(currentUserId) {
       const { data, error } = await supabase
         .from('posts')
         .select(`
-          id, image_url, image_urls, meal_type, caption, likes_count, created_at,
+          id, image_url, image_urls, meal_type, food_groups, caption, likes_count, created_at,
           profiles ( id, username, avatar_url, streak, hide_my_counts )
         `)
         .order('created_at', { ascending: false })
@@ -80,7 +80,7 @@ export function useFeed(currentUserId) {
         // Busca o post completo com profile e streak
         const { data } = await supabase
           .from('posts')
-          .select('id, image_url, image_urls, meal_type, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
+          .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
           .eq('id', payload.new.id)
           .single();
         if (!data) return;
@@ -113,7 +113,7 @@ export function useFeed(currentUserId) {
       const { data, error } = await supabase
         .from('posts')
         .select(`
-          id, image_url, image_urls, meal_type, caption, likes_count, created_at,
+          id, image_url, image_urls, meal_type, food_groups, caption, likes_count, created_at,
           profiles ( id, username, avatar_url, streak, hide_my_counts )
         `)
         .order('created_at', { ascending: false })

@@ -148,3 +148,26 @@ Rode `migrations/0011_comments_delete_policy.sql` no SQL Editor: cria a polític
 apagar os **próprios** comentários. A RLS de `comments` foi criada à mão no painel e nunca esteve numa
 migration; sem essa política, o DELETE era barrado em silêncio e o comentário voltava ao recarregar. Não há
 Edge Function nova.
+
+## Prato equilibrado (grupos alimentares)
+
+Rode `migrations/0012_food_groups.sql` no SQL Editor: adiciona `posts.food_groups` (lista dos grupos do prato:
+vegetais, frutas, proteina, carboidrato, gordura_boa, ultraprocessado; sem repetir, validada pela função
+`is_valid_food_groups`). Posts antigos e sem marcação ficam com o campo nulo. A meta da semana é calculada pelo
+app a partir dos posts; não há tabela de progresso e não há Edge Function nova.
+
+O app novo lê `food_groups` junto com os posts: **rode a migration antes** de usar essa versão, senão os feeds
+falham ao carregar (coluna inexistente).
+
+## Notificação de meta concluída
+
+Quando os posts da semana (segunda a domingo, horário de Brasília) juntam os 5 grupos da meta, a pessoa recebe
+a notificação "Meta da semana concluída!" (item na tela de notificações + push), uma vez por semana. A
+preferência fica em `notification_prefs.goals` (padrão ligado; toggle "Metas" nas configurações).
+
+1. Faça o deploy da Edge Function `send-push-notification` (com **Verify JWT** desligado, como antes).
+2. Depois rode `migrations/0013_goal_completed_notification.sql` no SQL Editor: aceita o tipo `goal_completed`
+   em `notifications`, faz o trigger mandar a operação (`op`) para a função e dispara também quando os grupos de
+   um post existente mudam (editar o post pode concluir a meta).
+
+A ordem importa: com a função antiga no ar, editar os grupos reenviaria o aviso de menção da legenda.

@@ -16,11 +16,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
+import { startOfWeek, buildGoalProgress } from '../utils/foodGroups';
 import { MAX_POST_PHOTOS } from '../utils/postImages';
 import { applySuggestion } from '../utils/mentions';
 import { suggestMealType } from '../utils/mealTypes';
 import MentionSuggestions, { useMentionSuggestions } from '../components/MentionSuggestions';
 import MealTypeChips from '../components/MealTypeChips';
+import FoodGroupChips from '../components/FoodGroupChips';
 import { FONTS, SPACING } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
@@ -77,6 +79,8 @@ export default function AddCaptionScreen({ route, navigation }) {
   const [progress,   setProgress]   = useState('');
   // Tipo de refeição: opcional, já vem sugerido pelo horário (tocar de novo limpa)
   const [mealType, setMealType] = useState(() => suggestMealType());
+  // Grupos alimentares do prato: opcional, vários podem ser marcados
+  const [foodGroups, setFoodGroups] = useState([]);
   const suggestions = useMentionSuggestions(caption);
 
   const addPhotos = useCallback((uris) => {
@@ -130,6 +134,16 @@ export default function AddCaptionScreen({ route, navigation }) {
         urls.push(supabase.storage.from('posts').getPublicUrl(filePath).data.publicUrl);
       }
 
+      // Posts da semana, para mostrar o progresso da meta depois (nunca bloqueia a publicação)
+      let weekPosts = [];
+      if (foodGroups.length) {
+        try {
+          const { data } = await supabase.from('posts').select('created_at, food_groups')
+            .eq('user_id', userId).gte('created_at', startOfWeek().toISOString());
+          weekPosts = data ?? [];
+        } catch { /* sem o modal, só isso */ }
+      }
+
       // image_url = capa (grids, denúncias); image_urls só em posts com 2+ fotos,
       // assim posts de uma foto seguem funcionando mesmo sem a migration 0003.
       // O banco atualiza o streak automaticamente via trigger no INSERT.
@@ -139,10 +153,13 @@ export default function AddCaptionScreen({ route, navigation }) {
         ...(urls.length > 1 ? { image_urls: urls } : {}),
         caption: caption.trim() || null,
         meal_type: mealType,
+        // vazio vira nulo: posts sem marcação ficam iguais aos antigos
+        food_groups: foodGroups.length ? foodGroups : null,
       });
       if (insertErr) throw insertErr;
 
-      navigation.navigate('TabsRoot', { refresh: Date.now() });
+      const goalProgress = buildGoalProgress(weekPosts, foodGroups);
+      navigation.navigate('TabsRoot', { refresh: Date.now(), ...(goalProgress ? { goalProgress } : {}) });
     } catch (err) {
       // Não deixa fotos órfãs no Storage se o post não chegou a ser criado
       if (uploadedPaths.length > 0) {
@@ -153,7 +170,7 @@ export default function AddCaptionScreen({ route, navigation }) {
       setPublishing(false);
       setProgress('');
     }
-  }, [photos, caption, mealType, publishing, userId, navigation]);
+  }, [photos, caption, mealType, foodGroups, publishing, userId, navigation]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -219,6 +236,9 @@ export default function AddCaptionScreen({ route, navigation }) {
 
           <Text style={styles.sectionLabel}>Tipo de refeição</Text>
           <MealTypeChips value={mealType} onChange={setMealType} disabled={publishing} />
+
+          <Text style={styles.sectionLabel}>O que tem no seu prato? (opcional)</Text>
+          <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={publishing} />
 
           <TextInput
             style={styles.captionInput}
