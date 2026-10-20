@@ -17,8 +17,9 @@ import { FONTS } from '../theme';
 const SLOTS = GOAL_GROUPS.map(g => g.key);
 const PLATE = 150;
 const DONE_GREEN = '#379A51';
-const FIRST_POP = 350;   // ms até o primeiro grupo aparecer
+const FIRST_POP = 550;   // ms até o primeiro grupo aparecer
 const POP_EVERY = 350;   // ms entre o início de um grupo e o do próximo (sobrepostos)
+const POP_DURATION = 260; // ms de cada pop
 
 export default function GoalProgressModal({ data, onClose }) {
   if (!data) return null;
@@ -32,28 +33,33 @@ function ModalContent({ data, onClose }) {
 
   const backdrop = useRef(new Animated.Value(0)).current;
   const card = useRef(new Animated.Value(0)).current;
-  const footer = useRef(new Animated.Value(0)).current;
-  const trophy = useRef(new Animated.Value(0)).current;
-  // um valor 0→1 por grupo novo (fatia, ponto, texto aceso e check)
-  const pops = useRef(Object.fromEntries(newKeys.map(k => [k, new Animated.Value(0)]))).current;
+  // Uma única linha do tempo nativa (t, em ms); cada pop é uma fatia dela. Assim todos os
+  // intervalos são exatos: atrasos por grupo usavam timers do JS, que travam enquanto o
+  // modal monta e deixavam o primeiro intervalo menor que os outros.
+  const t = useRef(new Animated.Value(0)).current;
+  const { pops, footer, trophy, total } = useMemo(() => {
+    const seg = (start, dur, easing) => t.interpolate({
+      inputRange: [start, start + dur], outputRange: [0, 1], easing, extrapolate: 'clamp',
+    });
+    const popEase = Easing.out(Easing.back(2.2));
+    const lastAt = FIRST_POP + Math.max(0, newKeys.length - 1) * POP_EVERY;
+    return {
+      pops: Object.fromEntries(newKeys.map((k, i) => [k, seg(FIRST_POP + i * POP_EVERY, POP_DURATION, popEase)])),
+      trophy: seg(lastAt + 150, POP_DURATION, popEase),
+      footer: seg(lastAt + 200, 300),
+      total: lastAt + 500,
+    };
+  }, [t, newKeys]);
 
   useEffect(() => {
-    // pop curto e com duração fixa (a mola demorava a assentar); os grupos entram sobrepostos
-    // o atraso vai na própria animação (nativo): Animated.delay usa timer do JS, que atrasa o
-    // primeiro pop enquanto o modal monta e deixava o 1º intervalo menor que os outros
-    const pop = (v, delay) => Animated.timing(v, { toValue: 1, delay, duration: 260, easing: Easing.out(Easing.back(2.2)), useNativeDriver: true });
-    const lastAt = FIRST_POP + Math.max(0, newKeys.length - 1) * POP_EVERY;
-    const parts = [
+    const anim = Animated.parallel([
       Animated.timing(backdrop, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.spring(card, { toValue: 1, delay: 60, friction: 8, tension: 140, useNativeDriver: true }),
-      ...newKeys.map((k, i) => pop(pops[k], FIRST_POP + i * POP_EVERY)),
-      Animated.timing(footer, { toValue: 1, delay: lastAt + 200, duration: 300, useNativeDriver: true }),
-    ];
-    if (done && !alreadyDone) parts.push(pop(trophy, lastAt + 150));
-    const anim = Animated.parallel(parts);
+      Animated.spring(card, { toValue: 1, friction: 8, tension: 140, useNativeDriver: true }),
+      Animated.timing(t, { toValue: total, duration: total, easing: Easing.linear, useNativeDriver: true }),
+    ]);
     anim.start();
     return () => anim.stop();
-  }, [backdrop, card, footer, trophy, pops, newKeys, done, alreadyDone]);
+  }, [backdrop, card, t, total]);
 
   const title = done
     ? (alreadyDone ? 'Meta da semana já concluída' : 'Meta da semana concluída! 🎉')
