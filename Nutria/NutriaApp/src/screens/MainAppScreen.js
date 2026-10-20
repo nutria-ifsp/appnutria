@@ -6,7 +6,7 @@
 // não no FeedTab. Isso evita toda a cadeia de props e garante
 // que o botão + funcione independente de qual aba está ativa.
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useWindowDimensions, PanResponder } from 'react-native';
 import {
   View, Text, TouchableOpacity, StyleSheet, Platform,
@@ -377,18 +377,45 @@ function TabsRoot({ route }) {
       return;
     }
 
-    setActiveTab(tabKey);
     // Marca como programático para o onScroll ignorar durante a troca
     isProgrammatic.current = true;
-    // Conteúdo troca SEM animação de slide
+    // 1º) o conteúdo troca NA HORA (sem animação de slide). A ordem de rolar tem que sair
+    //     antes de qualquer atualização de estado: o setActiveTab abaixo dispara um render
+    //     e, em celulares mais lentos, a fila do JS demorava a entregar a rolagem ao
+    //     nativo — a tela só mudava quando a bolha terminava de chegar.
     scrollRef.current?.scrollTo({ x: idx * SCREEN_WIDTH, animated: false });
-    // Navbar anima suavemente até o índice alvo
+    // 2º) a bolha da navbar anima até a aba (animação nativa, independe do JS)
     Animated.timing(navPosition, {
       toValue: idx,
       duration: 280,
       useNativeDriver: true,
     }).start(() => { isProgrammatic.current = false; });
+    // 3º) por último, o estado React (ícone preenchido da aba ativa)
+    setActiveTab(tabKey);
   };
+
+  // goToTab estável para as abas: as telas recebem sempre a mesma função, então a troca de
+  // aba não as re-renderiza (a ref guarda a versão mais recente, com activeTab atual).
+  const goToTabRef = useRef(goToTab);
+  goToTabRef.current = goToTab;
+  const goToTabStable = useCallback((tabKey) => goToTabRef.current(tabKey), []);
+
+  // As quatro páginas ficam memorizadas: mudar activeTab re-renderiza só a navbar, não o
+  // Feed, os Grupos, as Sugestões e o Perfil (o render pesado deles atrasava a troca).
+  const pages = useMemo(() => [
+    <View key="feed" style={{ width: SCREEN_WIDTH, flex: 1 }}>
+      <FeedTab navigation={navigation} feedRef={feedRef} />
+    </View>,
+    <View key="groups" style={{ width: SCREEN_WIDTH, flex: 1 }}>
+      <GroupsTab navigation={navigation} groupsRef={groupsRef} goToTab={goToTabStable} />
+    </View>,
+    <View key="suggestions" style={{ width: SCREEN_WIDTH, flex: 1 }}>
+      <SuggestionsTab />
+    </View>,
+    <View key="profile" style={{ width: SCREEN_WIDTH, flex: 1 }}>
+      <ProfileTab navigation={navigation} />
+    </View>,
+  ], [SCREEN_WIDTH, navigation, goToTabStable]);
 
   const handlePublished = (newPost) => {
     goToTab('feed');
@@ -463,18 +490,7 @@ function TabsRoot({ route }) {
               keyboardShouldPersistTaps="handled"
               style={{ flex: 1 }}
             >
-              <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-                <FeedTab navigation={navigation} feedRef={feedRef} />
-              </View>
-              <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-                <GroupsTab navigation={navigation} groupsRef={groupsRef} goToTab={goToTab} />
-              </View>
-              <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-                <SuggestionsTab />
-              </View>
-              <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-                <ProfileTab navigation={navigation} />
-              </View>
+              {pages}
             </ScrollView>
           </View>
         </View>
