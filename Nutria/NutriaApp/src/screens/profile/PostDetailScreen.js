@@ -20,6 +20,7 @@ import { supabase } from '../../../supabase';
 import PostCard from '../../components/PostCard';
 import { fetchPostComments, insertComment } from '../../utils/comments';
 import { FONTS, SPACING } from '../../theme';
+import { likeOptimistic, reactOptimistic, withUserState } from '../../utils/reactions';
 
 function HeaderBar({ onBack }) {
   const { colors } = useTheme();
@@ -52,38 +53,27 @@ export default function PostDetailScreen({ route, navigation }) {
     setLoading(true);
     const { data } = await supabase
       .from('posts')
-      .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
+      .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
       .eq('id', postId)
       .single();
 
-    // Verifica se o usuário logado já curtiu
-    const { data: likeData } = await supabase
-      .from('likes')
-      .select('id')
-      .eq('post_id', postId)
-      .eq('user_id', currentUserId)
-      .maybeSingle();
-
-    if (data) setPost({ ...data, userLiked: !!likeData, likes_count: data.likes_count });
+    // Reação do usuário logado neste post (se houver)
+    const [withReaction] = data ? await withUserState([data], currentUserId) : [];
+    if (withReaction) setPost(withReaction);
     setLoading(false);
   };
 
   // ── Like otimista — atualiza o estado local do post ───────────────────────
-  const handleLike = useCallback(async (postId) => {
-    setPost(prev => {
-      if (!prev) return prev;
-      const wasLiked = prev.userLiked;
-      return { ...prev, userLiked: !wasLiked, likes_count: wasLiked ? prev.likes_count - 1 : prev.likes_count + 1 };
-    });
-    const wasLiked = post?.userLiked;
-    if (wasLiked) {
-      await supabase.from('likes').delete().eq('post_id', postId).eq('user_id', currentUserId);
-      await supabase.rpc('decrement_likes', { post_id: postId });
-    } else {
-      await supabase.from('likes').insert({ post_id: postId, user_id: currentUserId });
-      await supabase.rpc('increment_likes', { post_id: postId });
-    }
-  }, [post?.userLiked, currentUserId]);
+  const applyToPost = useCallback((fn) => setPost(p => (p ? fn(p) : p)), []);
+
+  const handleLike = useCallback(() => {
+    if (post) likeOptimistic(post, currentUserId, applyToPost);
+  }, [post, currentUserId, applyToPost]);
+
+  // Reação com significado (💪 😋 🌱), separada da curtida
+  const handleReact = useCallback((postId, picked) => {
+    if (post) reactOptimistic(post, picked, currentUserId, applyToPost);
+  }, [post, currentUserId, applyToPost]);
 
   // ── Busca comentários ─────────────────────────────────────────────────────
   const fetchComments = useCallback((postId) => fetchPostComments(postId), []);
@@ -151,6 +141,7 @@ export default function PostDetailScreen({ route, navigation }) {
             currentUserId={currentUserId}
             currentUserAvatar={profile?.avatar_url}
             onLike={handleLike}
+            onReact={handleReact}
             onAddComment={addComment}
             onFetchComments={fetchComments}
             onProfilePress={handleProfilePress}

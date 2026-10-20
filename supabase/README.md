@@ -171,3 +171,17 @@ preferência fica em `notification_prefs.goals` (padrão ligado; toggle "Metas" 
    um post existente mudam (editar o post pode concluir a meta).
 
 A ordem importa: com a função antiga no ar, editar os grupos reenviaria o aviso de menção da legenda.
+
+## Reações com significado
+
+A curtida (coração) continua como sempre, e há três reações separadas: "boa escolha 💪", "quero a receita 😋" e
+"me inspirou 🌱", escolhidas no ícone ao lado do coração. Cada pessoa tem no máximo uma reação por post (tabela
+`post_reactions`) e pode curtir e reagir ao mesmo post.
+
+1. Faça o deploy da Edge Function `send-push-notification` (Verify JWT desligado). Ela avisa o autor com
+   "reagiu com 💪 ao seu post" (preferência "Curtidas") e, na troca de reação, só atualiza o aviso existente.
+2. Depois rode `migrations/0014_post_reactions.sql` no SQL Editor: cria `post_reactions` (com RLS), o resumo
+   `posts.reactions` mantido por trigger, o tipo `reaction` em `notifications` e os triggers de push. O arquivo
+   também desfaz a primeira versão da 0014 (reação dentro de `likes`), se ela já tiver sido rodada.
+
+**Rode a migration antes** de usar o app novo, senão os feeds falham ao carregar (coluna `reactions` inexistente).

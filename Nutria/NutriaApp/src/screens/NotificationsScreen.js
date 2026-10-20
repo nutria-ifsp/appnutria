@@ -17,6 +17,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useNotifications } from '../context/NotificationsContext';
 import { supabase } from '../../supabase';
 import { FONTS, SPACING } from '../theme';
+import { getReaction } from '../utils/reactions';
 
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
 
@@ -27,6 +28,11 @@ const alertUnavailable = () =>
 function describe(n) {
   switch (n.type) {
     case 'like':          return 'curtiu seu post';
+    case 'reaction': {
+      // content guarda o tipo da reação
+      const r = getReaction(n.content);
+      return r ? `reagiu com ${r.emoji} ao seu post` : 'reagiu ao seu post';
+    }
     case 'comment_like':  return 'curtiu seu comentário';
     case 'comment':       return 'comentou no seu post';
     case 'reply':         return 'respondeu seu comentário';
@@ -43,6 +49,7 @@ function badgeFor(type, colors) {
   switch (type) {
     case 'like':
     case 'comment_like':  return { name: 'heart',        color: colors.danger };
+    case 'reaction':      return { name: 'happy',        color: colors.primary };
     case 'comment':       return { name: 'chatbubble',   color: colors.primary };
     case 'reply':         return { name: 'arrow-undo',   color: colors.primary };
     case 'mention':       return { name: 'at',           color: colors.primary };

@@ -25,6 +25,7 @@ import { supabase } from '../../../supabase';
 import PostCard from '../../components/PostCard';
 import { fetchPostComments, insertComment } from '../../utils/comments';
 import { FONTS, SPACING, RADIUS } from '../../theme';
+import { likeOptimistic, reactOptimistic, withUserState } from '../../utils/reactions';
 
 const DEFAULT_AVATAR    = require('../../../assets/images/avatar-default.png');
 const STREAK_BADGE      = require('../../../assets/images/streak-badge.png');
@@ -651,7 +652,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
         if (!member) return;
         const { data: post } = await supabase
           .from('posts')
-          .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
+          .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
           .eq('id', payload.new.id)
           .single();
         if (post) setPosts(prev => prev.some(p => p.id === post.id) ? prev : [post, ...prev]);
@@ -726,12 +727,10 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
     const memberIds = (memberData ?? []).map(m => m.user_id);
     if (!memberIds.length) { setPosts([]); if (!silent) setLoadFeed(false); return; }
     const { data } = await supabase.from('posts')
-      .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
+      .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
       .in('user_id', memberIds).order('created_at', { ascending: false }).limit(30);
     const postIds = (data ?? []).map(p => p.id);
-    const { data: likes } = await supabase.from('likes').select('post_id').eq('user_id', userId).in('post_id', postIds);
-    const likedSet = new Set((likes ?? []).map(l => l.post_id));
-    setPosts((data ?? []).map(p => ({ ...p, userLiked: likedSet.has(p.id) })));
+    setPosts(await withUserState(data ?? [], userId));
     if (!silent) setLoadFeed(false);
   }, [group.id, userId]);
 
@@ -805,21 +804,20 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
   };
 
   // ── Like ──────────────────────────────────────────────────────────────────
-  const handleLike = useCallback(async (postId) => {
-    setPosts(prev => prev.map(p => {
-      if (p.id !== postId) return p;
-      const wasLiked = p.userLiked;
-      return { ...p, userLiked: !wasLiked, likes_count: wasLiked ? p.likes_count - 1 : p.likes_count + 1 };
-    }));
+  const updatePost = useCallback((postId, fn) => {
+    setPosts(list => list.map(p => (p.id === postId ? fn(p) : p)));
+  }, []);
+
+  const handleLike = useCallback((postId) => {
     const post = posts.find(p => p.id === postId);
-    if (post?.userLiked) {
-      await supabase.from('likes').delete().eq('post_id', postId).eq('user_id', userId);
-      await supabase.rpc('decrement_likes', { post_id: postId });
-    } else {
-      await supabase.from('likes').insert({ post_id: postId, user_id: userId });
-      await supabase.rpc('increment_likes', { post_id: postId });
-    }
-  }, [posts, userId]);
+    if (post) likeOptimistic(post, userId, fn => updatePost(postId, fn));
+  }, [posts, userId, updatePost]);
+
+  // Reação com significado (💪 😋 🌱), separada da curtida
+  const handleReact = useCallback((postId, picked) => {
+    const post = posts.find(p => p.id === postId);
+    if (post) reactOptimistic(post, picked, userId, fn => updatePost(postId, fn));
+  }, [posts, userId, updatePost]);
 
   const fetchComments = useCallback((postId) => fetchPostComments(postId), []);
 
@@ -941,10 +939,10 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
       : [];
 
   const renderPost = useCallback(({ item, index }) => (
-    <PostCard post={item} currentUserId={userId} onLike={handleLike}
+    <PostCard post={item} currentUserId={userId} onLike={handleLike} onReact={handleReact}
       onAddComment={addComment} onFetchComments={fetchComments}
       flatListRef={flatListRef} postIndex={index} onProfilePress={handleProfilePress} />
-  ), [userId, handleLike, addComment, fetchComments, handleProfilePress]);
+  ), [userId, handleLike, handleReact, addComment, fetchComments, handleProfilePress]);
 
   return (
     <View style={{ flex: 1 }}>
