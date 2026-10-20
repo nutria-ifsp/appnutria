@@ -9,7 +9,7 @@
 // comemoração animada e as conquistas ficam numa issue própria).
 
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import PlateIndicator from './PlateIndicator';
@@ -19,9 +19,11 @@ import { FONTS, SPACING } from '../theme';
 const SLOTS = GOAL_GROUPS.map(g => g.key);
 // Verde do cartão concluído: um pouco mais escuro que o verde dos vegetais, para o texto
 // branco ter contraste e para a fatia verde do prato não se confundir com o fundo.
-const DONE_GREEN = '#2E8B45';
+const DONE_GREEN = '#379A51';
 
-export default function WeeklyPlateGoal({ posts }) {
+// onDismiss: mostra o X que fecha o cartão (perfil). onSeeGoals: mostra o link "Ver minhas metas".
+// Sem nenhum dos dois (aba Metas), o cartão aparece sem esses botões.
+export default function WeeklyPlateGoal({ posts, onDismiss, onSeeGoals }) {
   const { colors } = useTheme();
   const progress = useMemo(() => weeklyProgress(posts), [posts]);
   const reached = useMemo(() => new Set(progress.reached), [progress]);
@@ -30,6 +32,18 @@ export default function WeeklyPlateGoal({ posts }) {
 
   return (
     <View style={styles.card}>
+      {onDismiss && (
+        <TouchableOpacity
+          style={styles.closeBtn}
+          onPress={onDismiss}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel="Fechar meta da semana"
+        >
+          <Ionicons name="close" size={18} color={done ? '#FFFFFF' : colors.textSubtitle} />
+        </TouchableOpacity>
+      )}
+
       <View style={styles.top}>
         <PlateIndicator groups={progress.reached} slots={SLOTS} size={112} />
 
@@ -73,6 +87,13 @@ export default function WeeklyPlateGoal({ posts }) {
           ? 'Meta da semana concluída! Você variou o prato em todos os grupos.'
           : 'Variedade no prato: marque os grupos nas suas refeições ao postar.'}
       </Text>
+
+      {onSeeGoals && (
+        <TouchableOpacity style={styles.seeGoals} onPress={onSeeGoals} activeOpacity={0.7} accessibilityRole="button">
+          <Text style={styles.seeGoalsText}>Ver minhas metas</Text>
+          <Ionicons name="chevron-forward" size={14} color={done ? '#FFFFFF' : colors.primary} />
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -90,5 +111,8 @@ const makeStyles = (colors, done) => StyleSheet.create({
   dot:           { width: 10, height: 10, borderRadius: 5 },
   legendText:    { fontFamily: FONTS.regular, fontSize: 12, color: done ? '#FFFFFFCC' : colors.textSubtitle },
   legendTextOn:  { fontFamily: FONTS.medium, color: done ? '#FFFFFF' : colors.textStrong },
+  closeBtn:      { position: 'absolute', top: 10, right: 10, zIndex: 1 },
+  seeGoals:      { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 10, paddingVertical: 2 },
+  seeGoalsText:  { fontFamily: FONTS.bold, fontSize: 13, color: done ? '#FFFFFF' : colors.primary },
   hint:          { fontFamily: done ? FONTS.bold : FONTS.regular, fontSize: done ? 13 : 12, color: done ? '#FFFFFF' : colors.textSubtitle, marginTop: 12, lineHeight: 18 },
 });

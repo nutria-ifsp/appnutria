@@ -23,6 +23,7 @@ import StreakLostPopup from '../../components/StreakLostPopup';
 import SavedPostsGrid from '../../components/SavedPostsGrid';
 import WeeklyPlateGoal from '../../components/WeeklyPlateGoal';
 import { onPostUpdated } from '../../utils/postEvents';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { FONTS, SPACING, RADIUS } from '../../theme';
@@ -56,6 +57,7 @@ function ProfileGridTabs({ value, onChange }) {
   const tabs = [
     { key: 'posts', label: 'Postagens', icon: 'grid-outline',     iconActive: 'grid' },
     { key: 'saved', label: 'Salvos',    icon: 'bookmark-outline', iconActive: 'bookmark' },
+    { key: 'goals', label: 'Metas',     icon: 'flag-outline',     iconActive: 'flag' },
   ];
   return (
     <View style={styles.gridTabs}>
@@ -313,10 +315,29 @@ export default function ProfileTab({ navigation }) {
   const [followCounts, setFollowCounts] = useState({ followers: 0, following: 0 });
   const [postsLoading, setPostsLoading] = useState(true);
   const [menuOpen,     setMenuOpen]     = useState(false);
-  const [gridTab,      setGridTab]      = useState('posts');   // 'posts' | 'saved'
+  const [gridTab,      setGridTab]      = useState('posts');   // 'posts' | 'saved' | 'goals'
+  // Cartão da meta no topo do perfil: o usuário pode fechar; a escolha fica guardada por conta.
+  // undefined = ainda lendo do aparelho (não mostra para não piscar).
+  const [goalCardClosed, setGoalCardClosed] = useState(undefined);
   const [loadMoreTick, setLoadMoreTick] = useState(0);        // pede mais itens aos "Salvos"
   const lastLoadMoreAt = useRef(0);
   const profilePostsChannelRef = useRef(null);
+
+  // ── Cartão da meta: fechado ou não, guardado por conta no aparelho ─────────
+  const goalCardKey = `@nutria/goal-card-closed:${session?.user?.id}`;
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    let alive = true;
+    AsyncStorage.getItem(goalCardKey)
+      .then((v) => { if (alive) setGoalCardClosed(v === '1'); })
+      .catch(() => { if (alive) setGoalCardClosed(false); });   // sem leitura: mostra o cartão
+    return () => { alive = false; };
+  }, [goalCardKey, session?.user?.id]);
+
+  const handleCloseGoalCard = useCallback(() => {
+    setGoalCardClosed(true);
+    AsyncStorage.setItem(goalCardKey, '1').catch(() => {});
+  }, [goalCardKey]);
 
   // Perto do fim da rolagem, na aba Salvos: pede a próxima página (no máx. 1 pedido a cada 0,6 s)
   const handleScroll = useCallback((e) => {
@@ -559,12 +580,28 @@ export default function ProfileTab({ navigation }) {
 
 
         {/* ── Meta da semana: variedade no prato ───────────────────────── */}
-        <WeeklyPlateGoal posts={userPosts} />
+        {/* O cartão do topo some quando está fechado ou quando a aba Metas já mostra a meta */}
+        {goalCardClosed === false && gridTab !== 'goals' && (
+          <WeeklyPlateGoal
+            posts={userPosts}
+            onDismiss={handleCloseGoalCard}
+            onSeeGoals={() => setGridTab('goals')}
+          />
+        )}
 
         {/* ── Grid de posts / salvos ────────────────────────────────────── */}
         <ProfileGridTabs value={gridTab} onChange={setGridTab} />
 
-        {gridTab === 'saved' ? (
+        {gridTab === 'goals' ? (
+          <View style={{ paddingTop: SPACING.md }}>
+            <WeeklyPlateGoal posts={userPosts} />
+            <Text style={styles.goalsHelp}>
+              A cada semana (de segunda a domingo), marque nos seus posts os grupos que tinha no prato.
+              Ao completar os 5 grupos, a meta da semana é concluída. O ultraprocessado não conta a favor
+              nem contra.
+            </Text>
+          </View>
+        ) : gridTab === 'saved' ? (
           <SavedPostsGrid navigation={navigation} userId={session?.user?.id} loadMoreTick={loadMoreTick} />
         ) : postsLoading ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} />
@@ -638,6 +675,7 @@ const makeStyles = (colors) => StyleSheet.create({
   premiumTitle:  { fontFamily: FONTS.medium, fontSize: 13, color: '#7C3AED' },
 
   sectionTitle:     { fontFamily: FONTS.bold, fontSize: 15, color: colors.textStrong, textAlign: 'center', marginBottom: SPACING.sm },
+  goalsHelp:        { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, lineHeight: 18, paddingHorizontal: SPACING.lg, marginBottom: SPACING.md },
   gridTabs:         { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.lightGray, marginBottom: 2 },
   gridTab:          { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   gridTabActive:    { borderBottomColor: colors.primary },
