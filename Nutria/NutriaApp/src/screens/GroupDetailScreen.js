@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { supabase } from '../../supabase';
 import PostCard from '../components/PostCard';
+import { fetchPostComments, insertComment } from '../utils/comments';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
 
 const DEFAULT_GROUP     = require('../../assets/images/avatar-default.png');
@@ -310,22 +311,12 @@ export default function GroupDetailScreen({ route, navigation }) {
     }
   }, [posts, userId]);
 
-  const fetchComments = useCallback(async (postId) => {
-    const { data } = await supabase
-      .from('comments')
-      .select('id, content, created_at, profiles ( id, username, avatar_url )')
-      .eq('post_id', postId).order('created_at', { ascending: true });
-    return data ?? [];
-  }, []);
+  const fetchComments = useCallback((postId) => fetchPostComments(postId), []);
 
-  const addComment = useCallback(async (postId, content) => {
-    const { data } = await supabase
-      .from('comments')
-      .insert({ post_id: postId, user_id: userId, content: content.trim() })
-      .select('id, content, created_at, profiles ( id, username, avatar_url )')
-      .single();
-    return data;
-  }, [userId]);
+  const addComment = useCallback(
+    (postId, content, reply) => insertComment({ postId, userId, content, reply }),
+    [userId]
+  );
 
   // ── Entrar no grupo ───────────────────────────────────────────────────────
   const handleJoin = async () => {

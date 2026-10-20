@@ -20,7 +20,7 @@ const supabase = createClient(
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
-type NotificationType = "like" | "comment_like" | "comment" | "mention" | "follow" | "group_message";
+type NotificationType = "like" | "comment_like" | "comment" | "reply" | "mention" | "follow" | "group_message";
 
 type Job = {
   recipientId: string;
@@ -177,7 +177,7 @@ async function buildNotificationJobs(table: string, record: any): Promise<Job[]>
         prefKey: "likes",
         title: "Nutria",
         body: `@${actorName} curtiu seu comentário: ${truncate(comment.content)}`,
-        data: { type: "post", postId: comment.post_id },
+        data: { type: "post", postId: comment.post_id, commentId: record.comment_id },
         notification: {
           type: "comment_like",
           actorId: record.user_id,
@@ -218,13 +218,33 @@ async function buildNotificationJobs(table: string, record: any): Promise<Job[]>
         .maybeSingle();
 
       const actorName = await getUsername(record.user_id);
-      const mentionedIds = await resolveMentions(record.content, record.user_id);
+
+      // Resposta a outro comentário: o aviso vai para quem foi respondido
+      // (reply_to_user_id; se faltar, o autor do comentário raiz).
+      let replyRecipient: string | null = null;
+      if (record.parent_id) {
+        replyRecipient = record.reply_to_user_id ?? null;
+        if (!replyRecipient) {
+          const { data: parent } = await supabase
+            .from("comments")
+            .select("user_id")
+            .eq("id", record.parent_id)
+            .maybeSingle();
+          replyRecipient = parent?.user_id ?? null;
+        }
+        if (replyRecipient === record.user_id) replyRecipient = null; // respondeu a si mesmo
+      }
+
+      // Quem recebe o aviso de resposta não recebe também o de menção: a resposta
+      // já começa com o @ da pessoa, e seriam dois avisos para o mesmo comentário.
+      const mentionedIds = (await resolveMentions(record.content, record.user_id))
+        .filter((id) => id !== replyRecipient);
       const jobs: Job[] = mentionedIds.map((id) => ({
         recipientId: id,
         prefKey: "mentions",
         title: "Nutria",
         body: `@${actorName} mencionou você em um comentário: ${truncate(record.content)}`,
-        data: { type: "post", postId: record.post_id },
+        data: { type: "post", postId: record.post_id, commentId: record.id },
         notification: {
           type: "mention" as const,
           actorId: record.user_id,
@@ -234,15 +254,37 @@ async function buildNotificationJobs(table: string, record: any): Promise<Job[]>
         },
       }));
 
-      // Dono do post: avisa do comentário, a menos que já tenha recebido a
-      // notificação de menção (evita dois avisos para o mesmo comentário).
-      if (post && post.user_id !== record.user_id && !mentionedIds.includes(post.user_id)) {
+      if (replyRecipient) {
+        jobs.push({
+          recipientId: replyRecipient,
+          prefKey: "comments",
+          title: "Nutria",
+          body: `@${actorName} respondeu seu comentário: ${truncate(record.content)}`,
+          data: { type: "post", postId: record.post_id, commentId: record.id },
+          notification: {
+            type: "reply",
+            actorId: record.user_id,
+            postId: record.post_id,
+            commentId: record.id,
+            content: record.content,
+          },
+        });
+      }
+
+      // Dono do post: avisa do comentário, a menos que já tenha recebido outro aviso
+      // deste mesmo comentário (menção ou resposta): evita duplicar.
+      if (
+        post &&
+        post.user_id !== record.user_id &&
+        !mentionedIds.includes(post.user_id) &&
+        post.user_id !== replyRecipient
+      ) {
         jobs.push({
           recipientId: post.user_id,
           prefKey: "comments",
           title: "Nutria",
           body: `@${actorName} comentou: ${truncate(record.content)}`,
-          data: { type: "post", postId: record.post_id },
+          data: { type: "post", postId: record.post_id, commentId: record.id },
           notification: {
             type: "comment",
             actorId: record.user_id,

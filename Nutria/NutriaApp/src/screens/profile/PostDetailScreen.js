@@ -5,7 +5,7 @@
 // Exibe um post acessado pelo grid do perfil.
 // Usa PostCard diretamente — estilo 100% idêntico ao feed, sem duplicação.
 
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, StyleSheet,
   ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView,
@@ -18,6 +18,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useNavigation } from '@react-navigation/native';
 import { supabase } from '../../../supabase';
 import PostCard from '../../components/PostCard';
+import { fetchPostComments, insertComment } from '../../utils/comments';
 import { FONTS, SPACING } from '../../theme';
 
 function HeaderBar({ onBack }) {
@@ -35,7 +36,8 @@ function HeaderBar({ onBack }) {
 }
 
 export default function PostDetailScreen({ route, navigation }) {
-  const { postId } = route.params;
+  const { postId, commentId: focusCommentId } = route.params;
+  const scrollRef = useRef(null);
   const { session, profile } = useUser();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -84,24 +86,18 @@ export default function PostDetailScreen({ route, navigation }) {
   }, [post?.userLiked, currentUserId]);
 
   // ── Busca comentários ─────────────────────────────────────────────────────
-  const fetchComments = useCallback(async (postId) => {
-    const { data } = await supabase
-      .from('comments')
-      .select('id, content, created_at, profiles ( id, username, avatar_url )')
-      .eq('post_id', postId)
-      .order('created_at', { ascending: true });
-    return data ?? [];
-  }, []);
+  const fetchComments = useCallback((postId) => fetchPostComments(postId), []);
 
-  // ── Adiciona comentário ───────────────────────────────────────────────────
-  const addComment = useCallback(async (postId, content) => {
-    const { data } = await supabase
-      .from('comments')
-      .insert({ post_id: postId, user_id: currentUserId, content: content.trim() })
-      .select('id, content, created_at, profiles ( id, username, avatar_url )')
-      .single();
-    return data;
-  }, [currentUserId]);
+  // ── Adiciona comentário (ou resposta, quando `reply` vem preenchido) ──────
+  const addComment = useCallback(
+    (postId, content, reply) => insertComment({ postId, userId: currentUserId, content, reply }),
+    [currentUserId]
+  );
+
+  // Vindo de uma notificação de comentário/resposta: rola até o comentário
+  const handleFocusCommentLayout = useCallback((y) => {
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true });
+  }, []);
 
   // ── Navega para o perfil correto (próprio ou público) ─────────────────────
   const handleProfilePress = useCallback((userId) => {
@@ -135,7 +131,7 @@ export default function PostDetailScreen({ route, navigation }) {
         <HeaderBar onBack={() => navigation.goBack()} />
 
         {/* ScrollView para o caso do post + comentários ser longo */}
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {/* Reutiliza exatamente o PostCard do feed — zero duplicação de estilo */}
           <PostCard
             post={post}
@@ -145,6 +141,9 @@ export default function PostDetailScreen({ route, navigation }) {
             onAddComment={addComment}
             onFetchComments={fetchComments}
             onProfilePress={handleProfilePress}
+            // Com commentId (notificação), abre os comentários e rola até ele
+            focusCommentId={focusCommentId}
+            onFocusCommentLayout={handleFocusCommentLayout}
             // flatListRef e postIndex não são necessários aqui (não há FlatList)
           />
         </ScrollView>

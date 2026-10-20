@@ -71,7 +71,12 @@ async function handleNotificationTap(data) {
 
   switch (data.type) {
     case 'post':
-      navigateFromNotification('MainApp', { screen: 'PostDetail', params: { postId: data.postId } });
+      // commentId (comentário, resposta, menção e curtida em comentário): abre os
+      // comentários do post e rola até ele
+      navigateFromNotification('MainApp', {
+        screen: 'PostDetail',
+        params: { postId: data.postId, commentId: data.commentId },
+      });
       break;
     case 'profile':
       navigateFromNotification('MainApp', { screen: 'PublicProfile', params: { userId: data.userId } });

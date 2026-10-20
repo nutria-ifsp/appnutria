@@ -6,6 +6,7 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { supabase } from '../../supabase';
+import { fetchPostComments, insertComment } from '../utils/comments';
 
 const PAGE_SIZE = 10;
 
@@ -186,16 +187,7 @@ export function useFeed(currentUserId) {
   //   O canal é nomeado `comments:${postId}` e fica na ref realtimeChannels
   //   para evitar múltiplas subscrições no mesmo post.
 
-  const fetchComments = useCallback(async (postId) => {
-    const { data, error } = await supabase
-      .from('comments')
-      .select('id, content, created_at, profiles ( username, avatar_url )')
-      .eq('post_id', postId)
-      .order('created_at', { ascending: true });
-
-    if (error) { console.warn('useFeed.fetchComments:', error.message); return []; }
-    return data ?? [];
-  }, []);
+  const fetchComments = useCallback((postId) => fetchPostComments(postId), []);
 
   const subscribeToComments = useCallback((postId, onNewComment) => {
     const channelKey = `comments:${postId}`;
@@ -218,13 +210,14 @@ export function useFeed(currentUserId) {
           // Buscamos o perfil do autor separadamente para ter username/avatar.
           const { data: profileData } = await supabase
             .from('profiles')
-            .select('username, avatar_url')
+            .select('id, username, avatar_url')
             .eq('id', payload.new.user_id)
             .single();
 
+          // payload.new já traz parent_id e reply_to_user_id (respostas)
           const enriched = {
             ...payload.new,
-            profiles: profileData ?? { username: 'usuário', avatar_url: null },
+            profiles: profileData ?? { id: payload.new.user_id, username: 'usuário', avatar_url: null },
           };
 
           // Só notifica se o comentário for de outro usuário
@@ -248,16 +241,11 @@ export function useFeed(currentUserId) {
     }
   }, []);
 
-  const addComment = useCallback(async (postId, content) => {
-    const { data, error } = await supabase
-      .from('comments')
-      .insert({ post_id: postId, user_id: currentUserId, content: content.trim() })
-      .select('id, content, created_at, profiles ( username, avatar_url )')
-      .single();
-
-    if (error) { console.warn('useFeed.addComment:', error.message); return null; }
-    return data;
-  }, [currentUserId]);
+  // reply: { parentId, replyToUserId } quando for uma resposta a outro comentário
+  const addComment = useCallback(
+    (postId, content, reply) => insertComment({ postId, userId: currentUserId, content, reply }),
+    [currentUserId]
+  );
 
   // ── Adiciona novo post ao topo sem duplicar no próximo refresh ────────────
   const prependPost = useCallback((newPost) => {

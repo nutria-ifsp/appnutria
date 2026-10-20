@@ -29,6 +29,7 @@ function describe(n) {
     case 'like':          return 'curtiu seu post';
     case 'comment_like':  return 'curtiu seu comentário';
     case 'comment':       return 'comentou no seu post';
+    case 'reply':         return 'respondeu seu comentário';
     case 'mention':       return n.comment_id ? 'mencionou você em um comentário' : 'mencionou você em um post';
     case 'follow':        return 'começou a seguir você';
     case 'group_message': return `enviou uma mensagem em ${n.group?.name ?? 'um grupo'}`;
@@ -42,6 +43,7 @@ function badgeFor(type, colors) {
     case 'like':
     case 'comment_like':  return { name: 'heart',        color: colors.danger };
     case 'comment':       return { name: 'chatbubble',   color: colors.primary };
+    case 'reply':         return { name: 'arrow-undo',   color: colors.primary };
     case 'mention':       return { name: 'at',           color: colors.primary };
     case 'follow':        return { name: 'person-add',   color: colors.secondary };
     case 'group_message': return { name: 'people',       color: colors.primary };
@@ -170,7 +172,9 @@ export default function NotificationsScreen({ navigation }) {
     // like / comment_like / comment / mention → post (pode ter sido excluído)
     if (n.post_id == null) { alertUnavailable(); return; }
     const { data: post } = await supabase.from('posts').select('id').eq('id', n.post_id).maybeSingle();
-    if (post) navigation.navigate('PostDetail', { postId: n.post_id });
+    // Com comment_id (comentário, resposta, menção ou curtida em comentário), o post
+    // abre com os comentários abertos e rola até ele. push: sempre uma tela nova.
+    if (post) navigation.push('PostDetail', { postId: n.post_id, commentId: n.comment_id ?? undefined });
     else alertUnavailable();
   }, [markRead, navigation]);
 

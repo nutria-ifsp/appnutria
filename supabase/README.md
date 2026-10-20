@@ -111,3 +111,15 @@ Rode `migrations/0007_meal_types_hashtags.sql` no SQL Editor. Ela:
 
 O app novo grava `meal_type` ao publicar: **rode a migration antes** de usar o app dessa versão,
 senão publicar falha com "column meal_type does not exist".
+
+## Respostas em comentários
+
+1. Rode `migrations/0008_comment_replies.sql` no SQL Editor: adiciona `comments.parent_id`
+   (raiz da thread, `ON DELETE CASCADE`) e `comments.reply_to_user_id` (quem foi respondido),
+   uma trigger que garante um único nível de respostas no mesmo post, e o tipo `reply` em
+   `notifications`.
+2. Redeploye a Edge Function `send-push-notification`: respostas notificam o autor do
+   comentário respondido ("respondeu seu comentário", preferência "Comentários"). Quem recebe
+   o aviso de resposta não recebe também o de menção nem o de "comentou no seu post".
+
+O app novo lê `parent_id` ao buscar comentários: **rode a migration antes** de usar essa versão.
