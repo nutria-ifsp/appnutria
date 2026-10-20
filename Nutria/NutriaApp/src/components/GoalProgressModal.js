@@ -38,9 +38,17 @@ function ModalContent({ data, onClose }) {
   // modal monta e deixavam o primeiro intervalo menor que os outros.
   const t = useRef(new Animated.Value(0)).current;
   const { pops, footer, trophy, total } = useMemo(() => {
-    const seg = (start, dur, easing) => t.interpolate({
-      inputRange: [start, start + dur], outputRange: [0, 1], easing, extrapolate: 'clamp',
-    });
+    // O driver nativo não aceita `easing` no interpolate: a curva é amostrada em trechos retos.
+    const seg = (start, dur, easing = Easing.linear) => {
+      const N = 12;
+      const inputRange = [];
+      const outputRange = [];
+      for (let i = 0; i <= N; i++) {
+        inputRange.push(start + (dur * i) / N);
+        outputRange.push(easing(i / N));
+      }
+      return t.interpolate({ inputRange, outputRange, extrapolate: 'clamp' });
+    };
     const popEase = Easing.out(Easing.back(2.2));
     const lastAt = FIRST_POP + Math.max(0, newKeys.length - 1) * POP_EVERY;
     return {
