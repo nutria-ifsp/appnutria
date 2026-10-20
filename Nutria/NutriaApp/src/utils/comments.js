@@ -14,7 +14,7 @@ import { supabase } from '../../supabase';
 // profiles (user_id = autor e reply_to_user_id = respondido) e, sem dizer qual, o
 // PostgREST recusa a consulta inteira (PGRST201) — quebraria todos os comentários.
 export const COMMENT_SELECT =
-  'id, content, created_at, user_id, parent_id, reply_to_user_id, profiles!comments_user_id_fkey ( id, username, avatar_url )';
+  'id, content, created_at, user_id, parent_id, reply_to_user_id, profiles!comments_user_id_fkey ( id, username, avatar_url, hide_my_counts )';
 
 export async function fetchPostComments(postId) {
   const { data, error } = await supabase

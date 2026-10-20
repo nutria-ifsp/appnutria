@@ -26,6 +26,8 @@ import { groupComments } from '../utils/comments';
 import { getMealType } from '../utils/mealTypes';
 import MealTypeChips from './MealTypeChips';
 import MentionText from './MentionText';
+import LikesListModal from './LikesListModal';
+import { useCountVisibility } from '../hooks/useCountVisibility';
 import MentionSuggestions, { useMentionSuggestions } from './MentionSuggestions';
 
 const DEFAULT_AVATAR    = require('../../assets/images/avatar-default.png');
@@ -53,7 +55,7 @@ async function fetchCommentLikes(commentIds, userId) {
 // ── CommentItem — fora do PostCard (regra permanente) ─────────────────────────
 function CommentItem({
   comment, isReply, highlighted, onReply, onProfilePress, currentUserId,
-  onDelete, likeCount, liked, onToggleLike,
+  onDelete, likeCount, liked, onToggleLike, hideCount,
 }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -103,7 +105,7 @@ function CommentItem({
           size={16}
           color={liked ? colors.danger : colors.textSubtitle}
         />
-        {likeCount > 0 && <Text style={styles.commentLikeCount}>{likeCount}</Text>}
+        {!hideCount && likeCount > 0 && <Text style={styles.commentLikeCount}>{likeCount}</Text>}
       </TouchableOpacity>
     </View>
   );
@@ -334,6 +336,11 @@ export default function PostCard({
   const navigation = useNavigation();
   const { isSaved, toggleSave } = useSavedPosts();
   const saved = isSaved(post.id);
+  // Ocultar contagens: some o número de curtidas/comentários (para mim, ou se o autor
+  // escondeu os dele para os outros). Quem curtiu e quem comentou continua visível.
+  const { isHidden } = useCountVisibility();
+  const hideCounts = isHidden(post.profiles);
+  const [likesVisible, setLikesVisible] = useState(false);
 
   useEffect(() => { setEditedCaption(null); }, [post.caption]);
   useEffect(() => { setEditedMealType(undefined); }, [post.meal_type]);
@@ -755,6 +762,7 @@ export default function PostCard({
         likeCount={commentLikes[c.id]?.count ?? 0}
         liked={commentLikes[c.id]?.liked ?? false}
         onToggleLike={handleToggleCommentLike}
+        hideCount={isHidden(c.profiles)}
       />
     </View>
   );
@@ -955,9 +963,19 @@ export default function PostCard({
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.likesCount}>
-          {post.likes_count} {post.likes_count === 1 ? 'curtida' : 'curtidas'}
-        </Text>
+        {/* Tocar abre quem curtiu; com "Ocultar contagens" o número some e só ficam as pessoas */}
+        <TouchableOpacity
+          onPress={() => setLikesVisible(true)}
+          activeOpacity={0.7}
+          hitSlop={{ top: 6, bottom: 6, left: 0, right: 12 }}
+          accessibilityHint="Mostra quem curtiu"
+        >
+          <Text style={styles.likesCount}>
+            {hideCounts
+              ? 'Ver quem curtiu'
+              : `${post.likes_count} ${post.likes_count === 1 ? 'curtida' : 'curtidas'}`}
+          </Text>
+        </TouchableOpacity>
 
         {caption ? (
           <Text style={styles.caption}>
@@ -988,7 +1006,7 @@ export default function PostCard({
                           <Text style={styles.threadToggleText}>
                             {expanded
                               ? 'Ocultar respostas'
-                              : `Ver ${replies.length} ${replies.length === 1 ? 'resposta' : 'respostas'}`}
+                              : (hideCounts ? 'Ver respostas' : `Ver ${replies.length} ${replies.length === 1 ? 'resposta' : 'respostas'}`)}
                           </Text>
                         </TouchableOpacity>
                       )}
@@ -1051,10 +1069,20 @@ export default function PostCard({
 
         <TouchableOpacity onPress={handleToggleComments}>
           <Text style={styles.viewCommentsLink}>
-            {commentsCount} comentário{commentsCount === 1 ? '' : 's'}
+            {hideCounts
+              ? (showComments ? 'Ocultar comentários' : 'Ver comentários')
+              : `${commentsCount} comentário${commentsCount === 1 ? '' : 's'}`}
           </Text>
         </TouchableOpacity>
       </View>
+
+      {/* ── Quem curtiu ───────────────────────────────────────────────── */}
+      <LikesListModal
+        visible={likesVisible}
+        postId={post.id}
+        onClose={() => setLikesVisible(false)}
+        onProfilePress={onProfilePress}
+      />
 
       {/* ── Editar legenda ────────────────────────────────────────────── */}
       <EditCaptionModal

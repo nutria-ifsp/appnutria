@@ -52,7 +52,7 @@ export default function PostDetailScreen({ route, navigation }) {
     setLoading(true);
     const { data } = await supabase
       .from('posts')
-      .select('id, image_url, image_urls, meal_type, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak )')
+      .select('id, image_url, image_urls, meal_type, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
       .eq('id', postId)
       .single();
 

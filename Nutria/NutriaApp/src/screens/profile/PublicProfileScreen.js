@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useFollows } from '../../hooks/useFollows';
+import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { FONTS, SPACING, RADIUS } from '../../theme';
@@ -66,6 +67,7 @@ function PostGridItem({ post, onPress }) {
 export default function PublicProfileScreen({ route, navigation }) {
   const { userId: targetId } = route.params;
   const { session } = useUser();
+  const { isHidden } = useCountVisibility();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const gridStyles = useMemo(() => makeGridStyles(colors), [colors]);
@@ -99,7 +101,7 @@ export default function PublicProfileScreen({ route, navigation }) {
   const loadProfile = async () => {
     const { data } = await supabase
       .from('profiles')
-      .select('id, username, avatar_url, goal, streak, calorie_target, last_streak_update, full_name')
+      .select('id, username, avatar_url, goal, streak, calorie_target, last_streak_update, full_name, hide_my_counts')
       .eq('id', targetId)
       .single();
 
@@ -187,7 +189,7 @@ export default function PublicProfileScreen({ route, navigation }) {
           <View style={styles.statsRow}>
             <StatColumn count={posts.length} label="Posts" />
             <StatColumn
-              count={followCounts.followers}
+              count={isHidden(targetProfile) ? HIDDEN_COUNT : followCounts.followers}
               label="Seguidores"
               onPress={() => navigation.navigate('FollowList', {
                 userId: targetId,
@@ -196,7 +198,7 @@ export default function PublicProfileScreen({ route, navigation }) {
               })}
             />
             <StatColumn
-              count={followCounts.following}
+              count={isHidden(targetProfile) ? HIDDEN_COUNT : followCounts.following}
               label="Seguindo"
               onPress={() => navigation.navigate('FollowList', {
                 userId: targetId,
