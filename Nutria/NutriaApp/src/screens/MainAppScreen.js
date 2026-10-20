@@ -39,6 +39,7 @@ import ResetPasswordScreen  from './ResetPasswordScreen';
 import ReportsCenterScreen  from './ReportsCenterScreen';
 import SettingsScreen       from './SettingsScreen';
 import NotificationsScreen  from './NotificationsScreen';
+import FilteredPostsScreen  from './FilteredPostsScreen';
 import { useUser }         from '../context/UserContext';
 import { useTheme }        from '../context/ThemeContext';
 import { useNotifications } from '../context/NotificationsContext';
@@ -509,6 +510,7 @@ export default function MainAppScreen() {
       <Stack.Screen name="ReportsCenter"   component={ReportsCenterScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Settings"        component={SettingsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Notifications"   component={NotificationsScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="FilteredPosts"   component={FilteredPostsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ForgotPassword"  component={ForgotPasswordScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ResetPassword"   component={ResetPasswordScreen}  options={{ animation: 'slide_from_right' }} />
       <Stack.Screen

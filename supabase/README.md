@@ -97,3 +97,17 @@ As notificações passam a ser gravadas na tabela `notifications` (além do push
 
 Curtidas em post/comentário e novo seguidor repetidos (curtir → descurtir →
 curtir) não geram uma notificação nova se a anterior ainda existe.
+
+## Tipos de refeição e hashtags
+
+Rode `migrations/0007_meal_types_hashtags.sql` no SQL Editor. Ela:
+
+- adiciona `posts.meal_type` (café da manhã, almoço, lanche, jantar ou outro; opcional);
+- cria a tabela `post_hashtags`, mantida por uma trigger a partir da **legenda** (inserir ou
+  editar a legenda reescreve as hashtags do post; as de comentários são só tocáveis no app);
+- monta as hashtags dos posts que já existem;
+- cria a função `search_hashtags(prefix, max_results)`, usada pelo autocomplete ao digitar
+  `#` e pela aba Hashtags da busca.
+
+O app novo grava `meal_type` ao publicar: **rode a migration antes** de usar o app dessa versão,
+senão publicar falha com "column meal_type does not exist".
