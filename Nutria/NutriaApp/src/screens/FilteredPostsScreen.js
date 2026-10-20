@@ -1,0 +1,202 @@
+// src/screens/FilteredPostsScreen.js
+//
+// ⚠️  REGRA PERMANENTE — nenhum componente declarado dentro da função principal.
+//
+// Grade paginada de posts filtrados por hashtag (params.tag) e/ou tipo de refeição
+// (params.mealType). Aberta ao tocar numa #hashtag, no selo de tipo de refeição de
+// um post, ou pela aba Hashtags da busca. As consultas passam pela RLS, então só
+// aparecem posts que o usuário pode ver.
+
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import {
+  View, Text, Image, TouchableOpacity, FlatList,
+  StyleSheet, ActivityIndicator, Dimensions,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '../context/ThemeContext';
+import { supabase } from '../../supabase';
+import MealTypeChips from '../components/MealTypeChips';
+import { getMealType } from '../utils/mealTypes';
+import { FONTS, SPACING } from '../theme';
+
+const PAGE_SIZE      = 30;
+const GRID_GAP       = 2;
+const GRID_ITEM_SIZE = Math.floor((Dimensions.get('window').width - GRID_GAP * 2) / 3);
+
+const GridItem = React.memo(function GridItem({ post, onPress }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  return (
+    <TouchableOpacity style={styles.item} onPress={() => onPress(post.id)} activeOpacity={0.85}>
+      <Image source={{ uri: post.image_url }} style={styles.img} resizeMode="cover" />
+    </TouchableOpacity>
+  );
+});
+
+function EmptyState({ loading, error, tag, onRetry }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  if (loading) {
+    return <View style={styles.empty}><ActivityIndicator size="large" color={colors.primary} /></View>;
+  }
+  if (error) {
+    return (
+      <View style={styles.empty}>
+        <Text style={styles.emptyTitle}>Não foi possível carregar</Text>
+        <TouchableOpacity style={styles.retryBtn} onPress={onRetry} activeOpacity={0.8}>
+          <Text style={styles.retryText}>Tentar novamente</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.empty}>
+      <Ionicons name="images-outline" size={52} color={colors.textSubtitle} />
+      <Text style={styles.emptyTitle}>Nenhum post por aqui</Text>
+      <Text style={styles.emptySubtitle}>
+        {tag ? 'Ninguém usou essa hashtag ainda (neste tipo de refeição).' : 'Ainda não há posts desse tipo de refeição.'}
+      </Text>
+    </View>
+  );
+}
+
+export default function FilteredPostsScreen({ route, navigation }) {
+  const { tag = null, mealType: initialMeal = null } = route.params ?? {};
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
+  const [meal,        setMeal]        = useState(initialMeal);
+  const [posts,       setPosts]       = useState([]);
+  const [total,       setTotal]       = useState(null);
+  const [loading,     setLoading]     = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error,       setError]       = useState(false);
+  const hasMoreRef = useRef(true);
+  const requestRef = useRef(0);   // ignora respostas de filtros antigos
+
+  const fetchPage = useCallback(async (offset) => {
+    // Com hashtag, junta com post_hashtags (inner join) e filtra pela tag
+    let query = supabase
+      .from('posts')
+      .select(
+        tag
+          ? 'id, image_url, image_urls, meal_type, created_at, post_hashtags!inner(tag)'
+          : 'id, image_url, image_urls, meal_type, created_at',
+        { count: 'exact' }
+      )
+      .order('created_at', { ascending: false })
+      .range(offset, offset + PAGE_SIZE - 1);
+    if (tag)  query = query.eq('post_hashtags.tag', tag);
+    if (meal) query = query.eq('meal_type', meal);
+    return query;
+  }, [tag, meal]);
+
+  const loadFirst = useCallback(async () => {
+    const request = ++requestRef.current;
+    setLoading(true);
+    setError(false);
+    const { data, count, error: err } = await fetchPage(0);
+    if (request !== requestRef.current) return;
+    if (err) {
+      console.warn('FilteredPosts.loadFirst:', err.message);
+      setPosts([]); setTotal(null); setError(true);
+    } else {
+      setPosts(data ?? []);
+      setTotal(count ?? (data?.length ?? 0));
+      hasMoreRef.current = (data?.length ?? 0) === PAGE_SIZE;
+    }
+    setLoading(false);
+  }, [fetchPage]);
+
+  // Se a tela for reaproveitada com outros parâmetros, o filtro acompanha
+  useEffect(() => { setMeal(initialMeal); }, [initialMeal, tag]);
+
+  useEffect(() => { loadFirst(); }, [loadFirst]);
+
+  const loadMore = useCallback(async () => {
+    if (loading || loadingMore || !hasMoreRef.current || posts.length === 0) return;
+    const request = requestRef.current;
+    setLoadingMore(true);
+    const { data, error: err } = await fetchPage(posts.length);
+    if (request === requestRef.current) {
+      if (err) {
+        console.warn('FilteredPosts.loadMore:', err.message);
+      } else {
+        hasMoreRef.current = (data?.length ?? 0) === PAGE_SIZE;
+        setPosts(prev => {
+          const known = new Set(prev.map(p => p.id));
+          return [...prev, ...(data ?? []).filter(p => !known.has(p.id))];
+        });
+      }
+    }
+    setLoadingMore(false);
+  }, [loading, loadingMore, posts.length, fetchPage]);
+
+  const openPost = useCallback((postId) => {
+    navigation.navigate('PostDetail', { postId });
+  }, [navigation]);
+
+  const renderItem = useCallback(({ item }) => <GridItem post={item} onPress={openPost} />, [openPost]);
+  const keyExtractor = useCallback((item) => String(item.id), []);
+
+  const title = tag ? `#${tag}` : (getMealType(meal)?.label ?? 'Refeições');
+  const subtitle = total == null
+    ? null
+    : `${total} ${total === 1 ? 'post' : 'posts'}`;
+
+  return (
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <View style={styles.headerBar}>
+        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
+        </TouchableOpacity>
+        <View style={styles.titleWrap}>
+          <Text style={styles.headerTitle} numberOfLines={1}>{title}</Text>
+          {subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}
+        </View>
+        <View style={{ width: 24 }} />
+      </View>
+
+      <View style={styles.chipsWrap}>
+        <MealTypeChips value={meal} onChange={setMeal} allLabel="Todas" />
+      </View>
+
+      <FlatList
+        data={posts}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
+        numColumns={3}
+        columnWrapperStyle={styles.column}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.5}
+        ListEmptyComponent={<EmptyState loading={loading} error={error} tag={tag} onRetry={loadFirst} />}
+        ListFooterComponent={loadingMore
+          ? <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: 16 }} />
+          : <View style={{ height: 24 }} />}
+        contentContainerStyle={posts.length === 0 ? styles.emptyList : undefined}
+        showsVerticalScrollIndicator={false}
+      />
+    </SafeAreaView>
+  );
+}
+
+const makeStyles = (colors) => StyleSheet.create({
+  container:      { flex: 1, backgroundColor: colors.background },
+  headerBar:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+  titleWrap:      { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
+  headerTitle:    { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
+  headerSubtitle: { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 1 },
+  chipsWrap:      { paddingHorizontal: SPACING.md, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
+
+  column:         { gap: GRID_GAP },
+  item:           { width: GRID_ITEM_SIZE, height: GRID_ITEM_SIZE, marginBottom: GRID_GAP },
+  img:            { width: '100%', height: '100%', backgroundColor: colors.lightGray },
+
+  emptyList:      { flexGrow: 1 },
+  empty:          { flex: 1, alignItems: 'center', justifyContent: 'center', padding: SPACING.xl, gap: 8 },
+  emptyTitle:     { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong, marginTop: 8, textAlign: 'center' },
+  emptySubtitle:  { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle, textAlign: 'center', lineHeight: 20 },
+  retryBtn:       { marginTop: 8, paddingVertical: 9, paddingHorizontal: 20, borderRadius: 20, backgroundColor: colors.primary },
+  retryText:      { fontFamily: FONTS.bold, fontSize: 14, color: '#FFF' },
+});

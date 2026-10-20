@@ -19,7 +19,10 @@ import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
 import { getPostShareUrl } from '../utils/shareLinks';
 import { getPostImages } from '../utils/postImages';
-import { applyMention } from '../utils/mentions';
+import { useNavigation } from '@react-navigation/native';
+import { applySuggestion } from '../utils/mentions';
+import { getMealType } from '../utils/mealTypes';
+import MealTypeChips from './MealTypeChips';
 import MentionText from './MentionText';
 import MentionSuggestions, { useMentionSuggestions } from './MentionSuggestions';
 
@@ -192,18 +195,23 @@ function ReportModal({ visible, onClose, onSubmit, submitting }) {
 }
 
 // ── EditCaptionModal — fora do PostCard (regra permanente) ─────────────────────
-function EditCaptionModal({ visible, initialCaption, onClose, onSubmit, submitting }) {
+function EditCaptionModal({ visible, initialCaption, initialMealType, onClose, onSubmit, submitting }) {
   const { colors } = useTheme();
   const reportStyles = useMemo(() => makeReportStyles(colors), [colors]);
   const [text, setText] = useState('');
+  const [mealType, setMealType] = useState(null);
 
-  // Recarrega a legenda atual sempre que o modal é reaberto
+  // Recarrega a legenda e o tipo atuais sempre que o modal é reaberto
   useEffect(() => {
-    if (visible) setText(initialCaption ?? '');
-  }, [visible, initialCaption]);
+    if (visible) {
+      setText(initialCaption ?? '');
+      setMealType(initialMealType ?? null);
+    }
+  }, [visible, initialCaption, initialMealType]);
 
-  const unchanged = text.trim() === (initialCaption ?? '').trim();
-  const mentionUsers = useMentionSuggestions(text);
+  const unchanged =
+    text.trim() === (initialCaption ?? '').trim() && mealType === (initialMealType ?? null);
+  const suggestions = useMentionSuggestions(text);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -216,7 +224,7 @@ function EditCaptionModal({ visible, initialCaption, onClose, onSubmit, submitti
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
           <View style={reportStyles.sheet}>
             <View style={reportStyles.handle} />
-            <Text style={reportStyles.title}>Editar legenda</Text>
+            <Text style={reportStyles.title}>Editar post</Text>
 
             <TextInput
               style={[reportStyles.descInput, { minHeight: 100 }]}
@@ -228,7 +236,9 @@ function EditCaptionModal({ visible, initialCaption, onClose, onSubmit, submitti
               maxLength={300}
               autoFocus
             />
-            <MentionSuggestions users={mentionUsers} onSelect={(u) => setText(prev => applyMention(prev, u))} />
+            <MentionSuggestions items={suggestions} onSelect={(item) => setText(prev => applySuggestion(prev, item))} />
+
+            <MealTypeChips value={mealType} onChange={setMealType} disabled={submitting} contentStyle={{ marginTop: 8 }} />
 
             <View style={reportStyles.actions}>
               <TouchableOpacity style={reportStyles.cancelBtn} onPress={onClose} disabled={submitting}>
@@ -236,7 +246,7 @@ function EditCaptionModal({ visible, initialCaption, onClose, onSubmit, submitti
               </TouchableOpacity>
               <TouchableOpacity
                 style={[reportStyles.submitBtn, unchanged && reportStyles.submitBtnDisabled]}
-                onPress={() => onSubmit(text.trim())}
+                onPress={() => onSubmit({ caption: text.trim(), mealType })}
                 disabled={unchanged || submitting}
                 activeOpacity={0.85}
               >
@@ -292,8 +302,14 @@ export default function PostCard({
   // Legenda editada localmente — evita depender de cada tela refazer o fetch.
   const [editedCaption,   setEditedCaption]   = useState(null);
   const caption = editedCaption !== null ? editedCaption : post.caption;
+  // Tipo de refeição editado localmente (undefined = ainda vale o do post)
+  const [editedMealType,  setEditedMealType]  = useState(undefined);
+  const mealType = editedMealType !== undefined ? editedMealType : (post.meal_type ?? null);
+  const meal = getMealType(mealType);
+  const navigation = useNavigation();
 
   useEffect(() => { setEditedCaption(null); }, [post.caption]);
+  useEffect(() => { setEditedMealType(undefined); }, [post.meal_type]);
 
   // Todos os usos do PostCard ocupam a largura inteira da tela.
   const { width: screenWidth } = useWindowDimensions();
@@ -426,7 +442,8 @@ export default function PostCard({
     setEditVisible(true);
   }, []);
 
-  const handleSubmitEdit = useCallback(async (newCaption) => {
+  // A trigger do banco reescreve as hashtags do post quando a legenda muda.
+  const handleSubmitEdit = useCallback(async ({ caption: newCaption, mealType: newMealType }) => {
     if (editSubmitting) return;
     setEditSubmitting(true);
     try {
@@ -434,12 +451,13 @@ export default function PostCard({
       // .select() permite detectar update bloqueado por RLS (0 linhas, sem erro)
       const { data, error } = await supabase
         .from('posts')
-        .update({ caption: value })
+        .update({ caption: value, meal_type: newMealType ?? null })
         .eq('id', post.id)
         .select('id');
       if (error) throw error;
       if (!data || data.length === 0) throw new Error('Não foi possível editar este post.');
       setEditedCaption(value ?? '');
+      setEditedMealType(newMealType ?? null);
       setEditVisible(false);
     } catch (err) {
       Alert.alert('Erro ao editar', err.message ?? 'Tente novamente.');
@@ -599,7 +617,20 @@ export default function PostCard({
             <TouchableOpacity onPress={() => onProfilePress?.(authorId)} activeOpacity={0.7}>
               <Text style={styles.username}>{author?.username ?? 'usuário'}</Text>
             </TouchableOpacity>
-            <Text style={styles.timeAgo}>{formatTimeAgo(post.created_at)}</Text>
+            <View style={styles.timeRow}>
+              <Text style={styles.timeAgo}>{formatTimeAgo(post.created_at)}</Text>
+              {meal && (
+                <TouchableOpacity
+                  style={styles.mealPill}
+                  onPress={() => navigation.push('FilteredPosts', { mealType: meal.key })}
+                  activeOpacity={0.7}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                >
+                  <Ionicons name={meal.icon} size={11} color={colors.primary} />
+                  <Text style={styles.mealPillText}>{meal.label}</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
         </View>
 
@@ -641,7 +672,7 @@ export default function PostCard({
                     <>
                       <TouchableOpacity style={styles.postMenuItem} onPress={handleOpenEdit}>
                         <Ionicons name="create-outline" size={16} color={colors.textStrong} />
-                        <Text style={[styles.postMenuItemText, { color: colors.textStrong }]}>Editar legenda</Text>
+                        <Text style={[styles.postMenuItemText, { color: colors.textStrong }]}>Editar post</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={styles.postMenuItem} onPress={handleDeletePost}>
                         <Ionicons name="trash-outline" size={16} color={colors.danger} />
@@ -782,8 +813,8 @@ export default function PostCard({
                 ))
             }
             <MentionSuggestions
-              users={commentMentionUsers}
-              onSelect={(u) => setCommentText(prev => applyMention(prev, u))}
+              items={commentMentionUsers}
+              onSelect={(item) => setCommentText(prev => applySuggestion(prev, item))}
             />
             <View style={styles.commentInputRow}>
               <Image
@@ -830,6 +861,7 @@ export default function PostCard({
       <EditCaptionModal
         visible={editVisible}
         initialCaption={caption}
+        initialMealType={mealType}
         onClose={() => setEditVisible(false)}
         onSubmit={handleSubmitEdit}
         submitting={editSubmitting}
@@ -863,6 +895,9 @@ const makeStyles = (colors) => StyleSheet.create({
   avatar:              { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.lightGray },
   username:            { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong },
   timeAgo:             { fontFamily: FONTS.regular, fontSize: 11, color: colors.textSubtitle },
+  timeRow:             { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  mealPill:            { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2, paddingHorizontal: 7, borderRadius: 10, backgroundColor: colors.primary + '1A' },
+  mealPillText:        { fontFamily: FONTS.medium, fontSize: 11, color: colors.primary },
   streakBadge:         { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   streakImg:           { position: 'absolute', width: 46, height: 46, resizeMode: 'contain' },
   streakNumber:        { fontFamily: FONTS.bold, fontSize: 15, color: colors.primary, marginTop: -5, marginLeft: 0 },

@@ -14,6 +14,7 @@ import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
 import { useFollows } from '../hooks/useFollows';
+import { MEAL_TYPES } from '../utils/mealTypes';
 import { FONTS, SPACING, RADIUS } from '../theme';
 
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
@@ -91,6 +92,93 @@ function RecentQueryRow({ text, onPress, onDelete }) {
   );
 }
 
+// ── Abas Pessoas | Hashtags ───────────────────────────────────────────────────
+function SearchTabs({ value, onChange }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  return (
+    <View style={styles.tabs}>
+      {[{ key: 'people', label: 'Pessoas' }, { key: 'tags', label: 'Hashtags' }].map(t => (
+        <TouchableOpacity
+          key={t.key}
+          style={[styles.tab, value === t.key && styles.tabActive]}
+          onPress={() => onChange(t.key)}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.tabText, value === t.key && styles.tabTextActive]}>{t.label}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+}
+
+// ── Aba Hashtags: busca por hashtag; sem texto, explora por refeição e mostra as mais usadas
+function HashtagSearch({ query, onOpenTag, onOpenMeal }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const term = query.replace(/^#+/, '').trim().toLowerCase();
+  const [tags,    setTags]    = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    const timer = setTimeout(async () => {
+      const { data } = await supabase.rpc('search_hashtags', { prefix: term, max_results: term ? 30 : 10 });
+      if (!alive) return;
+      setTags((data ?? []).map(h => ({ tag: h.tag, count: Number(h.post_count) })));
+      setLoading(false);
+    }, term ? 300 : 0);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [term]);
+
+  const header = term ? null : (
+    <View>
+      <Text style={styles.recentTitle}>Explorar por refeição</Text>
+      {MEAL_TYPES.map(m => (
+        <TouchableOpacity key={m.key} style={styles.recentRow} onPress={() => onOpenMeal(m.key)} activeOpacity={0.8}>
+          <View style={styles.recentQueryIcon}>
+            <Ionicons name={m.icon} size={17} color={colors.primary} />
+          </View>
+          <Text style={[styles.recentUsername, { flex: 1 }]}>{m.label}</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} />
+        </TouchableOpacity>
+      ))}
+      <Text style={[styles.recentTitle, { paddingTop: SPACING.md }]}>Hashtags em alta</Text>
+    </View>
+  );
+
+  return (
+    <FlatList
+      data={tags}
+      keyExtractor={(item) => item.tag}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      ListHeaderComponent={header}
+      renderItem={({ item }) => (
+        <TouchableOpacity style={styles.recentRow} onPress={() => onOpenTag(item.tag)} activeOpacity={0.8}>
+          <View style={styles.recentQueryIcon}>
+            <Ionicons name="pricetag-outline" size={16} color={colors.primary} />
+          </View>
+          <Text style={[styles.recentUsername, { flex: 1 }]}>#{item.tag}</Text>
+          <Text style={styles.tagCount}>{item.count} {item.count === 1 ? 'post' : 'posts'}</Text>
+        </TouchableOpacity>
+      )}
+      ListEmptyComponent={loading
+        ? <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
+        : (
+          <View style={styles.centerContent}>
+            <Text style={[styles.emptyText, { marginTop: 24 }]}>
+              {term
+                ? <>Nenhuma hashtag começa com &quot;#{term}&quot;</>
+                : 'Ainda não há hashtags. Use # na legenda dos seus posts!'}
+            </Text>
+          </View>
+        )}
+    />
+  );
+}
+
 export default function SearchScreen({ navigation }) {
   const { session } = useUser();
   const { colors } = useTheme();
@@ -103,6 +191,7 @@ export default function SearchScreen({ navigation }) {
   const [followingSet, setFollowingSet] = useState(new Set());
   const [recentItems,  setRecentItems]  = useState([]);
   const [searching,    setSearching]    = useState(false);
+  const [tab,          setTab]          = useState('people');   // 'people' | 'tags'
 
   const debounceTimer      = useRef(null);
   // Refs para evitar stale closures dentro do debounce e do handler de limpeza
@@ -241,6 +330,13 @@ export default function SearchScreen({ navigation }) {
     await toggleFollow(targetId, wasFollowing);
   }, [followingSet, toggleFollow]);
 
+  // Trocar de aba limpa o texto (a busca de pessoas e a de hashtags são independentes)
+  const handleTabChange = useCallback((next) => {
+    if (next === tab) return;
+    handleQueryChange('');
+    setTab(next);
+  }, [tab, handleQueryChange]);
+
   const isInSearch = query.trim().length >= 2;
 
   const renderSearchResult = useCallback(({ item }) => (
@@ -281,33 +377,41 @@ export default function SearchScreen({ navigation }) {
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Buscar pessoas</Text>
+        <Text style={styles.headerTitle}>Buscar</Text>
         <View style={{ width: 24 }} />
       </View>
+
+      <SearchTabs value={tab} onChange={handleTabChange} />
 
       {/* Campo de busca */}
       <View style={styles.searchBar}>
         <Ionicons name="search-outline" size={18} color={colors.textSubtitle} style={{ marginRight: 8 }} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Buscar por @usuário..."
+          placeholder={tab === 'people' ? 'Buscar por @usuário...' : 'Buscar por #hashtag...'}
           placeholderTextColor={colors.textSubtitle}
           value={query}
-          onChangeText={handleQueryChange}
+          onChangeText={tab === 'people' ? handleQueryChange : setQuery}
           autoCapitalize="none"
           autoCorrect={false}
           autoFocus
           returnKeyType="search"
         />
         {query.length > 0 && (
-          <TouchableOpacity onPress={() => handleQueryChange('')}>
+          <TouchableOpacity onPress={() => (tab === 'people' ? handleQueryChange('') : setQuery(''))}>
             <Ionicons name="close-circle" size={18} color={colors.textSubtitle} />
           </TouchableOpacity>
         )}
       </View>
 
       {/* Conteúdo */}
-      {loading || searching ? (
+      {tab === 'tags' ? (
+        <HashtagSearch
+          query={query}
+          onOpenTag={(tag) => navigation.push('FilteredPosts', { tag })}
+          onOpenMeal={(mealType) => navigation.push('FilteredPosts', { mealType })}
+        />
+      ) : loading || searching ? (
         <View style={styles.centerContent}>
           <ActivityIndicator color={colors.primary} />
         </View>
@@ -337,6 +441,13 @@ const makeStyles = (colors) => StyleSheet.create({
   container:    { flex: 1, backgroundColor: colors.background },
   headerBar:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
   headerTitle:  { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
+
+  tabs:         { flexDirection: 'row', paddingHorizontal: SPACING.md, paddingTop: SPACING.sm, gap: 8 },
+  tab:          { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: RADIUS.full, backgroundColor: colors.lightGray },
+  tabActive:    { backgroundColor: colors.primary },
+  tabText:      { fontFamily: FONTS.medium, fontSize: 14, color: colors.textSubtitle },
+  tabTextActive:{ color: '#FFF', fontFamily: FONTS.bold },
+  tagCount:     { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle },
 
   searchBar:    { flexDirection: 'row', alignItems: 'center', margin: SPACING.md, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: colors.lightGray, borderRadius: RADIUS.full },
   searchInput:  { flex: 1, fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, padding: 0 },

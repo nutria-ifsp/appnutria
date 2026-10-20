@@ -17,8 +17,10 @@ import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
 import { MAX_POST_PHOTOS } from '../utils/postImages';
-import { applyMention } from '../utils/mentions';
+import { applySuggestion } from '../utils/mentions';
+import { suggestMealType } from '../utils/mealTypes';
 import MentionSuggestions, { useMentionSuggestions } from '../components/MentionSuggestions';
+import MealTypeChips from '../components/MealTypeChips';
 import { FONTS, SPACING } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
@@ -73,7 +75,9 @@ export default function AddCaptionScreen({ route, navigation }) {
   const [caption,    setCaption]    = useState('');
   const [publishing, setPublishing] = useState(false);
   const [progress,   setProgress]   = useState('');
-  const mentionUsers = useMentionSuggestions(caption);
+  // Tipo de refeição: opcional, já vem sugerido pelo horário (tocar de novo limpa)
+  const [mealType, setMealType] = useState(() => suggestMealType());
+  const suggestions = useMentionSuggestions(caption);
 
   const addPhotos = useCallback((uris) => {
     setPhotos(prev => [...prev, ...uris.filter(u => !prev.includes(u))].slice(0, MAX_POST_PHOTOS));
@@ -134,6 +138,7 @@ export default function AddCaptionScreen({ route, navigation }) {
         image_url: urls[0],
         ...(urls.length > 1 ? { image_urls: urls } : {}),
         caption: caption.trim() || null,
+        meal_type: mealType,
       });
       if (insertErr) throw insertErr;
 
@@ -148,7 +153,7 @@ export default function AddCaptionScreen({ route, navigation }) {
       setPublishing(false);
       setProgress('');
     }
-  }, [photos, caption, publishing, userId, navigation]);
+  }, [photos, caption, mealType, publishing, userId, navigation]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -212,6 +217,9 @@ export default function AddCaptionScreen({ route, navigation }) {
           </ScrollView>
           <Text style={styles.photoCount}>{photos.length}/{MAX_POST_PHOTOS} fotos</Text>
 
+          <Text style={styles.sectionLabel}>Tipo de refeição</Text>
+          <MealTypeChips value={mealType} onChange={setMealType} disabled={publishing} />
+
           <TextInput
             style={styles.captionInput}
             value={caption}
@@ -222,7 +230,7 @@ export default function AddCaptionScreen({ route, navigation }) {
             maxLength={300}
             autoFocus
           />
-          <MentionSuggestions users={mentionUsers} onSelect={(u) => setCaption(prev => applyMention(prev, u))} />
+          <MentionSuggestions items={suggestions} onSelect={(item) => setCaption(prev => applySuggestion(prev, item))} />
 
           <View style={styles.divider} />
 
@@ -254,6 +262,7 @@ const makeStyles = (colors) => StyleSheet.create({
   removeBtn:   { position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.background },
   addTile:     { width: 90, height: 90, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.textSubtitle, alignItems: 'center', justifyContent: 'center' },
   photoCount:  { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 8 },
+  sectionLabel:{ fontFamily: FONTS.medium, fontSize: 13, color: colors.textStrong, marginTop: SPACING.md, marginBottom: 6 },
 
   captionInput:{ fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, minHeight: 90, textAlignVertical: 'top', paddingTop: 4, marginTop: SPACING.md },
 
