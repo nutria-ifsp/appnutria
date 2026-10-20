@@ -11,7 +11,7 @@ import {
   Dimensions, Animated, StatusBar, PanResponder,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRoute } from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../hooks/useAuth';
@@ -22,8 +22,7 @@ import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility
 import StreakLostPopup from '../../components/StreakLostPopup';
 import SavedPostsGrid from '../../components/SavedPostsGrid';
 import WeeklyPlateGoal from '../../components/WeeklyPlateGoal';
-import GoalPickerModal from '../../components/GoalPickerModal';
-import { getGoalType, fetchEncouraged, DEFAULT_GOAL } from '../../utils/weeklyGoals';
+import { fetchEncouraged, DEFAULT_GOAL } from '../../utils/weeklyGoals';
 import { onPostUpdated } from '../../utils/postEvents';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../../supabase';
@@ -59,7 +58,6 @@ function ProfileGridTabs({ value, onChange }) {
   const tabs = [
     { key: 'posts', label: 'Postagens', icon: 'grid-outline',     iconActive: 'grid' },
     { key: 'saved', label: 'Salvos',    icon: 'bookmark-outline', iconActive: 'bookmark' },
-    { key: 'goals', label: 'Metas',     icon: 'flag-outline',     iconActive: 'flag' },
   ];
   return (
     <View style={styles.gridTabs}>
@@ -129,7 +127,7 @@ const DRAWER_WIDTH = SCREEN_W * 0.68;   // 68% — não cobre status bar
 const EDGE_HIT_WIDTH = 24;              // área de borda para abrir arrastando
 const SNAP_THRESHOLD = DRAWER_WIDTH * 0.3;
 
-function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateData, onSettings, onPremium, onReportsCenter, isAdmin, onLogout, translateRef }) {
+function SideDrawer({ visible, onClose, onEditProfile, onWeeklyGoals, onChangeGoal, onUpdateData, onSettings, onPremium, onReportsCenter, isAdmin, onLogout, translateRef }) {
   const { colors } = useTheme();
   const drawerStyles = useMemo(() => makeDrawerStyles(colors), [colors]);
   const translateX = useRef(new Animated.Value(DRAWER_WIDTH)).current;
@@ -234,6 +232,16 @@ function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateDat
 
           <View style={drawerStyles.divider} />
 
+          <TouchableOpacity style={drawerStyles.item} onPress={onWeeklyGoals}>
+            <View style={drawerStyles.itemIcon}>
+              <Ionicons name="trophy-outline" size={20} color={colors.textStrong} />
+            </View>
+            <Text style={drawerStyles.itemText}>Metas da semana</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} style={{ marginLeft: 'auto' }} />
+          </TouchableOpacity>
+
+          <View style={drawerStyles.divider} />
+
           <TouchableOpacity style={drawerStyles.item} onPress={onChangeGoal}>
             <View style={drawerStyles.itemIcon}>
               <Ionicons name="flag-outline" size={20} color={colors.textStrong} />
@@ -303,7 +311,7 @@ function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateDat
 
 // ── ProfileTab ────────────────────────────────────────────────────────────────
 export default function ProfileTab({ navigation }) {
-  const { profile, session, updateProfile } = useUser();
+  const { profile, session } = useUser();
   const { colors }            = useTheme();
   const styles     = useMemo(() => makeStyles(colors), [colors]);
   const gridStyles = useMemo(() => makeGridStyles(colors), [colors]);
@@ -317,13 +325,7 @@ export default function ProfileTab({ navigation }) {
   const [followCounts, setFollowCounts] = useState({ followers: 0, following: 0 });
   const [postsLoading, setPostsLoading] = useState(true);
   const [menuOpen,     setMenuOpen]     = useState(false);
-  const [gridTab,      setGridTab]      = useState('posts');   // 'posts' | 'saved' | 'goals'
-  // Abrir o perfil já numa aba (ex.: toque na notificação da meta)
-  const route = useRoute();
-  useEffect(() => {
-    const t = route.params?.profileTab;
-    if (t) setGridTab(t);
-  }, [route.params?.profileTab, route.params?.switchNonce]);
+  const [gridTab,      setGridTab]      = useState('posts');   // 'posts' | 'saved'
   // Cartão da meta no topo do perfil: o usuário pode fechar; a escolha fica guardada por conta.
   // undefined = ainda lendo do aparelho (não mostra para não piscar).
   const [goalCardClosed, setGoalCardClosed] = useState(undefined);
@@ -344,24 +346,16 @@ export default function ProfileTab({ navigation }) {
 
   // ── Tipo da meta semanal (profiles.weekly_goal) ──────────────────────────────
   const goalKey = profile?.weekly_goal ?? DEFAULT_GOAL;
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [encouraged, setEncouraged] = useState(0);   // posts de outras pessoas incentivados na semana
 
-  // A meta "Incentivar" depende de curtidas/reações/comentários: relê ao escolher a meta e ao abrir a aba Metas
+  // A meta "Incentivar" depende de curtidas/reações/comentários: relê ao escolher a meta
   useEffect(() => {
     const uid = session?.user?.id;
     if (goalKey !== 'encourage' || !uid) return;
     let alive = true;
     fetchEncouraged(uid).then((n) => { if (alive) setEncouraged(n); }).catch(() => {});
     return () => { alive = false; };
-  }, [goalKey, gridTab, session?.user?.id]);
-
-  const handleSelectGoal = useCallback(async (key) => {
-    setPickerOpen(false);
-    if (key === goalKey) return;
-    const { error } = await updateProfile({ weekly_goal: key });
-    if (error) Alert.alert('Não foi possível trocar a meta', 'Tente novamente em instantes.');
-  }, [goalKey, updateProfile]);
+  }, [goalKey, session?.user?.id]);
 
   const handleCloseGoalCard = useCallback(() => {
     setGoalCardClosed(true);
@@ -491,6 +485,11 @@ export default function ProfileTab({ navigation }) {
     navigation?.navigate('ReportsCenter');
   };
 
+  const handleWeeklyGoals = () => {
+    setMenuOpen(false);
+    navigation?.navigate('Goals');
+  };
+
   const handleSettings = () => {
     setMenuOpen(false);
     navigation?.navigate('Settings');
@@ -610,30 +609,20 @@ export default function ProfileTab({ navigation }) {
 
         {/* ── Meta da semana: variedade no prato ───────────────────────── */}
         {/* O cartão do topo some quando está fechado ou quando a aba Metas já mostra a meta */}
-        {goalCardClosed === false && gridTab !== 'goals' && (
+        {goalCardClosed === false && (
           <WeeklyPlateGoal
             goalKey={goalKey}
             posts={userPosts}
             encouraged={encouraged}
             onDismiss={handleCloseGoalCard}
-            onSeeGoals={() => setGridTab('goals')}
+            onSeeGoals={() => navigation.navigate('Goals')}
           />
         )}
 
         {/* ── Grid de posts / salvos ────────────────────────────────────── */}
         <ProfileGridTabs value={gridTab} onChange={setGridTab} />
 
-        {gridTab === 'goals' ? (
-          <View style={{ paddingTop: SPACING.md }}>
-            <WeeklyPlateGoal
-              goalKey={goalKey}
-              posts={userPosts}
-              encouraged={encouraged}
-              onChange={() => setPickerOpen(true)}
-            />
-            <Text style={styles.goalsHelp}>{getGoalType(goalKey).help}</Text>
-          </View>
-        ) : gridTab === 'saved' ? (
+        {gridTab === 'saved' ? (
           <SavedPostsGrid navigation={navigation} userId={session?.user?.id} loadMoreTick={loadMoreTick} />
         ) : postsLoading ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} />
@@ -656,18 +645,12 @@ export default function ProfileTab({ navigation }) {
         )}
       </ScrollView>
 
-      <GoalPickerModal
-        visible={pickerOpen}
-        current={goalKey}
-        onSelect={handleSelectGoal}
-        onClose={() => setPickerOpen(false)}
-      />
-
       {/* ── Menu hambúrguer ───────────────────────────────────────────────── */}
       <SideDrawer
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
         onEditProfile={handleEditProfile}
+        onWeeklyGoals={handleWeeklyGoals}
         onChangeGoal={handleChangeGoal}
         onUpdateData={handleUpdateData}
         onSettings={handleSettings}
@@ -714,7 +697,6 @@ const makeStyles = (colors) => StyleSheet.create({
   premiumTitle:  { fontFamily: FONTS.medium, fontSize: 13, color: '#7C3AED' },
 
   sectionTitle:     { fontFamily: FONTS.bold, fontSize: 15, color: colors.textStrong, textAlign: 'center', marginBottom: SPACING.sm },
-  goalsHelp:        { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, lineHeight: 18, paddingHorizontal: SPACING.lg, marginBottom: SPACING.md },
   gridTabs:         { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.lightGray, marginBottom: 2 },
   gridTab:          { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   gridTabActive:    { borderBottomColor: colors.primary },

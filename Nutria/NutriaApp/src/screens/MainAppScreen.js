@@ -17,6 +17,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import GoalProgressModal from '../components/GoalProgressModal';
+import GoalsScreen from './GoalsScreen';
+import GoalToast from '../components/GoalToast';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -475,7 +477,11 @@ function TabsRoot({ route }) {
   return (
     <View style={[styles.safeArea, { paddingTop: insets.top }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
-      <GoalProgressModal data={goalModal} onClose={() => setGoalModal(null)} />
+      <GoalProgressModal
+        data={goalModal}
+        onClose={() => setGoalModal(null)}
+        onSeeRecipe={() => { setGoalModal(null); navigation.navigate('Goals'); }}
+      />
       <View style={styles.container}>
 
         {/* Header superior: + | logo | busca */}
@@ -522,6 +528,7 @@ function TabsRoot({ route }) {
 // ── MainAppScreen ─────────────────────────────────────────────────────────────
 export default function MainAppScreen() {
   return (
+    <View style={{ flex: 1 }}>
     <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       <Stack.Screen name="TabsRoot"      component={TabsRoot} />
       <Stack.Screen name="PublicProfile" component={PublicProfileScreen} />
@@ -537,6 +544,7 @@ export default function MainAppScreen() {
       <Stack.Screen name="ReportsCenter"   component={ReportsCenterScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Settings"        component={SettingsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Notifications"   component={NotificationsScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="Goals"           component={GoalsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="FilteredPosts"   component={FilteredPostsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ForgotPassword"  component={ForgotPasswordScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ResetPassword"   component={ResetPasswordScreen}  options={{ animation: 'slide_from_right' }} />
@@ -551,6 +559,9 @@ export default function MainAppScreen() {
         }}
       />
     </Stack.Navigator>
+    {/* Aviso discreto do avanço da meta "Incentivar", por cima de qualquer tela */}
+    <GoalToast />
+    </View>
   );
 }
 

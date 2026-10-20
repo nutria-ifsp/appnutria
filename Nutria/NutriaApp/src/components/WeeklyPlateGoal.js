@@ -88,9 +88,8 @@ export default function WeeklyPlateGoal({ goalKey, posts, encouraged, onDismiss,
         </View>
       </View>
 
-      <Text style={styles.hint}>
-        {done ? `Meta da semana concluída! ${goal.doneText}` : goal.hint}
-      </Text>
+      {/* Concluída: o selo "Concluída!" já diz tudo, sem repetir o texto */}
+      {!done && <Text style={styles.hint}>{goal.hint}</Text>}
 
       {(onSeeGoals || onChange) && (
         <View style={styles.actions}>

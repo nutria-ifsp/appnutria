@@ -177,7 +177,7 @@ export default function NotificationsScreen({ navigation }) {
     markRead(n.id);
 
     if (n.type === 'goal_completed') {
-      navigation.navigate('TabsRoot', { switchTab: 'profile', profileTab: 'goals', switchNonce: Date.now() });
+      navigation.navigate('Goals');
       return;
     }
 
