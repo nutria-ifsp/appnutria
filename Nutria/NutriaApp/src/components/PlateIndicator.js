@@ -27,6 +27,17 @@ function slicePath(cx, cy, r, startDeg, endDeg) {
   return `M ${cx} ${cy} L ${start.x} ${start.y} A ${r} ${r} 0 ${large} 1 ${end.x} ${end.y} Z`;
 }
 
+// Geometria de uma fatia do modo slots (a mesma do componente), para animar fatias soltas
+export function sliceGeometry(size, count, index) {
+  const c = size / 2;
+  const rim = Math.max(2, size * 0.07);
+  const step = 360 / count;
+  return {
+    d: slicePath(c, c, c - rim, -90 + index * step, -90 + (index + 1) * step),
+    gap: Math.max(1, size * 0.03),
+  };
+}
+
 export default function PlateIndicator({ groups, slots, size = 34 }) {
   const { colors } = useTheme();
   const slices = useMemo(() => {

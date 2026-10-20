@@ -158,3 +158,16 @@ app a partir dos posts; não há tabela de progresso e não há Edge Function no
 
 O app novo lê `food_groups` junto com os posts: **rode a migration antes** de usar essa versão, senão os feeds
 falham ao carregar (coluna inexistente).
+
+## Notificação de meta concluída
+
+Quando os posts da semana (segunda a domingo, horário de Brasília) juntam os 5 grupos da meta, a pessoa recebe
+a notificação "Meta da semana concluída!" (item na tela de notificações + push), uma vez por semana. A
+preferência fica em `notification_prefs.goals` (padrão ligado; toggle "Metas" nas configurações).
+
+1. Faça o deploy da Edge Function `send-push-notification` (com **Verify JWT** desligado, como antes).
+2. Depois rode `migrations/0013_goal_completed_notification.sql` no SQL Editor: aceita o tipo `goal_completed`
+   em `notifications`, faz o trigger mandar a operação (`op`) para a função e dispara também quando os grupos de
+   um post existente mudam (editar o post pode concluir a meta).
+
+A ordem importa: com a função antiga no ar, editar os grupos reenviaria o aviso de menção da legenda.

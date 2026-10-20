@@ -20,7 +20,7 @@ const supabase = createClient(
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
-type NotificationType = "like" | "comment_like" | "comment" | "reply" | "mention" | "follow" | "group_message";
+type NotificationType = "like" | "comment_like" | "comment" | "reply" | "mention" | "follow" | "group_message" | "goal_completed";
 
 type Job = {
   recipientId: string;
@@ -44,8 +44,9 @@ Deno.serve(async (req) => {
   try {
     const payload = await req.json();
     const { table, record } = payload;
+    const op: string = payload.op ?? "INSERT";
 
-    const jobs = await buildNotificationJobs(table, record);
+    const jobs = await buildNotificationJobs(table, record, op);
     if (jobs.length === 0) {
       return new Response(JSON.stringify({ skipped: true }), { status: 200 });
     }
@@ -141,7 +142,7 @@ async function saveNotification(job: Job): Promise<{ id: string | null; duplicat
 }
 
 // ── Monta a(s) notificação(ões) a enviar, por tabela de origem ─────────────────
-async function buildNotificationJobs(table: string, record: any): Promise<Job[]> {
+async function buildNotificationJobs(table: string, record: any, op: string): Promise<Job[]> {
   switch (table) {
     case "likes": {
       const { data: post } = await supabase
@@ -190,12 +191,15 @@ async function buildNotificationJobs(table: string, record: any): Promise<Job[]>
     }
 
     case "posts": {
-      // Menções na legenda do post novo
+      // Meta da semana: INSERT ou edição dos grupos pode concluir a meta
+      const goalJobs = await buildGoalJobs(record);
+      // Menções na legenda: só no post novo (edição de grupos não reenvia)
+      if (op === "UPDATE") return goalJobs;
       const mentionedIds = await resolveMentions(record.caption, record.user_id);
-      if (mentionedIds.length === 0) return [];
+      if (mentionedIds.length === 0) return goalJobs;
 
       const actorName = await getUsername(record.user_id);
-      return mentionedIds.map((id) => ({
+      const mentionJobs: Job[] = mentionedIds.map((id) => ({
         recipientId: id,
         prefKey: "mentions",
         title: "Nutria",
@@ -208,6 +212,7 @@ async function buildNotificationJobs(table: string, record: any): Promise<Job[]>
           content: record.caption,
         },
       }));
+      return [...goalJobs, ...mentionJobs];
     }
 
     case "comments": {
@@ -371,4 +376,53 @@ async function getUsername(userId: string) {
 function truncate(text: string, max = 80) {
   if (!text) return "";
   return text.length > max ? text.slice(0, max) + "…" : text;
+}
+
+// ── Meta da semana (variedade no prato) ────────────────────────────────────────
+// Mesmos 5 grupos de src/utils/foodGroups.js (GOAL_GROUPS); ultraprocessado não conta.
+const GOAL_GROUP_KEYS = ["vegetais", "frutas", "proteina", "carboidrato", "gordura_boa"];
+
+// Início da semana (segunda 00:00) no horário de Brasília (UTC-3), em ISO UTC
+function startOfWeekBRT(now = new Date()): string {
+  const brt = new Date(now.getTime() - 3 * 3600 * 1000);          // relógio de Brasília lido como UTC
+  const sinceMonday = (brt.getUTCDay() + 6) % 7;                   // segunda = 0
+  const mondayBrt = Date.UTC(brt.getUTCFullYear(), brt.getUTCMonth(), brt.getUTCDate() - sinceMonday);
+  return new Date(mondayBrt + 3 * 3600 * 1000).toISOString();
+}
+
+async function buildGoalJobs(record: any): Promise<Job[]> {
+  const groups: string[] = Array.isArray(record.food_groups) ? record.food_groups : [];
+  if (!groups.some((g) => GOAL_GROUP_KEYS.includes(g))) return [];
+
+  const weekStart = startOfWeekBRT();
+  const { data: posts } = await supabase
+    .from("posts")
+    .select("food_groups")
+    .eq("user_id", record.user_id)
+    .gte("created_at", weekStart);
+
+  const reached = new Set<string>();
+  for (const p of posts ?? []) {
+    for (const g of p.food_groups ?? []) if (GOAL_GROUP_KEYS.includes(g)) reached.add(g);
+  }
+  if (reached.size < GOAL_GROUP_KEYS.length) return [];
+
+  // Uma vez por semana
+  const { data: already } = await supabase
+    .from("notifications")
+    .select("id")
+    .eq("user_id", record.user_id)
+    .eq("type", "goal_completed")
+    .gte("created_at", weekStart)
+    .limit(1);
+  if (already && already.length > 0) return [];
+
+  return [{
+    recipientId: record.user_id,
+    prefKey: "goals",
+    title: "Meta da semana concluída! 🎉",
+    body: "Você variou o prato em todos os grupos esta semana.",
+    data: { type: "goals" },
+    notification: { type: "goal_completed", actorId: record.user_id },
+  }];
 }

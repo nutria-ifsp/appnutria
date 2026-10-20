@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
+import { startOfWeek, buildGoalProgress } from '../utils/foodGroups';
 import { MAX_POST_PHOTOS } from '../utils/postImages';
 import { applySuggestion } from '../utils/mentions';
 import { suggestMealType } from '../utils/mealTypes';
@@ -133,6 +134,16 @@ export default function AddCaptionScreen({ route, navigation }) {
         urls.push(supabase.storage.from('posts').getPublicUrl(filePath).data.publicUrl);
       }
 
+      // Posts da semana, para mostrar o progresso da meta depois (nunca bloqueia a publicação)
+      let weekPosts = [];
+      if (foodGroups.length) {
+        try {
+          const { data } = await supabase.from('posts').select('created_at, food_groups')
+            .eq('user_id', userId).gte('created_at', startOfWeek().toISOString());
+          weekPosts = data ?? [];
+        } catch { /* sem o modal, só isso */ }
+      }
+
       // image_url = capa (grids, denúncias); image_urls só em posts com 2+ fotos,
       // assim posts de uma foto seguem funcionando mesmo sem a migration 0003.
       // O banco atualiza o streak automaticamente via trigger no INSERT.
@@ -147,7 +158,8 @@ export default function AddCaptionScreen({ route, navigation }) {
       });
       if (insertErr) throw insertErr;
 
-      navigation.navigate('TabsRoot', { refresh: Date.now() });
+      const goalProgress = buildGoalProgress(weekPosts, foodGroups);
+      navigation.navigate('TabsRoot', { refresh: Date.now(), ...(goalProgress ? { goalProgress } : {}) });
     } catch (err) {
       // Não deixa fotos órfãs no Storage se o post não chegou a ser criado
       if (uploadedPaths.length > 0) {

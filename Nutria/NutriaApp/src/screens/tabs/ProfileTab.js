@@ -11,7 +11,7 @@ import {
   Dimensions, Animated, StatusBar, PanResponder,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useRoute } from '@react-navigation/native';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../hooks/useAuth';
@@ -316,6 +316,12 @@ export default function ProfileTab({ navigation }) {
   const [postsLoading, setPostsLoading] = useState(true);
   const [menuOpen,     setMenuOpen]     = useState(false);
   const [gridTab,      setGridTab]      = useState('posts');   // 'posts' | 'saved' | 'goals'
+  // Abrir o perfil já numa aba (ex.: toque na notificação da meta)
+  const route = useRoute();
+  useEffect(() => {
+    const t = route.params?.profileTab;
+    if (t) setGridTab(t);
+  }, [route.params?.profileTab, route.params?.switchNonce]);
   // Cartão da meta no topo do perfil: o usuário pode fechar; a escolha fica guardada por conta.
   // undefined = ainda lendo do aparelho (não mostra para não piscar).
   const [goalCardClosed, setGoalCardClosed] = useState(undefined);

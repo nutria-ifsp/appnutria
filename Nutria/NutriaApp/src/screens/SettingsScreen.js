@@ -220,6 +220,12 @@ export default function SettingsScreen({ navigation }) {
             onValueChange={() => toggleNotifPref('mentions')}
           />
           <SettingsSwitchRow
+            icon="trophy-outline"
+            label="Metas"
+            value={isNotifEnabled('goals')}
+            onValueChange={() => toggleNotifPref('goals')}
+          />
+          <SettingsSwitchRow
             icon="chatbubbles-outline"
             label="Mensagens de grupo"
             value={isNotifEnabled('group_messages')}
