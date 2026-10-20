@@ -18,6 +18,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useFollows } from '../../hooks/useFollows';
 import { useStreakValidation } from '../../hooks/useStreakValidation';
 import { useAdmin } from '../../hooks/useAdmin';
+import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility';
 import StreakLostPopup from '../../components/StreakLostPopup';
 import SavedPostsGrid from '../../components/SavedPostsGrid';
 import { supabase } from '../../../supabase';
@@ -304,6 +305,7 @@ export default function ProfileTab({ navigation }) {
   const { fetchFollowCounts } = useFollows(session?.user?.id);
   const { validateStreak, showStreakPopup, dismissStreakPopup } = useStreakValidation();
   const { isAdmin } = useAdmin();
+  const { viewerHides } = useCountVisibility();
 
   const [userPosts,    setUserPosts]    = useState([]);
   const [followCounts, setFollowCounts] = useState({ followers: 0, following: 0 });
@@ -511,12 +513,12 @@ export default function ProfileTab({ navigation }) {
           <View style={styles.statsRow}>
             <StatColumn count={userPosts.length} label="Posts" />
             <StatColumn
-              count={followCounts.followers}
+              count={viewerHides ? HIDDEN_COUNT : followCounts.followers}
               label="Seguidores"
               onPress={() => navigation.navigate('FollowList', { userId, type: 'followers', username: profile?.username ?? '' })}
             />
             <StatColumn
-              count={followCounts.following}
+              count={viewerHides ? HIDDEN_COUNT : followCounts.following}
               label="Seguindo"
               onPress={() => navigation.navigate('FollowList', { userId, type: 'following', username: profile?.username ?? '' })}
             />

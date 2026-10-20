@@ -227,7 +227,7 @@ function NewPostSheet({ visible, onClose, onPublished }) {
       const { data: newPost, error: insertErr } = await supabase
         .from('posts')
         .insert({ user_id: userId, image_url: urlData.publicUrl, caption: caption.trim() || null, likes_count: 0 })
-        .select(`id, image_url, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak )`)
+        .select(`id, image_url, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )`)
         .single();
       if (insertErr) throw insertErr;
 

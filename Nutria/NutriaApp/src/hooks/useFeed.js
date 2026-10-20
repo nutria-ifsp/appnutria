@@ -46,7 +46,7 @@ export function useFeed(currentUserId) {
         .from('posts')
         .select(`
           id, image_url, image_urls, meal_type, caption, likes_count, created_at,
-          profiles ( id, username, avatar_url, streak )
+          profiles ( id, username, avatar_url, streak, hide_my_counts )
         `)
         .order('created_at', { ascending: false })
         .range(0, PAGE_SIZE - 1);
@@ -80,7 +80,7 @@ export function useFeed(currentUserId) {
         // Busca o post completo com profile e streak
         const { data } = await supabase
           .from('posts')
-          .select('id, image_url, image_urls, meal_type, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak )')
+          .select('id, image_url, image_urls, meal_type, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
           .eq('id', payload.new.id)
           .single();
         if (!data) return;
@@ -114,7 +114,7 @@ export function useFeed(currentUserId) {
         .from('posts')
         .select(`
           id, image_url, image_urls, meal_type, caption, likes_count, created_at,
-          profiles ( id, username, avatar_url, streak )
+          profiles ( id, username, avatar_url, streak, hide_my_counts )
         `)
         .order('created_at', { ascending: false })
         .range(from, from + PAGE_SIZE - 1);
@@ -210,7 +210,7 @@ export function useFeed(currentUserId) {
           // Buscamos o perfil do autor separadamente para ter username/avatar.
           const { data: profileData } = await supabase
             .from('profiles')
-            .select('id, username, avatar_url')
+            .select('id, username, avatar_url, hide_my_counts')
             .eq('id', payload.new.user_id)
             .single();
 

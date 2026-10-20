@@ -131,3 +131,13 @@ no post) com RLS — cada usuário lê, cria e apaga **só os próprios** salvos
 e sem contador. Não há Edge Function nova.
 
 O app novo consulta `saved_posts` ao abrir: **rode a migration antes** de usar essa versão.
+
+## Ocultar contagens
+
+Rode `migrations/0010_hide_counts.sql` no SQL Editor: adiciona `profiles.hide_counts` ("Ocultar contagens":
+esconde os números para o próprio usuário) e `profiles.hide_my_counts` ("Ocultar minhas contagens": esconde
+para os outros os números dos posts e do perfil dele). É só preferência de exibição aplicada pelo app: o banco
+continua contando e as notificações não mudam. Sem Edge Function nova.
+
+O app novo lê `hide_my_counts` junto com os posts: **rode a migration antes** de usar essa versão, senão os
+feeds falham ao carregar (coluna inexistente).

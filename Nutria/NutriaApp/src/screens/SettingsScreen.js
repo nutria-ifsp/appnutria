@@ -59,7 +59,7 @@ function SettingsRow({ icon, iconColor, label, labelColor, value, onPress, isLas
   );
 }
 
-function SettingsSwitchRow({ icon, label, value, onValueChange, isLast }) {
+function SettingsSwitchRow({ icon, label, hint, value, onValueChange, isLast }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
@@ -67,7 +67,10 @@ function SettingsSwitchRow({ icon, label, value, onValueChange, isLast }) {
       <View style={styles.rowIcon}>
         <Ionicons name={icon} size={19} color={colors.textStrong} />
       </View>
-      <Text style={styles.rowLabel}>{label}</Text>
+      <View style={styles.rowTextWrap}>
+        <Text style={[styles.rowLabel, styles.rowLabelInWrap]}>{label}</Text>
+        {hint ? <Text style={styles.rowHint}>{hint}</Text> : null}
+      </View>
       <Switch
         value={value}
         onValueChange={onValueChange}
@@ -165,6 +168,26 @@ export default function SettingsScreen({ navigation }) {
             label="Modo escuro"
             value={isDark}
             onValueChange={toggleTheme}
+            isLast
+          />
+        </View>
+
+        {/* ── Privacidade ───────────────────────────────────────────── */}
+        <SectionLabel label="PRIVACIDADE" />
+        <View style={styles.card}>
+          <SettingsSwitchRow
+            icon="eye-off-outline"
+            label="Ocultar contagens"
+            hint="Esconde para você os números de curtidas, comentários e seguidores em todo o app. Você continua vendo quem curtiu e quem comentou."
+            value={!!profile?.hide_counts}
+            onValueChange={(v) => updateProfile({ hide_counts: v })}
+          />
+          <SettingsSwitchRow
+            icon="people-outline"
+            label="Ocultar minhas contagens"
+            hint="Os outros não veem os números de curtidas e comentários dos seus posts, nem os seus seguidores."
+            value={!!profile?.hide_my_counts}
+            onValueChange={(v) => updateProfile({ hide_my_counts: v })}
             isLast
           />
         </View>
@@ -279,5 +302,9 @@ const makeStyles = (colors) => StyleSheet.create({
   rowLast:  { borderBottomWidth: 0 },
   rowIcon:  { width: 24, alignItems: 'center' },
   rowLabel: { flex: 1, fontFamily: FONTS.medium, fontSize: 14, color: colors.textStrong },
+  rowTextWrap: { flex: 1 },
+  // Dentro do contêiner em coluna o flex:1 do rótulo esticaria a linha (e o texto ficaria no topo)
+  rowLabelInWrap: { flex: 0 },
+  rowHint:  { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 2, lineHeight: 16 },
   rowValue: { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginRight: 4 },
 });
