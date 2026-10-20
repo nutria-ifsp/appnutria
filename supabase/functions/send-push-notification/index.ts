@@ -22,6 +22,13 @@ const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
 type NotificationType = "like" | "comment_like" | "comment" | "reply" | "mention" | "follow" | "group_message" | "goal_completed";
 
+// Texto do push por reação ("reagiu com 💪 ao seu post")
+const REACTION_LABELS: Record<string, string> = {
+  boa_escolha: "com 💪",
+  quero_receita: "com 😋",
+  me_inspirou: "com 🌱",
+};
+
 type Job = {
   recipientId: string;
   prefKey: string;
@@ -145,6 +152,19 @@ async function saveNotification(job: Job): Promise<{ id: string | null; duplicat
 async function buildNotificationJobs(table: string, record: any, op: string): Promise<Job[]> {
   switch (table) {
     case "likes": {
+      const reaction: string = record.reaction ?? "heart";
+
+      // Troca de reação: só atualiza o aviso que já existe (sem novo push)
+      if (op === "UPDATE") {
+        await supabase
+          .from("notifications")
+          .update({ content: reaction })
+          .eq("type", "like")
+          .eq("actor_id", record.user_id)
+          .eq("post_id", record.post_id);
+        return [];
+      }
+
       const { data: post } = await supabase
         .from("posts")
         .select("user_id")
@@ -157,9 +177,12 @@ async function buildNotificationJobs(table: string, record: any, op: string): Pr
         recipientId: post.user_id,
         prefKey: "likes",
         title: "Nutria",
-        body: `@${actorName} curtiu seu post`,
+        body: reaction === "heart"
+          ? `@${actorName} curtiu seu post`
+          : `@${actorName} reagiu ${REACTION_LABELS[reaction] ?? "com ❤️"} ao seu post`,
         data: { type: "post", postId: record.post_id },
-        notification: { type: "like", actorId: record.user_id, postId: record.post_id },
+        // content guarda o tipo da reação (o app monta o texto a partir dele)
+        notification: { type: "like", actorId: record.user_id, postId: record.post_id, content: reaction },
         dedupe: true,
       }];
     }

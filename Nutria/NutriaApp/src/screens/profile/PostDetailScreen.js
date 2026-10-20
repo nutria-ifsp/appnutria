@@ -20,6 +20,7 @@ import { supabase } from '../../../supabase';
 import PostCard from '../../components/PostCard';
 import { fetchPostComments, insertComment } from '../../utils/comments';
 import { FONTS, SPACING } from '../../theme';
+import { nextReaction, applyReaction, persistReaction, withUserReactions, DEFAULT_REACTION } from '../../utils/reactions';
 
 function HeaderBar({ onBack }) {
   const { colors } = useTheme();
@@ -52,38 +53,31 @@ export default function PostDetailScreen({ route, navigation }) {
     setLoading(true);
     const { data } = await supabase
       .from('posts')
-      .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
+      .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
       .eq('id', postId)
       .single();
 
-    // Verifica se o usuário logado já curtiu
-    const { data: likeData } = await supabase
-      .from('likes')
-      .select('id')
-      .eq('post_id', postId)
-      .eq('user_id', currentUserId)
-      .maybeSingle();
-
-    if (data) setPost({ ...data, userLiked: !!likeData, likes_count: data.likes_count });
+    // Reação do usuário logado neste post (se houver)
+    const [withReaction] = data ? await withUserReactions([data], currentUserId) : [];
+    if (withReaction) setPost(withReaction);
     setLoading(false);
   };
 
   // ── Like otimista — atualiza o estado local do post ───────────────────────
-  const handleLike = useCallback(async (postId) => {
-    setPost(prev => {
-      if (!prev) return prev;
-      const wasLiked = prev.userLiked;
-      return { ...prev, userLiked: !wasLiked, likes_count: wasLiked ? prev.likes_count - 1 : prev.likes_count + 1 };
-    });
-    const wasLiked = post?.userLiked;
-    if (wasLiked) {
-      await supabase.from('likes').delete().eq('post_id', postId).eq('user_id', currentUserId);
-      await supabase.rpc('decrement_likes', { post_id: postId });
-    } else {
-      await supabase.from('likes').insert({ post_id: postId, user_id: currentUserId });
-      await supabase.rpc('increment_likes', { post_id: postId });
+  const handleLike = useCallback(async (postId, picked) => {
+    if (!post) return;
+    const prev = post.userReaction ?? (post.userLiked ? DEFAULT_REACTION : null);
+    const next = nextReaction(prev, picked);
+    setPost(p => (p ? { ...p, ...applyReaction(p, next) } : p));
+    try {
+      await persistReaction({ postId, userId: currentUserId, prev, next });
+    } catch (err) {
+      console.warn('PostDetail.handleLike:', err.message);
+      setPost(p => (p
+        ? { ...p, userReaction: post.userReaction, userLiked: post.userLiked, likes_count: post.likes_count, reactions: post.reactions }
+        : p));
     }
-  }, [post?.userLiked, currentUserId]);
+  }, [post, currentUserId]);
 
   // ── Busca comentários ─────────────────────────────────────────────────────
   const fetchComments = useCallback((postId) => fetchPostComments(postId), []);

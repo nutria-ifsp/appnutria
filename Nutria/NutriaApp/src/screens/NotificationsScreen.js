@@ -17,6 +17,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useNotifications } from '../context/NotificationsContext';
 import { supabase } from '../../supabase';
 import { FONTS, SPACING } from '../theme';
+import { getReaction } from '../utils/reactions';
 
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
 
@@ -26,7 +27,11 @@ const alertUnavailable = () =>
 // Texto da ação, depois do "@username" em negrito
 function describe(n) {
   switch (n.type) {
-    case 'like':          return 'curtiu seu post';
+    case 'like': {
+      // content guarda o tipo da reação; sem ele (avisos antigos) é uma curtida
+      const r = getReaction(n.content);
+      return r && r.key !== 'heart' ? `reagiu com ${r.emoji} ao seu post` : 'curtiu seu post';
+    }
     case 'comment_like':  return 'curtiu seu comentário';
     case 'comment':       return 'comentou no seu post';
     case 'reply':         return 'respondeu seu comentário';

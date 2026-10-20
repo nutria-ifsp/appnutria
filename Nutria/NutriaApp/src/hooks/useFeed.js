@@ -7,6 +7,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { supabase } from '../../supabase';
 import { fetchPostComments, insertComment } from '../utils/comments';
+import { nextReaction, applyReaction, persistReaction, withUserReactions, DEFAULT_REACTION } from '../utils/reactions';
 
 const PAGE_SIZE = 10;
 
@@ -45,7 +46,7 @@ export function useFeed(currentUserId) {
       const { data, error } = await supabase
         .from('posts')
         .select(`
-          id, image_url, image_urls, meal_type, food_groups, caption, likes_count, created_at,
+          id, image_url, image_urls, meal_type, food_groups, caption, likes_count, reactions, created_at,
           profiles ( id, username, avatar_url, streak, hide_my_counts )
         `)
         .order('created_at', { ascending: false })
@@ -80,7 +81,7 @@ export function useFeed(currentUserId) {
         // Busca o post completo com profile e streak
         const { data } = await supabase
           .from('posts')
-          .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
+          .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
           .eq('id', payload.new.id)
           .single();
         if (!data) return;
@@ -113,7 +114,7 @@ export function useFeed(currentUserId) {
       const { data, error } = await supabase
         .from('posts')
         .select(`
-          id, image_url, image_urls, meal_type, food_groups, caption, likes_count, created_at,
+          id, image_url, image_urls, meal_type, food_groups, caption, likes_count, reactions, created_at,
           profiles ( id, username, avatar_url, streak, hide_my_counts )
         `)
         .order('created_at', { ascending: false })
@@ -141,31 +142,21 @@ export function useFeed(currentUserId) {
   }, [page, loadingMore, hasMore, currentUserId]);
 
   // ── Like / Unlike com atualização otimista ────────────────────────────────
-  const toggleLike = useCallback(async (postId) => {
+  const toggleLike = useCallback(async (postId, picked) => {
     const post = posts.find(p => p.id === postId);
     if (!post) return;
 
-    const wasLiked = post.userLiked;
-    const newCount = wasLiked ? post.likes_count - 1 : post.likes_count + 1;
-
-    setPosts(prev => prev.map(p =>
-      p.id === postId ? { ...p, userLiked: !wasLiked, likes_count: newCount } : p
-    ));
+    const prev = post.userReaction ?? (post.userLiked ? DEFAULT_REACTION : null);
+    const next = nextReaction(prev, picked);
+    setPosts(list => list.map(p => (p.id === postId ? { ...p, ...applyReaction(p, next) } : p)));
 
     try {
-      if (wasLiked) {
-        await supabase.from('likes').delete()
-          .eq('post_id', postId).eq('user_id', currentUserId);
-        await supabase.rpc('decrement_likes', { post_id: postId });
-      } else {
-        await supabase.from('likes').insert({ post_id: postId, user_id: currentUserId });
-        await supabase.rpc('increment_likes', { post_id: postId });
-      }
+      await persistReaction({ postId, userId: currentUserId, prev, next });
     } catch (err) {
       console.warn('useFeed.toggleLike:', err.message);
-      setPosts(prev => prev.map(p =>
-        p.id === postId ? { ...p, userLiked: wasLiked, likes_count: post.likes_count } : p
-      ));
+      setPosts(list => list.map(p => (p.id === postId
+        ? { ...p, userReaction: post.userReaction, userLiked: post.userLiked, likes_count: post.likes_count, reactions: post.reactions }
+        : p)));
     }
   }, [posts, currentUserId]);
 
@@ -302,15 +293,5 @@ async function enrichWithCorrectedStreaks(posts) {
 
 // ── Helper: anota userLiked em cada post ──────────────────────────────────────
 async function enrichWithUserLikes(posts, userId) {
-  if (!userId || posts.length === 0) return posts.map(p => ({ ...p, userLiked: false }));
-
-  const ids = posts.map(p => p.id);
-  const { data } = await supabase
-    .from('likes')
-    .select('post_id')
-    .eq('user_id', userId)
-    .in('post_id', ids);
-
-  const likedSet = new Set((data ?? []).map(l => l.post_id));
-  return posts.map(p => ({ ...p, userLiked: likedSet.has(p.id) }));
+  return withUserReactions(posts, userId);
 }

@@ -31,6 +31,8 @@ import { normalizeGroups } from '../utils/foodGroups';
 import { emitPostUpdated } from '../utils/postEvents';
 import MentionText from './MentionText';
 import LikesListModal from './LikesListModal';
+import ReactionPicker from './ReactionPicker';
+import { getReaction, topReactions, reactionsLabel } from '../utils/reactions';
 import { useCountVisibility } from '../hooks/useCountVisibility';
 import MentionSuggestions, { useMentionSuggestions } from './MentionSuggestions';
 
@@ -397,6 +399,9 @@ export default function PostCard({
   const menuBtnRef   = useRef(null);
   const lastTapRef   = useRef(0);
   const likeAnim     = useRef(new Animated.Value(1)).current;
+  const likeBtnRef   = useRef(null);
+  const [pickerAnchor, setPickerAnchor] = useState(null);
+  const myReaction = post.userReaction ?? (post.userLiked ? 'heart' : null);
   const saveAnim     = useRef(new Animated.Value(1)).current;
   const commentsAnim = useRef(new Animated.Value(0)).current;
   const imageScale   = useRef(new Animated.Value(1)).current;
@@ -708,14 +713,29 @@ export default function PostCard({
   }, [comments]);
 
   // ── Curtida com animação de pulso ─────────────────────────────────────────
-  const handleLikePress = useCallback(() => {
-    onLike(post.id);
+  const pulseLike = useCallback(() => {
     likeAnim.setValue(0.7);
     Animated.spring(likeAnim, {
       toValue: 1, useNativeDriver: true,
       tension: 200, friction: 5,
     }).start();
-  }, [post.id, onLike, likeAnim]);
+  }, [likeAnim]);
+
+  // Toque: liga/desliga o coração. Segurar: abre o seletor de reações.
+  const handleLikePress = useCallback(() => {
+    onLike(post.id);
+    pulseLike();
+  }, [post.id, onLike, pulseLike]);
+
+  const handleLikeLongPress = useCallback(() => {
+    likeBtnRef.current?.measureInWindow((x, y) => setPickerAnchor({ x, y }));
+  }, []);
+
+  const handlePickReaction = useCallback((key) => {
+    setPickerAnchor(null);
+    onLike(post.id, key);
+    pulseLike();
+  }, [post.id, onLike, pulseLike]);
 
   // ── Salvar / remover dos salvos (estado compartilhado, otimista) ───────────
   const handleSavePress = useCallback(async () => {
@@ -975,13 +995,25 @@ export default function PostCard({
       {/* ── Footer ────────────────────────────────────────────────────── */}
       <View style={styles.footer}>
         <View style={styles.interactions}>
-          <TouchableOpacity style={styles.iconBtn} onPress={handleLikePress} activeOpacity={0.7}>
+          <TouchableOpacity
+            ref={likeBtnRef}
+            style={styles.iconBtn}
+            onPress={handleLikePress}
+            onLongPress={handleLikeLongPress}
+            delayLongPress={300}
+            activeOpacity={0.7}
+            accessibilityHint="Segure para escolher outra reação"
+          >
             <Animated.View style={{ transform: [{ scale: likeAnim }] }}>
-              <Ionicons
-                name={post.userLiked ? 'heart' : 'heart-outline'}
-                size={28}
-                color={post.userLiked ? colors.danger : colors.textStrong}
-              />
+              {myReaction && myReaction !== 'heart' ? (
+                <Text style={styles.reactionEmoji}>{getReaction(myReaction)?.emoji}</Text>
+              ) : (
+                <Ionicons
+                  name={post.userLiked ? 'heart' : 'heart-outline'}
+                  size={28}
+                  color={post.userLiked ? colors.danger : colors.textStrong}
+                />
+              )}
             </Animated.View>
           </TouchableOpacity>
           <TouchableOpacity style={styles.iconBtn} onPress={handleToggleCommentsAnimated} activeOpacity={0.7}>
@@ -1022,13 +1054,16 @@ export default function PostCard({
           onPress={() => setLikesVisible(true)}
           activeOpacity={0.7}
           hitSlop={{ top: 6, bottom: 6, left: 0, right: 12 }}
-          accessibilityHint="Mostra quem curtiu"
+          accessibilityHint="Mostra quem reagiu"
         >
-          <Text style={styles.likesCount}>
-            {hideCounts
-              ? 'Ver quem curtiu'
-              : `${post.likes_count} ${post.likes_count === 1 ? 'curtida' : 'curtidas'}`}
-          </Text>
+          <View style={styles.reactionSummary}>
+            {topReactions(post).map((k) => (
+              <Text key={k} style={styles.summaryEmoji}>{getReaction(k)?.emoji}</Text>
+            ))}
+            <Text style={styles.likesCount}>
+              {hideCounts ? 'Ver quem reagiu' : reactionsLabel(post)}
+            </Text>
+          </View>
         </TouchableOpacity>
 
         <PlateSummary groups={foodGroups} />
@@ -1133,6 +1168,14 @@ export default function PostCard({
       </View>
 
       {/* ── Quem curtiu ───────────────────────────────────────────────── */}
+      <ReactionPicker
+        visible={!!pickerAnchor}
+        anchor={pickerAnchor}
+        current={myReaction}
+        onPick={handlePickReaction}
+        onClose={() => setPickerAnchor(null)}
+      />
+
       <LikesListModal
         visible={likesVisible}
         postId={post.id}
@@ -1198,7 +1241,10 @@ const makeStyles = (colors) => StyleSheet.create({
   interactions:        { flexDirection: 'row', gap: 6, marginBottom: 8, alignItems: 'center' },
   iconBtn:             { padding: 4 },
   saveBtn:             { marginLeft: 'auto' },
-  likesCount:          { fontFamily: FONTS.bold, fontSize: 13, color: colors.textStrong, marginBottom: 4 },
+  likesCount:          { fontFamily: FONTS.bold, fontSize: 13, color: colors.textStrong },
+  reactionSummary:     { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 },
+  summaryEmoji:        { fontSize: 14 },
+  reactionEmoji:       { fontSize: 26, lineHeight: 32 },
   caption:             { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, lineHeight: 18, marginBottom: 4 },
   captionUser:         { fontFamily: FONTS.bold, color: colors.textStrong },
   viewCommentsLink:    { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginTop: 2 },
