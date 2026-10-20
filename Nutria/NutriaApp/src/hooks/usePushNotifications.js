@@ -91,10 +91,7 @@ async function handleNotificationTap(data) {
       break;
     }
     case 'goals':
-      navigateFromNotification('MainApp', {
-        screen: 'TabsRoot',
-        params: { switchTab: 'profile', profileTab: 'goals', switchNonce: Date.now() },
-      });
+      navigateFromNotification('MainApp', { screen: 'Goals' });
       break;
     case 'streak':
     default:
