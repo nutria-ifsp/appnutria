@@ -60,6 +60,24 @@ function CommentItem({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const isOwn = comment.profiles?.id === currentUserId || comment.user_id === currentUserId;
+
+  // A lixeira só aparece depois de segurar o toque no próprio comentário, e some sozinha
+  // depois de alguns segundos (ou ao tocar nela) — evita excluir sem querer.
+  const [showDelete, setShowDelete] = useState(false);
+  const hideTimer = useRef(null);
+  useEffect(() => () => clearTimeout(hideTimer.current), []);
+  const revealDelete = useCallback(() => {
+    if (!isOwn) return;
+    setShowDelete(true);
+    clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setShowDelete(false), 4000);
+  }, [isOwn]);
+  const handleDelete = useCallback(() => {
+    clearTimeout(hideTimer.current);
+    setShowDelete(false);
+    onDelete(comment.id);
+  }, [onDelete, comment.id]);
+
   return (
     <View style={[styles.commentRow, isReply && styles.commentRowReply]}>
       <TouchableOpacity onPress={() => onProfilePress?.(comment.profiles?.id)} activeOpacity={0.8}>
@@ -68,8 +86,13 @@ function CommentItem({
           style={isReply ? styles.commentAvatarReply : styles.commentAvatar}
         />
       </TouchableOpacity>
-      <View style={[styles.commentBody, { flex: 1 }, highlighted && styles.commentHighlight]}>
-        <TouchableOpacity onPress={() => onProfilePress?.(comment.profiles?.id)}>
+      <Pressable
+        style={[styles.commentBody, { flex: 1 }, highlighted && styles.commentHighlight]}
+        onLongPress={isOwn ? revealDelete : undefined}
+        delayLongPress={350}
+        accessibilityHint={isOwn ? 'Segure para mostrar a opção de excluir' : undefined}
+      >
+        <TouchableOpacity onPress={() => onProfilePress?.(comment.profiles?.id)} onLongPress={isOwn ? revealDelete : undefined} delayLongPress={350}>
           <Text style={styles.commentUsername}>
             {comment.profiles?.username ?? 'usuário'}
           </Text>
@@ -79,19 +102,22 @@ function CommentItem({
         </Text>
         <TouchableOpacity
           onPress={() => onReply(comment)}
+          onLongPress={isOwn ? revealDelete : undefined}
+          delayLongPress={350}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 12 }}
           style={styles.replyLinkBtn}
         >
           <Text style={styles.replyLink}>Responder</Text>
         </TouchableOpacity>
-      </View>
-      {isOwn && (
+      </Pressable>
+      {isOwn && showDelete && (
         <TouchableOpacity
-          onPress={() => onDelete(comment.id)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          style={{ paddingLeft: 8 }}
+          onPress={handleDelete}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          style={styles.commentDeleteBtn}
+          accessibilityLabel="Excluir comentário"
         >
-          <Ionicons name="trash-outline" size={15} color="#CCC" />
+          <Ionicons name="trash-outline" size={18} color={colors.danger} />
         </TouchableOpacity>
       )}
       <TouchableOpacity
@@ -1170,6 +1196,7 @@ const makeStyles = (colors) => StyleSheet.create({
   replyBar:            { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.lightGray },
   replyBarText:        { flex: 1, fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle },
   replyBarUser:        { fontFamily: FONTS.bold, color: colors.textStrong },
+  commentDeleteBtn:    { paddingLeft: 4 },
   commentLikeBtn:      { alignItems: 'center', minWidth: 24, paddingLeft: 4 },
   commentLikeCount:    { fontFamily: FONTS.medium, fontSize: 11, color: colors.textSubtitle, marginTop: 1 },
   commentInputRow:     { flexDirection: 'row', alignItems: 'center', marginTop: 8, borderTopWidth: 1, borderTopColor: colors.lightGray, paddingTop: 10, gap: 8 },
