@@ -22,6 +22,7 @@ import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility
 import StreakLostPopup from '../../components/StreakLostPopup';
 import SavedPostsGrid from '../../components/SavedPostsGrid';
 import WeeklyPlateGoal from '../../components/WeeklyPlateGoal';
+import { onPostUpdated } from '../../utils/postEvents';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { FONTS, SPACING, RADIUS } from '../../theme';
@@ -357,6 +358,13 @@ export default function ProfileTab({ navigation }) {
         );
       })
       .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'posts',
+        filter: 'user_id=eq.' + uid,
+      }, (payload) => {
+        // Post editado (aqui ou em outro aparelho): atualiza os campos que o perfil usa
+        setUserPosts(prev => prev.map(p => (p.id === payload.new.id ? { ...p, ...payload.new } : p)));
+      })
+      .on('postgres_changes', {
         event: 'DELETE', schema: 'public', table: 'posts',
         filter: 'user_id=eq.' + uid,
       }, (payload) => {
@@ -366,6 +374,12 @@ export default function ProfileTab({ navigation }) {
     profilePostsChannelRef.current = channel;
     return () => supabase.removeChannel(channel);
   }, [session?.user?.id]);
+
+  // Post editado em qualquer tela (feed, detalhe, grupos): o PostCard avisa direto, então a
+  // meta da semana atualiza na hora, mesmo sem trocar de tela nem depender do realtime.
+  useEffect(() => onPostUpdated((updated) => {
+    setUserPosts(prev => prev.map(p => (p.id === updated.id ? { ...p, ...updated } : p)));
+  }), []);
 
   // ── Recarrega ao focar a aba — rede de segurança ──────────────────────────
   useFocusEffect(

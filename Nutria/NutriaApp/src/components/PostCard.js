@@ -28,6 +28,7 @@ import MealTypeChips from './MealTypeChips';
 import FoodGroupChips from './FoodGroupChips';
 import PlateSummary from './PlateSummary';
 import { normalizeGroups } from '../utils/foodGroups';
+import { emitPostUpdated } from '../utils/postEvents';
 import MentionText from './MentionText';
 import LikesListModal from './LikesListModal';
 import { useCountVisibility } from '../hooks/useCountVisibility';
@@ -613,6 +614,13 @@ export default function PostCard({
       setEditedCaption(value ?? '');
       setEditedMealType(newMealType ?? null);
       setEditedFoodGroups(normalizeGroups(newGroups));
+      // Avisa as outras telas (o perfil recalcula a meta da semana com os grupos novos)
+      emitPostUpdated({
+        id: post.id,
+        caption: value,
+        meal_type: newMealType ?? null,
+        food_groups: newGroups?.length ? newGroups : null,
+      });
       setEditVisible(false);
     } catch (err) {
       Alert.alert('Erro ao editar', err.message ?? 'Tente novamente.');
