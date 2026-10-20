@@ -1,0 +1,58 @@
+name: Release de um build
+
+# Cria a Release do GitHub (com o APK) para um build do EAS que JÁ existe.
+# Serve para:
+#   - o job do "EAS Build" estourar o tempo enquanto o build ainda estava na fila;
+#   - guardar um build antigo (ex.: o primeiro APK testado) no histórico de Releases.
+#
+# Como usar: aba Actions > "Release de um build" > Run workflow e cole o id do
+# build (o trecho final da URL: expo.dev/accounts/<conta>/projects/nutria-app/builds/<ID>).
+# O APK precisa ainda estar disponível na Expo (os builds expiram em ~2 semanas).
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: 'Id do build no EAS (por exemplo 69bf893f-b9f2-4097-a1db-3ade134f55bf)'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Criar release do build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      BUILD_ID: ${{ inputs.build_id }}
+    steps:
+      - name: Conferir o secret EXPO_TOKEN
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Secret EXPO_TOKEN não configurado. Veja .github/workflows/README.md"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Buscar os dados do build no EAS
+        run: eas build:view "$BUILD_ID" --json > build.json
+
+      - name: Criar a release no GitHub com o APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/create-release.sh" build.json
