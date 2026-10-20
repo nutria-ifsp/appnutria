@@ -16,6 +16,7 @@ import LottieView from 'lottie-react-native';
 import LIKE_ANIM from '../../assets/animations/like.json';
 import { FONTS } from '../theme';
 import { useTheme } from '../context/ThemeContext';
+import { useSavedPosts } from '../context/SavedPostsContext';
 import { supabase } from '../../supabase';
 import { getPostShareUrl } from '../utils/shareLinks';
 import { getPostImages } from '../utils/postImages';
@@ -331,6 +332,8 @@ export default function PostCard({
   const mealType = editedMealType !== undefined ? editedMealType : (post.meal_type ?? null);
   const meal = getMealType(mealType);
   const navigation = useNavigation();
+  const { isSaved, toggleSave } = useSavedPosts();
+  const saved = isSaved(post.id);
 
   useEffect(() => { setEditedCaption(null); }, [post.caption]);
   useEffect(() => { setEditedMealType(undefined); }, [post.meal_type]);
@@ -343,6 +346,7 @@ export default function PostCard({
   const menuBtnRef   = useRef(null);
   const lastTapRef   = useRef(0);
   const likeAnim     = useRef(new Animated.Value(1)).current;
+  const saveAnim     = useRef(new Animated.Value(1)).current;
   const commentsAnim = useRef(new Animated.Value(0)).current;
   const imageScale   = useRef(new Animated.Value(1)).current;
   const translateX   = useRef(new Animated.Value(0)).current;
@@ -652,6 +656,17 @@ export default function PostCard({
     }).start();
   }, [post.id, onLike, likeAnim]);
 
+  // ── Salvar / remover dos salvos (estado compartilhado, otimista) ───────────
+  const handleSavePress = useCallback(async () => {
+    saveAnim.setValue(0.7);
+    Animated.spring(saveAnim, {
+      toValue: 1, useNativeDriver: true,
+      tension: 200, friction: 5,
+    }).start();
+    const ok = await toggleSave(post.id);
+    if (!ok) Alert.alert('Não foi possível salvar', 'Tente novamente em instantes.');
+  }, [post.id, toggleSave, saveAnim]);
+
   // ── Compartilhar post — link público (deep link com fallback) ─────────────
   const handleShare = useCallback(async () => {
     const url = getPostShareUrl(post.id);
@@ -922,6 +937,22 @@ export default function PostCard({
           <TouchableOpacity style={styles.iconBtn} onPress={handleShare} activeOpacity={0.7}>
             <Ionicons name="paper-plane-outline" size={24} color={colors.textStrong} />
           </TouchableOpacity>
+          {/* Salvar (privado): marcador à direita; ninguém é avisado e não há contador */}
+          <TouchableOpacity
+            style={[styles.iconBtn, styles.saveBtn]}
+            onPress={handleSavePress}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={saved ? 'Remover dos salvos' : 'Salvar post'}
+          >
+            <Animated.View style={{ transform: [{ scale: saveAnim }] }}>
+              <Ionicons
+                name={saved ? 'bookmark' : 'bookmark-outline'}
+                size={25}
+                color={saved ? colors.primary : colors.textStrong}
+              />
+            </Animated.View>
+          </TouchableOpacity>
         </View>
 
         <Text style={styles.likesCount}>
@@ -1081,6 +1112,7 @@ const makeStyles = (colors) => StyleSheet.create({
   footer:              { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 },
   interactions:        { flexDirection: 'row', gap: 6, marginBottom: 8, alignItems: 'center' },
   iconBtn:             { padding: 4 },
+  saveBtn:             { marginLeft: 'auto' },
   likesCount:          { fontFamily: FONTS.bold, fontSize: 13, color: colors.textStrong, marginBottom: 4 },
   caption:             { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, lineHeight: 18, marginBottom: 4 },
   captionUser:         { fontFamily: FONTS.bold, color: colors.textStrong },

@@ -123,3 +123,11 @@ senão publicar falha com "column meal_type does not exist".
    o aviso de resposta não recebe também o de menção nem o de "comentou no seu post".
 
 O app novo lê `parent_id` ao buscar comentários: **rode a migration antes** de usar essa versão.
+
+## Posts salvos
+
+Rode `migrations/0009_saved_posts.sql` no SQL Editor: cria `saved_posts` (usuário + post, `ON DELETE CASCADE`
+no post) com RLS — cada usuário lê, cria e apaga **só os próprios** salvos. Salvar é privado: sem notificação
+e sem contador. Não há Edge Function nova.
+
+O app novo consulta `saved_posts` ao abrir: **rode a migration antes** de usar essa versão.

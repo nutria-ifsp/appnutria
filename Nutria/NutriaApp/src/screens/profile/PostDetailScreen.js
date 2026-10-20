@@ -120,7 +120,20 @@ export default function PostDetailScreen({ route, navigation }) {
     );
   }
 
-  if (!post) return null;
+  // Post excluído (ou link antigo, notificação, item salvo): em vez de uma tela em
+  // branco sem saída, mostra o aviso com o botão de voltar.
+  if (!post) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+        <HeaderBar onBack={() => navigation.goBack()} />
+        <View style={styles.loader}>
+          <Ionicons name="image-outline" size={48} color={colors.textSubtitle} />
+          <Text style={styles.missingTitle}>Este post não está mais disponível</Text>
+          <Text style={styles.missingText}>Ele pode ter sido excluído pelo autor.</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
@@ -157,4 +170,6 @@ const makeStyles = (colors) => StyleSheet.create({
   loader:     { flex: 1, justifyContent: 'center', alignItems: 'center' },
   headerBar:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
   headerTitle:{ fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
+  missingTitle:{ fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong, marginTop: 12, textAlign: 'center' },
+  missingText: { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginTop: 4, textAlign: 'center' },
 });

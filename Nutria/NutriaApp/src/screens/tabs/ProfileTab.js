@@ -19,6 +19,7 @@ import { useFollows } from '../../hooks/useFollows';
 import { useStreakValidation } from '../../hooks/useStreakValidation';
 import { useAdmin } from '../../hooks/useAdmin';
 import StreakLostPopup from '../../components/StreakLostPopup';
+import SavedPostsGrid from '../../components/SavedPostsGrid';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { FONTS, SPACING, RADIUS } from '../../theme';
@@ -42,6 +43,36 @@ function PostGridItem({ post, onPress }) {
     >
       <Image source={{ uri: post.image_url }} style={gridStyles.img} resizeMode="cover" />
     </TouchableOpacity>
+  );
+}
+
+// ── Abas da grade: Postagens | Salvos (Salvos só existe no próprio perfil) ────
+function ProfileGridTabs({ value, onChange }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const tabs = [
+    { key: 'posts', label: 'Postagens', icon: 'grid-outline',     iconActive: 'grid' },
+    { key: 'saved', label: 'Salvos',    icon: 'bookmark-outline', iconActive: 'bookmark' },
+  ];
+  return (
+    <View style={styles.gridTabs}>
+      {tabs.map(t => {
+        const active = value === t.key;
+        return (
+          <TouchableOpacity
+            key={t.key}
+            style={[styles.gridTab, active && styles.gridTabActive]}
+            onPress={() => onChange(t.key)}
+            activeOpacity={0.8}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+          >
+            <Ionicons name={active ? t.iconActive : t.icon} size={18} color={active ? colors.primary : colors.textSubtitle} />
+            <Text style={[styles.gridTabText, active && styles.gridTabTextActive]}>{t.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
   );
 }
 
@@ -278,7 +309,22 @@ export default function ProfileTab({ navigation }) {
   const [followCounts, setFollowCounts] = useState({ followers: 0, following: 0 });
   const [postsLoading, setPostsLoading] = useState(true);
   const [menuOpen,     setMenuOpen]     = useState(false);
+  const [gridTab,      setGridTab]      = useState('posts');   // 'posts' | 'saved'
+  const [loadMoreTick, setLoadMoreTick] = useState(0);        // pede mais itens aos "Salvos"
+  const lastLoadMoreAt = useRef(0);
   const profilePostsChannelRef = useRef(null);
+
+  // Perto do fim da rolagem, na aba Salvos: pede a próxima página (no máx. 1 pedido a cada 0,6 s)
+  const handleScroll = useCallback((e) => {
+    if (gridTab !== 'saved') return;
+    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+    const nearEnd = layoutMeasurement.height + contentOffset.y >= contentSize.height - 400;
+    const now = Date.now();
+    if (nearEnd && now - lastLoadMoreAt.current > 600) {
+      lastLoadMoreAt.current = now;
+      setLoadMoreTick(t => t + 1);
+    }
+  }, [gridTab]);
 
   useEffect(() => {
     if (!session?.user?.id) return;
@@ -437,6 +483,8 @@ export default function ProfileTab({ navigation }) {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 100 }}
+        onScroll={handleScroll}
+        scrollEventThrottle={200}
       >
         {/* ── Header com hambúrguer ─────────────────────────────────────── */}
         <View style={styles.topBar}>
@@ -493,10 +541,12 @@ export default function ProfileTab({ navigation }) {
 
 
 
-        {/* ── Grid de posts ─────────────────────────────────────────────── */}
-        <Text style={styles.sectionTitle}>Minhas Postagens</Text>
+        {/* ── Grid de posts / salvos ────────────────────────────────────── */}
+        <ProfileGridTabs value={gridTab} onChange={setGridTab} />
 
-        {postsLoading ? (
+        {gridTab === 'saved' ? (
+          <SavedPostsGrid navigation={navigation} userId={session?.user?.id} loadMoreTick={loadMoreTick} />
+        ) : postsLoading ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} />
         ) : userPosts.length === 0 ? (
           <View style={styles.noPostsContainer}>
@@ -568,6 +618,11 @@ const makeStyles = (colors) => StyleSheet.create({
   premiumTitle:  { fontFamily: FONTS.medium, fontSize: 13, color: '#7C3AED' },
 
   sectionTitle:     { fontFamily: FONTS.bold, fontSize: 15, color: colors.textStrong, textAlign: 'center', marginBottom: SPACING.sm },
+  gridTabs:         { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.lightGray, marginBottom: 2 },
+  gridTab:          { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  gridTabActive:    { borderBottomColor: colors.primary },
+  gridTabText:      { fontFamily: FONTS.medium, fontSize: 13, color: colors.textSubtitle },
+  gridTabTextActive:{ fontFamily: FONTS.bold, color: colors.primary },
   noPostsContainer: { alignItems: 'center', paddingVertical: SPACING.xl, gap: 8 },
   noPostsText:      { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle },
 });
