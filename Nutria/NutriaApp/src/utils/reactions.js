@@ -4,6 +4,7 @@
 // `likes`, as reações em `post_reactions` (no máximo uma reação por pessoa e post).
 // Uma pessoa pode curtir e reagir ao mesmo post.
 
+import { Alert } from 'react-native';
 import { supabase } from '../../supabase';
 
 export const REACTIONS = [
@@ -97,6 +98,7 @@ export async function reactOptimistic(post, picked, userId, apply) {
     await persistReaction({ postId: post.id, userId, prev, next });
   } catch (err) {
     console.warn('reaction:', err.message);
+    Alert.alert('Não foi possível reagir', err.message ?? 'Tente novamente em instantes.');
     apply(p => ({ ...p, userReaction: post.userReaction, reactions: post.reactions }));
   }
 }
