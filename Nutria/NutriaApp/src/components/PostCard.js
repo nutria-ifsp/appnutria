@@ -25,6 +25,9 @@ import { applySuggestion } from '../utils/mentions';
 import { groupComments } from '../utils/comments';
 import { getMealType } from '../utils/mealTypes';
 import MealTypeChips from './MealTypeChips';
+import FoodGroupChips from './FoodGroupChips';
+import PlateSummary from './PlateSummary';
+import { normalizeGroups } from '../utils/foodGroups';
 import MentionText from './MentionText';
 import LikesListModal from './LikesListModal';
 import { useCountVisibility } from '../hooks/useCountVisibility';
@@ -241,22 +244,26 @@ function ReportModal({ visible, onClose, onSubmit, submitting }) {
 }
 
 // ── EditCaptionModal — fora do PostCard (regra permanente) ─────────────────────
-function EditCaptionModal({ visible, initialCaption, initialMealType, onClose, onSubmit, submitting }) {
+function EditCaptionModal({ visible, initialCaption, initialMealType, initialFoodGroups, onClose, onSubmit, submitting }) {
   const { colors } = useTheme();
   const reportStyles = useMemo(() => makeReportStyles(colors), [colors]);
   const [text, setText] = useState('');
   const [mealType, setMealType] = useState(null);
+  const [foodGroups, setFoodGroups] = useState([]);
 
-  // Recarrega a legenda e o tipo atuais sempre que o modal é reaberto
+  // Recarrega a legenda, o tipo e os grupos atuais sempre que o modal é reaberto
   useEffect(() => {
     if (visible) {
       setText(initialCaption ?? '');
       setMealType(initialMealType ?? null);
+      setFoodGroups(normalizeGroups(initialFoodGroups));
     }
-  }, [visible, initialCaption, initialMealType]);
+  }, [visible, initialCaption, initialMealType, initialFoodGroups]);
 
   const unchanged =
-    text.trim() === (initialCaption ?? '').trim() && mealType === (initialMealType ?? null);
+    text.trim() === (initialCaption ?? '').trim() &&
+    mealType === (initialMealType ?? null) &&
+    foodGroups.join(',') === normalizeGroups(initialFoodGroups).join(',');
   const suggestions = useMentionSuggestions(text);
 
   return (
@@ -285,6 +292,7 @@ function EditCaptionModal({ visible, initialCaption, initialMealType, onClose, o
             <MentionSuggestions items={suggestions} onSelect={(item) => setText(prev => applySuggestion(prev, item))} />
 
             <MealTypeChips value={mealType} onChange={setMealType} disabled={submitting} contentStyle={{ marginTop: 8 }} />
+            <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={submitting} style={{ marginTop: 10 }} />
 
             <View style={reportStyles.actions}>
               <TouchableOpacity style={reportStyles.cancelBtn} onPress={onClose} disabled={submitting}>
@@ -292,7 +300,7 @@ function EditCaptionModal({ visible, initialCaption, initialMealType, onClose, o
               </TouchableOpacity>
               <TouchableOpacity
                 style={[reportStyles.submitBtn, unchanged && reportStyles.submitBtnDisabled]}
-                onPress={() => onSubmit({ caption: text.trim(), mealType })}
+                onPress={() => onSubmit({ caption: text.trim(), mealType, foodGroups })}
                 disabled={unchanged || submitting}
                 activeOpacity={0.85}
               >
@@ -365,6 +373,9 @@ export default function PostCard({
   const [editedMealType,  setEditedMealType]  = useState(undefined);
   const mealType = editedMealType !== undefined ? editedMealType : (post.meal_type ?? null);
   const meal = getMealType(mealType);
+  // Grupos do prato editados localmente (undefined = ainda vale o do post)
+  const [editedFoodGroups, setEditedFoodGroups] = useState(undefined);
+  const foodGroups = editedFoodGroups !== undefined ? editedFoodGroups : normalizeGroups(post.food_groups);
   const navigation = useNavigation();
   const { isSaved, toggleSave } = useSavedPosts();
   const saved = isSaved(post.id);
@@ -586,7 +597,7 @@ export default function PostCard({
   }, []);
 
   // A trigger do banco reescreve as hashtags do post quando a legenda muda.
-  const handleSubmitEdit = useCallback(async ({ caption: newCaption, mealType: newMealType }) => {
+  const handleSubmitEdit = useCallback(async ({ caption: newCaption, mealType: newMealType, foodGroups: newGroups }) => {
     if (editSubmitting) return;
     setEditSubmitting(true);
     try {
@@ -594,13 +605,14 @@ export default function PostCard({
       // .select() permite detectar update bloqueado por RLS (0 linhas, sem erro)
       const { data, error } = await supabase
         .from('posts')
-        .update({ caption: value, meal_type: newMealType ?? null })
+        .update({ caption: value, meal_type: newMealType ?? null, food_groups: newGroups?.length ? newGroups : null })
         .eq('id', post.id)
         .select('id');
       if (error) throw error;
       if (!data || data.length === 0) throw new Error('Não foi possível editar este post.');
       setEditedCaption(value ?? '');
       setEditedMealType(newMealType ?? null);
+      setEditedFoodGroups(normalizeGroups(newGroups));
       setEditVisible(false);
     } catch (err) {
       Alert.alert('Erro ao editar', err.message ?? 'Tente novamente.');
@@ -1011,6 +1023,8 @@ export default function PostCard({
           </Text>
         </TouchableOpacity>
 
+        <PlateSummary groups={foodGroups} />
+
         {caption ? (
           <Text style={styles.caption}>
             <Text style={styles.captionUser} onPress={() => onProfilePress?.(authorId)}>
@@ -1123,6 +1137,7 @@ export default function PostCard({
         visible={editVisible}
         initialCaption={caption}
         initialMealType={mealType}
+        initialFoodGroups={foodGroups}
         onClose={() => setEditVisible(false)}
         onSubmit={handleSubmitEdit}
         submitting={editSubmitting}

@@ -651,7 +651,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
         if (!member) return;
         const { data: post } = await supabase
           .from('posts')
-          .select('id, image_url, image_urls, meal_type, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
+          .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
           .eq('id', payload.new.id)
           .single();
         if (post) setPosts(prev => prev.some(p => p.id === post.id) ? prev : [post, ...prev]);
@@ -726,7 +726,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
     const memberIds = (memberData ?? []).map(m => m.user_id);
     if (!memberIds.length) { setPosts([]); if (!silent) setLoadFeed(false); return; }
     const { data } = await supabase.from('posts')
-      .select('id, image_url, image_urls, meal_type, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
+      .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
       .in('user_id', memberIds).order('created_at', { ascending: false }).limit(30);
     const postIds = (data ?? []).map(p => p.id);
     const { data: likes } = await supabase.from('likes').select('post_id').eq('user_id', userId).in('post_id', postIds);

@@ -21,6 +21,7 @@ import { useAdmin } from '../../hooks/useAdmin';
 import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility';
 import StreakLostPopup from '../../components/StreakLostPopup';
 import SavedPostsGrid from '../../components/SavedPostsGrid';
+import WeeklyPlateGoal from '../../components/WeeklyPlateGoal';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { FONTS, SPACING, RADIUS } from '../../theme';
@@ -381,7 +382,7 @@ export default function ProfileTab({ navigation }) {
     setPostsLoading(true);
     const { data } = await supabase
       .from('posts')
-      .select('id, image_url, likes_count, created_at')
+      .select('id, image_url, likes_count, created_at, food_groups')
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
     setUserPosts(data ?? []);
@@ -542,6 +543,9 @@ export default function ProfileTab({ navigation }) {
         </View>
 
 
+
+        {/* ── Meta da semana: variedade no prato ───────────────────────── */}
+        <WeeklyPlateGoal posts={userPosts} />
 
         {/* ── Grid de posts / salvos ────────────────────────────────────── */}
         <ProfileGridTabs value={gridTab} onChange={setGridTab} />

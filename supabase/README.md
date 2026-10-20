@@ -148,3 +148,13 @@ Rode `migrations/0011_comments_delete_policy.sql` no SQL Editor: cria a polític
 apagar os **próprios** comentários. A RLS de `comments` foi criada à mão no painel e nunca esteve numa
 migration; sem essa política, o DELETE era barrado em silêncio e o comentário voltava ao recarregar. Não há
 Edge Function nova.
+
+## Prato equilibrado (grupos alimentares)
+
+Rode `migrations/0012_food_groups.sql` no SQL Editor: adiciona `posts.food_groups` (lista dos grupos do prato:
+vegetais, frutas, proteina, carboidrato, gordura_boa, ultraprocessado; sem repetir, validada pela função
+`is_valid_food_groups`). Posts antigos e sem marcação ficam com o campo nulo. A meta da semana é calculada pelo
+app a partir dos posts; não há tabela de progresso e não há Edge Function nova.
+
+O app novo lê `food_groups` junto com os posts: **rode a migration antes** de usar essa versão, senão os feeds
+falham ao carregar (coluna inexistente).
