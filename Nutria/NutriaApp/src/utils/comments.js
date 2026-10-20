@@ -9,6 +9,7 @@
 // `reply_to_user_id` quem foi respondido (é quem recebe a notificação).
 
 import { supabase } from '../../supabase';
+import { emitInteraction } from './goalEvents';
 
 // A relação com profiles é qualificada de propósito: comments tem DUAS chaves para
 // profiles (user_id = autor e reply_to_user_id = respondido) e, sem dizer qual, o
@@ -39,6 +40,7 @@ export async function insertComment({ postId, userId, content, reply }) {
     .select(COMMENT_SELECT)
     .single();
   if (error) { console.warn('insertComment:', error.message); return null; }
+  emitInteraction();
   return data;
 }
 

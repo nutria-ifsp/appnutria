@@ -18,6 +18,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import GoalProgressModal from '../components/GoalProgressModal';
 import GoalsScreen from './GoalsScreen';
+import GoalToast from '../components/GoalToast';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -527,6 +528,7 @@ function TabsRoot({ route }) {
 // ── MainAppScreen ─────────────────────────────────────────────────────────────
 export default function MainAppScreen() {
   return (
+    <View style={{ flex: 1 }}>
     <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       <Stack.Screen name="TabsRoot"      component={TabsRoot} />
       <Stack.Screen name="PublicProfile" component={PublicProfileScreen} />
@@ -557,6 +559,9 @@ export default function MainAppScreen() {
         }}
       />
     </Stack.Navigator>
+    {/* Aviso discreto do avanço da meta "Incentivar", por cima de qualquer tela */}
+    <GoalToast />
+    </View>
   );
 }
 

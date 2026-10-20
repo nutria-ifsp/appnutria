@@ -6,6 +6,7 @@
 
 import { Alert } from 'react-native';
 import { supabase } from '../../supabase';
+import { emitInteraction } from './goalEvents';
 
 export const REACTIONS = [
   { key: 'boa_escolha',   emoji: '💪', label: 'Boa escolha' },
@@ -46,6 +47,7 @@ async function persistLike({ postId, userId, wasLiked }) {
     const { error } = await supabase.from('likes').insert({ post_id: postId, user_id: userId });
     if (error) throw error;
     await supabase.rpc('increment_likes', { post_id: postId });
+    emitInteraction();
   }
 }
 
@@ -81,6 +83,7 @@ async function persistReaction({ postId, userId, prev, next }) {
   } else if (!prev) {
     const { error } = await supabase.from('post_reactions').insert({ post_id: postId, user_id: userId, reaction: next });
     if (error) throw error;
+    emitInteraction();
   } else {
     // .select() mostra se a política deixou atualizar (senão o UPDATE passa em silêncio)
     const { data, error } = await supabase.from('post_reactions')
