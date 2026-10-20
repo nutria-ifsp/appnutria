@@ -17,8 +17,8 @@ import { FONTS } from '../theme';
 const SLOTS = GOAL_GROUPS.map(g => g.key);
 const PLATE = 150;
 const DONE_GREEN = '#379A51';
-const FIRST_POP = 700;   // ms até o primeiro grupo aparecer
-const POP_EVERY = 600;   // ms entre um grupo e o próximo
+const FIRST_POP = 600;   // ms até o primeiro grupo aparecer
+const POP_EVERY = 350;   // ms entre um grupo e o próximo
 
 export default function GoalProgressModal({ data, onClose }) {
   if (!data) return null;
