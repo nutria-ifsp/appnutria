@@ -18,7 +18,7 @@ const SLOTS = GOAL_GROUPS.map(g => g.key);
 const PLATE = 150;
 const DONE_GREEN = '#379A51';
 const FIRST_POP = 350;   // ms até o primeiro grupo aparecer
-const POP_EVERY = 260;   // ms entre o início de um grupo e o do próximo (sobrepostos)
+const POP_EVERY = 350;   // ms entre o início de um grupo e o do próximo (sobrepostos)
 
 export default function GoalProgressModal({ data, onClose }) {
   if (!data) return null;
@@ -39,16 +39,15 @@ function ModalContent({ data, onClose }) {
 
   useEffect(() => {
     // pop curto e com duração fixa (a mola demorava a assentar); os grupos entram sobrepostos
-    const pop = (v, delay) => Animated.sequence([
-      Animated.delay(delay),
-      Animated.timing(v, { toValue: 1, duration: 260, easing: Easing.out(Easing.back(2.2)), useNativeDriver: true }),
-    ]);
+    // o atraso vai na própria animação (nativo): Animated.delay usa timer do JS, que atrasa o
+    // primeiro pop enquanto o modal monta e deixava o 1º intervalo menor que os outros
+    const pop = (v, delay) => Animated.timing(v, { toValue: 1, delay, duration: 260, easing: Easing.out(Easing.back(2.2)), useNativeDriver: true });
     const lastAt = FIRST_POP + Math.max(0, newKeys.length - 1) * POP_EVERY;
     const parts = [
       Animated.timing(backdrop, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.sequence([Animated.delay(60), Animated.spring(card, { toValue: 1, friction: 8, tension: 140, useNativeDriver: true })]),
+      Animated.spring(card, { toValue: 1, delay: 60, friction: 8, tension: 140, useNativeDriver: true }),
       ...newKeys.map((k, i) => pop(pops[k], FIRST_POP + i * POP_EVERY)),
-      Animated.sequence([Animated.delay(lastAt + 200), Animated.timing(footer, { toValue: 1, duration: 300, useNativeDriver: true })]),
+      Animated.timing(footer, { toValue: 1, delay: lastAt + 200, duration: 300, useNativeDriver: true }),
     ];
     if (done && !alreadyDone) parts.push(pop(trophy, lastAt + 150));
     const anim = Animated.parallel(parts);
