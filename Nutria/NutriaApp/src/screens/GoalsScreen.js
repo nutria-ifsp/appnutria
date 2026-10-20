@@ -18,7 +18,7 @@ import RecipePlate from '../components/RecipePlate';
 import RecipeModal from '../components/RecipeModal';
 import RecipeBook from '../components/RecipeBook';
 import { startOfWeek } from '../utils/foodGroups';
-import { goalProgress, getGoalType, fetchEncouraged, DEFAULT_GOAL } from '../utils/weeklyGoals';
+import { goalProgress, fetchEncouraged, DEFAULT_GOAL } from '../utils/weeklyGoals';
 import { INGREDIENT_SLOTS, recipeForWeek, revealedCount, weekKey } from '../utils/recipes';
 import { FONTS, SPACING } from '../theme';
 
@@ -78,7 +78,7 @@ export default function GoalsScreen({ navigation }) {
   const locked = progress.done || alreadySaved;
   const handleChangeGoal = useCallback(() => {
     if (locked) {
-      Alert.alert('Meta concluída!', 'Você já conquistou a receita desta semana. Na segunda-feira você escolhe uma nova meta.');
+      Alert.alert('Meta concluída!', 'Você já conquistou a receita desta semana. Escolha uma nova meta na segunda-feira.');
       return;
     }
     setPickerOpen(true);
@@ -106,7 +106,6 @@ export default function GoalsScreen({ navigation }) {
       ) : (
         <ScrollView ref={scrollRef} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <WeeklyPlateGoal goalKey={goalKey} posts={posts} encouraged={encouraged} onChange={handleChangeGoal} />
-          <Text style={styles.help}>{getGoalType(goalKey).help}</Text>
 
           {/* ── Receita da semana ─────────────────────────────────────── */}
           <Text style={styles.section}>Receita da semana</Text>
@@ -157,7 +156,6 @@ const makeStyles = (colors) => StyleSheet.create({
   header:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
   headerTitle: { fontFamily: FONTS.bold, fontSize: 17, color: colors.textStrong },
   content:     { paddingTop: SPACING.md, paddingBottom: 40 },
-  help:        { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, lineHeight: 18, paddingHorizontal: SPACING.lg, marginBottom: SPACING.md },
   section:     { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong, paddingHorizontal: SPACING.md, marginTop: 8, marginBottom: 10 },
   recipeCard:  { flexDirection: 'row', alignItems: 'center', gap: 16, marginHorizontal: SPACING.md, padding: 14, borderRadius: 14, backgroundColor: colors.lightGray },
   recipeSide:  { flex: 1 },
