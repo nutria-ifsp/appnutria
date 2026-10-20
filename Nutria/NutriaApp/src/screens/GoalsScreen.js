@@ -4,7 +4,7 @@
 // receita da semana — o prato vai sendo montado conforme a meta avança — e a estante com as
 // receitas das semanas concluídas.
 
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -35,6 +35,9 @@ export default function GoalsScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [openRecipe, setOpenRecipe] = useState(null);   // { recipe, unlocked }: receita da semana
+  const scrollRef = useRef(null);
+  const bookY = useRef(0);                              // posição do livro dentro da rolagem
+  const [bookRequest, setBookRequest] = useState(null);  // pede ao livro para abrir a receita da semana
 
   const thisWeek = weekKey();
   const recipe = useMemo(() => recipeForWeek(thisWeek), [thisWeek]);
@@ -101,7 +104,7 @@ export default function GoalsScreen({ navigation }) {
       {loading ? (
         <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
       ) : (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <WeeklyPlateGoal goalKey={goalKey} posts={posts} encouraged={encouraged} onChange={handleChangeGoal} />
           <Text style={styles.help}>{getGoalType(goalKey).help}</Text>
 
@@ -109,7 +112,12 @@ export default function GoalsScreen({ navigation }) {
           <Text style={styles.section}>Receita da semana</Text>
           <TouchableOpacity
             style={styles.recipeCard}
-            onPress={() => setOpenRecipe({ recipe, unlocked: progress.done })}
+            onPress={() => {
+              if (!progress.done) { setOpenRecipe({ recipe, unlocked: false }); return; }
+              // Receita conquistada: desce até o livro e vira para a página dela
+              scrollRef.current?.scrollTo({ y: Math.max(0, bookY.current - 12), animated: true });
+              setTimeout(() => setBookRequest({ key: thisWeek, nonce: Date.now() }), 450);
+            }}
             activeOpacity={0.8}
             accessibilityRole="button"
           >
@@ -126,8 +134,10 @@ export default function GoalsScreen({ navigation }) {
           </TouchableOpacity>
 
           {/* ── Livro de receitas ────────────────────────────────────── */}
-          <Text style={styles.section}>Livro de receitas</Text>
-          <RecipeBook results={results} />
+          <View onLayout={(e) => { bookY.current = e.nativeEvent.layout.y; }}>
+            <Text style={styles.section}>Livro de receitas</Text>
+            <RecipeBook results={results} openRequest={bookRequest} />
+          </View>
         </ScrollView>
       )}
 

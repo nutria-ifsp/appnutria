@@ -9,7 +9,7 @@
 // assets/recipes/ e acrescentar `image: require('../../assets/recipes/<id>.png')` à receita em
 // src/utils/recipes.js. Sem imagem, a página mostra um espaço reservado com o emoji.
 
-import React, { useMemo, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { View, Text, Image, ScrollView, TouchableOpacity, Animated, Easing, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
@@ -17,8 +17,10 @@ import { getGoalType } from '../utils/weeklyGoals';
 import { getRecipe, recipeForWeek } from '../utils/recipes';
 import { FONTS, SPACING } from '../theme';
 
-const BOOK_HEIGHT = 470;
 const PER_PAGE = 6;                 // 2 colunas x 3 linhas por página
+const CELL_H = 112;                 // altura de cada badge com nome e data
+const PAGE_PAD = 14;
+const ARROWS_H = 24;                // faixa das setas, só quando há mais de uma página dupla
 const BADGE = 64;
 const GOLD = '#D9A441';
 
@@ -60,7 +62,8 @@ function Badge({ result, onPress, p, styles }) {
   );
 }
 
-export default function RecipeBook({ results }) {
+// openRequest: { key, nonce } — pede para abrir a receita da semana `key` (a tela rola até o livro antes)
+export default function RecipeBook({ results, openRequest }) {
   const { colors, isDark } = useTheme();
   const p = useMemo(() => paper(isDark), [isDark]);
   const styles = useMemo(() => makeStyles(colors, p), [colors, p]);
@@ -80,6 +83,18 @@ export default function RecipeBook({ results }) {
 
   const opened = results.find(r => r.week_start === openKey) ?? null;
   const spreads = Math.max(1, Math.ceil(results.length / (PER_PAGE * 2)));
+  const bookHeight = PER_PAGE / 2 * CELL_H + PAGE_PAD * 2 + (spreads > 1 ? ARROWS_H : 0);
+
+  // Pedido de fora ("Receita da semana" concluída): vai para a página dupla da receita e abre
+  const handled = useRef(null);
+  useEffect(() => {
+    if (!openRequest || handled.current === openRequest.nonce) return;
+    const idx = results.findIndex(r => r.week_start === openRequest.key);
+    if (idx < 0) return;                       // ainda não chegou da estante; tenta de novo quando chegar
+    handled.current = openRequest.nonce;
+    setSpread(Math.floor(idx / (PER_PAGE * 2)));
+    turn(() => setOpenKey(openRequest.key));
+  }, [openRequest, results, turn]);
   const base = spread * PER_PAGE * 2;
   const leftSlots = Array.from({ length: PER_PAGE }, (_, i) => results[base + i] ?? null);
   const rightSlots = Array.from({ length: PER_PAGE }, (_, i) => results[base + PER_PAGE + i] ?? null);
@@ -97,7 +112,7 @@ export default function RecipeBook({ results }) {
   ];
 
   return (
-    <View style={styles.book}>
+    <View style={[styles.book, { height: bookHeight }]}>
       {/* ── Página da esquerda ───────────────────────────────────────── */}
       <View style={[styles.page, styles.pageLeft]} onLayout={(e) => setPageW(e.nativeEvent.layout.width)}>
         {opened ? (
@@ -128,17 +143,16 @@ export default function RecipeBook({ results }) {
           </>
         ) : (
           <>
-            <Text style={styles.bookTitle}>Meu livro de receitas</Text>
             <View style={styles.grid}>
               {leftSlots.map((r, i) => <Badge key={r?.week_start ?? `l${i}`} result={r} p={p} styles={styles} onPress={(k) => turn(() => setOpenKey(k))} />)}
             </View>
-            <View style={styles.footer}>
+            {spreads > 1 && <View style={styles.footer}>
               {spread > 0 && (
                 <TouchableOpacity onPress={() => turn(() => setSpread(s => s - 1))} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="Página anterior">
                   <Ionicons name="chevron-back" size={20} color={p.inkSoft} />
                 </TouchableOpacity>
               )}
-            </View>
+            </View>}
           </>
         )}
       </View>
@@ -168,17 +182,16 @@ export default function RecipeBook({ results }) {
           </>
         ) : (
           <>
-            <Text style={styles.bookTitle}>{results.length === 0 ? 'Nenhuma receita ainda' : `${results.length} ${results.length === 1 ? 'receita conquistada' : 'receitas conquistadas'}`}</Text>
             <View style={styles.grid}>
               {rightSlots.map((r, i) => <Badge key={r?.week_start ?? `r${i}`} result={r} p={p} styles={styles} onPress={(k) => turn(() => setOpenKey(k))} />)}
             </View>
-            <View style={[styles.footer, { justifyContent: 'flex-end' }]}>
+            {spreads > 1 && <View style={[styles.footer, { justifyContent: 'flex-end' }]}>
               {spread < spreads - 1 && (
                 <TouchableOpacity onPress={() => turn(() => setSpread(s => s + 1))} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="Próxima página">
                   <Ionicons name="chevron-forward" size={20} color={p.inkSoft} />
                 </TouchableOpacity>
               )}
-            </View>
+            </View>}
           </>
         )}
       </Animated.View>
@@ -187,24 +200,23 @@ export default function RecipeBook({ results }) {
 }
 
 const makeStyles = (colors, p) => StyleSheet.create({
-  book:         { flexDirection: 'row', height: BOOK_HEIGHT, marginHorizontal: SPACING.md, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: p.line, backgroundColor: p.page, elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
-  page:         { flex: 1, paddingVertical: 14, paddingHorizontal: 12, backgroundColor: p.page },
+  book:         { flexDirection: 'row', marginHorizontal: SPACING.md, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: p.line, backgroundColor: p.page, elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  page:         { flex: 1, paddingVertical: PAGE_PAD, paddingHorizontal: 12, backgroundColor: p.page },
   pageLeft:     {},
   pageRight:    {},
   spine:        { width: 5, backgroundColor: p.spine },
-  bookTitle:    { fontFamily: FONTS.bold, fontSize: 12, letterSpacing: 0.3, color: p.inkSoft, textAlign: 'center', marginBottom: 8, minHeight: 16 },
   grid:         { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
-  badgeCell:    { width: '50%', height: 118, alignItems: 'center', paddingTop: 2 },
+  badgeCell:    { width: '50%', height: CELL_H, alignItems: 'center', paddingTop: 2 },
   badge:        { width: BADGE, height: BADGE, borderRadius: BADGE / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: p.pageAlt, borderWidth: 3, borderColor: GOLD },
   badgeEmpty:   { borderColor: p.line, borderStyle: 'dashed', backgroundColor: 'transparent' },
   badgeEmoji:   { fontSize: 30 },
   badgeName:    { fontFamily: FONTS.medium, fontSize: 11, lineHeight: 14, color: p.ink, textAlign: 'center', marginTop: 5 },
   badgeDate:    { fontFamily: FONTS.regular, fontSize: 10.5, color: p.inkSoft, marginTop: 1 },
-  footer:       { height: 26, flexDirection: 'row', alignItems: 'center' },
+  footer:       { height: ARROWS_H, flexDirection: 'row', alignItems: 'center' },
   weekTitle:    { fontFamily: FONTS.bold, fontSize: 13.5, lineHeight: 18, color: p.ink },
   goalRow:      { flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginTop: 4 },
   goalText:     { flex: 1, fontFamily: FONTS.regular, fontSize: 12, lineHeight: 16, color: p.inkSoft },
-  art:          { width: '100%', height: 120, borderRadius: 10, marginTop: 12 },
+  art:          { width: '100%', height: 100, borderRadius: 10, marginTop: 12 },
   artPlaceholder: { alignItems: 'center', justifyContent: 'center', backgroundColor: p.pageAlt, borderWidth: 1, borderColor: p.line, borderStyle: 'dashed' },
   artEmoji:     { fontSize: 44 },
   recipeName:   { fontFamily: FONTS.bold, fontSize: 15, lineHeight: 19, color: p.ink, marginTop: 12 },
