@@ -11,10 +11,8 @@ import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import PlateIndicator, { sliceGeometry } from './PlateIndicator';
-import { GOAL_GROUPS } from '../utils/foodGroups';
 import { FONTS } from '../theme';
 
-const SLOTS = GOAL_GROUPS.map(g => g.key);
 const PLATE = 150;
 const DONE_GREEN = '#379A51';
 const FIRST_POP = 550;   // ms até o primeiro grupo aparecer
@@ -29,7 +27,7 @@ export default function GoalProgressModal({ data, onClose }) {
 function ModalContent({ data, onClose }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors, data.done), [colors, data.done]);
-  const { before, after, newKeys, done, alreadyDone } = data;
+  const { before, after, newKeys, done, alreadyDone, items } = data;
 
   const backdrop = useRef(new Animated.Value(0)).current;
   const card = useRef(new Animated.Value(0)).current;
@@ -72,7 +70,7 @@ function ModalContent({ data, onClose }) {
   const title = done
     ? (alreadyDone ? 'Meta da semana já concluída' : 'Meta da semana concluída! 🎉')
     : 'Seu progresso na meta';
-  const footerText = done ? 'Parabéns, você variou o prato em todos os grupos!' : 'Continue assim!';
+  const footerText = done ? `Parabéns! ${data.doneText}` : 'Continue assim!';
 
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
@@ -85,14 +83,14 @@ function ModalContent({ data, onClose }) {
             </Animated.View>
           )}
           <Text style={styles.title}>{title}</Text>
-          <Text style={styles.count}>{after.length} de {GOAL_GROUPS.length} grupos</Text>
+          <Text style={styles.count}>{after.length} de {items.length} {data.unit}</Text>
 
           <View style={styles.body}>
             <View style={{ width: PLATE, height: PLATE }}>
-              <PlateIndicator groups={before} slots={SLOTS} size={PLATE} />
+              <PlateIndicator groups={before} slots={items} size={PLATE} />
               {newKeys.map((k) => {
-                const idx = SLOTS.indexOf(k);
-                const { d, gap } = sliceGeometry(PLATE, SLOTS.length, idx);
+                const idx = items.findIndex(i => i.key === k);
+                const { d, gap } = sliceGeometry(PLATE, items.length, idx);
                 const p = pops[k];
                 return (
                   <Animated.View
@@ -101,7 +99,7 @@ function ModalContent({ data, onClose }) {
                     style={[StyleSheet.absoluteFill, { opacity: p.interpolate({ inputRange: [0, 0.3], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scale: p }] }]}
                   >
                     <Svg width={PLATE} height={PLATE} viewBox={`0 0 ${PLATE} ${PLATE}`}>
-                      <Path d={d} fill={GOAL_GROUPS[idx].color} stroke={colors.surface} strokeWidth={gap} strokeLinejoin="round" />
+                      <Path d={d} fill={items[idx].color} stroke={colors.surface} strokeWidth={gap} strokeLinejoin="round" />
                     </Svg>
                   </Animated.View>
                 );
@@ -109,7 +107,7 @@ function ModalContent({ data, onClose }) {
             </View>
 
             <View style={styles.legend}>
-              {GOAL_GROUPS.map((g) => {
+              {items.map((g) => {
                 const wasOn = before.includes(g.key);
                 const p = pops[g.key];
                 return (
@@ -118,8 +116,8 @@ function ModalContent({ data, onClose }) {
                       {p && <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: g.color, opacity: p }]} />}
                     </View>
                     <View style={styles.nameBox}>
-                      <Text style={[styles.name, wasOn && styles.nameOn]} numberOfLines={1}>{g.short}</Text>
-                      {p && <Animated.Text style={[styles.name, styles.nameOn, styles.nameOver, { opacity: p }]} numberOfLines={1}>{g.short}</Animated.Text>}
+                      <Text style={[styles.name, wasOn && styles.nameOn]} numberOfLines={1}>{g.label}</Text>
+                      {p && <Animated.Text style={[styles.name, styles.nameOn, styles.nameOver, { opacity: p }]} numberOfLines={1}>{g.label}</Animated.Text>}
                     </View>
                     <View style={styles.checkBox}>
                       {wasOn && <Ionicons name="checkmark" size={15} color={g.color} />}
@@ -135,7 +133,7 @@ function ModalContent({ data, onClose }) {
             </View>
           </View>
 
-          {newKeys.length === 0 && <Text style={styles.none}>Nenhum grupo novo desta vez</Text>}
+          {newKeys.length === 0 && !!data.noneText && <Text style={styles.none}>{data.noneText}</Text>}
 
           <Animated.Text style={[styles.footer, { opacity: footer, transform: [{ translateY: footer.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>
             {footerText}
