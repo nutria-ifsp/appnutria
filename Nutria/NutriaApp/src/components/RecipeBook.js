@@ -62,8 +62,9 @@ function Badge({ result, onPress, p, styles }) {
   );
 }
 
-// openRequest: { key, nonce } — pede para abrir a receita da semana `key` (a tela rola até o livro antes)
-export default function RecipeBook({ results, openRequest }) {
+// openRequest: { key, nonce } — pede para abrir a receita da semana `key` (a tela rola até o livro antes).
+// onScrollLock(true/false): avisa quando o dedo está rolando a receita, para a tela de fora não rolar junto.
+export default function RecipeBook({ results, openRequest, onScrollLock }) {
   const { colors, isDark } = useTheme();
   const p = useMemo(() => paper(isDark), [isDark]);
   const styles = useMemo(() => makeStyles(colors, p), [colors, p]);
@@ -173,7 +174,14 @@ export default function RecipeBook({ results, openRequest }) {
       <Animated.View style={rightStyle}>
         {opened ? (
           <>
-            <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 6 }}>
+            <ScrollView
+              nestedScrollEnabled
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 6 }}
+              onTouchStart={() => onScrollLock?.(true)}
+              onTouchEnd={() => onScrollLock?.(false)}
+              onTouchCancel={() => onScrollLock?.(false)}
+            >
               <Text style={styles.section}>Ingredientes</Text>
               {recipe.ingredients.map(ing => <Text key={ing} style={styles.line}>•  {ing}</Text>)}
               <Text style={styles.section}>Modo de preparo</Text>

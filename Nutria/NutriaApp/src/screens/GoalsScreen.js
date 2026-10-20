@@ -36,6 +36,7 @@ export default function GoalsScreen({ navigation }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [openRecipe, setOpenRecipe] = useState(null);   // { recipe, unlocked }: receita da semana
   const scrollRef = useRef(null);
+  const [scrollLocked, setScrollLocked] = useState(false);   // dedo rolando a receita: a tela não rola junto
   const bookY = useRef(0);                              // posição do livro dentro da rolagem
   const [bookRequest, setBookRequest] = useState(null);  // pede ao livro para abrir a receita da semana
 
@@ -104,7 +105,7 @@ export default function GoalsScreen({ navigation }) {
       {loading ? (
         <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
       ) : (
-        <ScrollView ref={scrollRef} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={scrollRef} scrollEnabled={!scrollLocked} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <WeeklyPlateGoal goalKey={goalKey} posts={posts} encouraged={encouraged} onChange={handleChangeGoal} />
 
           {/* ── Receita da semana ─────────────────────────────────────── */}
@@ -135,7 +136,7 @@ export default function GoalsScreen({ navigation }) {
           {/* ── Livro de receitas ────────────────────────────────────── */}
           <View onLayout={(e) => { bookY.current = e.nativeEvent.layout.y; }}>
             <Text style={styles.section}>Livro de receitas</Text>
-            <RecipeBook results={results} openRequest={bookRequest} />
+            <RecipeBook results={results} openRequest={bookRequest} onScrollLock={setScrollLocked} />
           </View>
         </ScrollView>
       )}
