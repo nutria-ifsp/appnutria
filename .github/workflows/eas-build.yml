@@ -1,13 +1,20 @@
 name: EAS Build
 
-# Gera builds do app nos servidores da Expo (EAS). O workflow só ENFILEIRA o
-# build (--no-wait) e imprime o link; o build em si roda na Expo e não gasta
-# minutos do GitHub Actions. Quando terminar, o APK/AAB fica no link da Expo.
+# Gera builds do app nos servidores da Expo (EAS), ESPERA o build terminar e, no
+# caso do Android, publica o APK como uma Release do GitHub (ver
+# .github/scripts/create-release.sh). Assim cada APK fica guardado, com versão,
+# número do build e lista de mudanças, para qualquer pessoa do repositório baixar
+# em "Releases" (o link da Expo expira em 2 semanas).
 #
 # Como dispara:
 #   - Manual: aba Actions > "EAS Build" > Run workflow (escolhe plataforma e perfil)
 #   - Automático: quando algo entra na main e mexe em Nutria/NutriaApp/**
 #     (gera um build Android "preview", um APK instalável para teste)
+#
+# Atenção: como espera o build, o job gasta minutos do GitHub Actions enquanto o
+# build está na fila da Expo (no plano gratuito a fila pode passar de 90 min).
+# Se o job estourar o tempo, o build continua na Expo: use o workflow
+# "Release de um build" com o id do build para criar a release depois.
 #
 # Pré-requisito: secret EXPO_TOKEN no repositório (ver .github/workflows/README.md).
 on:
@@ -28,7 +35,7 @@ on:
     paths:
       - 'Nutria/NutriaApp/**'
 
-# Evita enfileirar dois builds iguais ao mesmo tempo para a mesma ref
+# Evita rodar dois builds ao mesmo tempo para a mesma ref
 concurrency:
   group: eas-build-${{ github.ref }}
   cancel-in-progress: false
@@ -38,9 +45,12 @@ permissions:
 
 jobs:
   build:
-    name: Enfileirar build no EAS
+    name: Build no EAS e release do APK
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 90 min de fila (pior caso do plano gratuito) + 45 min de build + folga
+    timeout-minutes: 150
+    permissions:
+      contents: write   # criar a Release e anexar o APK
     defaults:
       run:
         working-directory: Nutria/NutriaApp
@@ -77,16 +87,19 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
-      - name: Enfileirar o build
+      # Sem --no-wait: o comando só termina quando o build termina. O pipefail faz
+      # o job falhar se o build falhar (sem ele, o tee esconderia o erro).
+      - name: Gerar o build e esperar terminar
+        id: build
         run: |
+          set -euo pipefail
           eas build \
             --platform "$PLATFORM" \
             --profile "$PROFILE" \
             --non-interactive \
-            --no-wait \
             --json | tee build.json
 
-      - name: Resumo com os links dos builds
+      - name: Resumo dos builds
         if: always()
         run: |
           {
@@ -94,8 +107,15 @@ jobs:
             echo "- Plataforma: \`$PLATFORM\`  ·  Perfil: \`$PROFILE\`  ·  Ref: \`$GITHUB_REF_NAME\`"
             # O JSON do EAS não traz um campo de link pronto: monta a URL com dono/slug/id.
             if [ -s build.json ] && jq -e . build.json > /dev/null 2>&1; then
-              jq -r '.[] | "- \(.platform): https://expo.dev/accounts/\(.app.ownerAccount.name)/projects/\(.app.slug)/builds/\(.id)"' build.json
+              jq -r '.[] | "- \(.platform) · \(.status) · versão \(.appVersion) (build \(.appBuildVersion)): https://expo.dev/accounts/\(.app.ownerAccount.name)/projects/\(.app.slug)/builds/\(.id)"' build.json
             else
               echo "- Não foi possível ler o resultado do build (veja o log do passo anterior ou expo.dev)."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Criar a release no GitHub com o APK
+        if: steps.build.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/create-release.sh" build.json

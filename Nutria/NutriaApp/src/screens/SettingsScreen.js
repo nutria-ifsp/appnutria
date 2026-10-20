@@ -10,7 +10,8 @@ import {
   ScrollView, Switch, Alert, Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Constants from 'expo-constants';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
+import * as Application from 'expo-application';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
@@ -84,8 +85,12 @@ export default function SettingsScreen({ navigation }) {
   const { signOut } = useAuth();
   const { isAdmin } = useAdmin();
 
-  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
-  const userEmail  = session?.user?.email ?? null;
+  // Versão (app.json) + número do build (versionCode, incrementado pelo EAS a cada
+  // build). No Expo Go o nativeBuildVersion seria o do próprio Expo Go, então fica só a versão.
+  const isExpoGo    = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+  const buildNumber = isExpoGo ? null : Application.nativeBuildVersion;
+  const appVersion  = `${Constants.expoConfig?.version ?? '1.0.0'}${buildNumber ? ` (build ${buildNumber})` : ''}`;
+  const userEmail   = session?.user?.email ?? null;
 
   // Preferências de notificação ficam em profiles.notification_prefs (jsonb).
   // Sem a coluna/valor ainda salvo, assume tudo ativado por padrão.
