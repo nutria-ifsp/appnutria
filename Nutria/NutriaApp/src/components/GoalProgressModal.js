@@ -6,7 +6,7 @@
 // uma comemoração em verde.
 
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Modal, View, Text, TouchableOpacity, Pressable, Animated, StyleSheet } from 'react-native';
+import { Modal, View, Text, TouchableOpacity, Pressable, Animated, Easing, StyleSheet } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
@@ -17,8 +17,8 @@ import { FONTS } from '../theme';
 const SLOTS = GOAL_GROUPS.map(g => g.key);
 const PLATE = 150;
 const DONE_GREEN = '#379A51';
-const FIRST_POP = 600;   // ms até o primeiro grupo aparecer
-const POP_EVERY = 350;   // ms entre um grupo e o próximo
+const FIRST_POP = 350;   // ms até o primeiro grupo aparecer
+const POP_EVERY = 160;   // ms entre o início de um grupo e o do próximo (sobrepostos)
 
 export default function GoalProgressModal({ data, onClose }) {
   if (!data) return null;
@@ -38,19 +38,20 @@ function ModalContent({ data, onClose }) {
   const pops = useRef(Object.fromEntries(newKeys.map(k => [k, new Animated.Value(0)]))).current;
 
   useEffect(() => {
-    const spring = (v) => Animated.spring(v, { toValue: 1, friction: 4, tension: 120, useNativeDriver: true });
-    const seq = [
-      Animated.timing(backdrop, { toValue: 1, duration: 200, useNativeDriver: true }),
-      Animated.spring(card, { toValue: 1, friction: 7, tension: 90, useNativeDriver: true }),
-      Animated.delay(FIRST_POP - 450),
+    // pop curto e com duração fixa (a mola demorava a assentar); os grupos entram sobrepostos
+    const pop = (v, delay) => Animated.sequence([
+      Animated.delay(delay),
+      Animated.timing(v, { toValue: 1, duration: 260, easing: Easing.out(Easing.back(2.2)), useNativeDriver: true }),
+    ]);
+    const lastAt = FIRST_POP + Math.max(0, newKeys.length - 1) * POP_EVERY;
+    const parts = [
+      Animated.timing(backdrop, { toValue: 1, duration: 180, useNativeDriver: true }),
+      Animated.sequence([Animated.delay(60), Animated.spring(card, { toValue: 1, friction: 8, tension: 140, useNativeDriver: true })]),
+      ...newKeys.map((k, i) => pop(pops[k], FIRST_POP + i * POP_EVERY)),
+      Animated.sequence([Animated.delay(lastAt + 200), Animated.timing(footer, { toValue: 1, duration: 300, useNativeDriver: true })]),
     ];
-    newKeys.forEach((k, i) => {
-      if (i > 0) seq.push(Animated.delay(POP_EVERY));
-      seq.push(spring(pops[k]));
-    });
-    if (done && !alreadyDone) seq.push(spring(trophy));
-    seq.push(Animated.timing(footer, { toValue: 1, duration: 400, useNativeDriver: true }));
-    const anim = Animated.sequence(seq);
+    if (done && !alreadyDone) parts.push(pop(trophy, lastAt + 150));
+    const anim = Animated.parallel(parts);
     anim.start();
     return () => anim.stop();
   }, [backdrop, card, footer, trophy, pops, newKeys, done, alreadyDone]);
