@@ -202,10 +202,10 @@ lanche e jantar) e `encourage` (curtir, reagir ou comentar em 5 posts de outras 
 As regras de cada meta existem em dois lugares (`src/utils/weeklyGoals.js` e a Edge Function): ao mudar uma, mude
 a outra. **Rode a migration antes** de abrir o app novo, senão trocar de meta falha.
 
-## Estante de receitas
+## Livro de receitas
 
 A tela Metas (aberta pelo perfil ou pela notificação de meta concluída) mostra a receita da semana: o prato vai
-ganhando os ingredientes conforme a meta avança, e a receita completa (com modo de preparo) fica na estante quando a
+ganhando os ingredientes conforme a meta avança, e a receita completa (com modo de preparo) vira uma página do livro quando a
 meta fecha. A receita da semana é escolhida pelo app a partir da data da semana (lista em `src/utils/recipes.js`).
 
 Rode `migrations/0016_weekly_goal_results.sql` no SQL Editor: cria `weekly_goal_results` (uma linha por semana

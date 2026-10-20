@@ -16,29 +16,11 @@ import WeeklyPlateGoal from '../components/WeeklyPlateGoal';
 import GoalPickerModal from '../components/GoalPickerModal';
 import RecipePlate from '../components/RecipePlate';
 import RecipeModal from '../components/RecipeModal';
+import RecipeBook from '../components/RecipeBook';
 import { startOfWeek } from '../utils/foodGroups';
 import { goalProgress, getGoalType, fetchEncouraged, DEFAULT_GOAL } from '../utils/weeklyGoals';
-import { INGREDIENT_SLOTS, getRecipe, recipeForWeek, revealedCount, weekKey } from '../utils/recipes';
+import { INGREDIENT_SLOTS, recipeForWeek, revealedCount, weekKey } from '../utils/recipes';
 import { FONTS, SPACING } from '../theme';
-
-const formatWeek = (key) => {
-  const [, m, d] = key.split('-');
-  return `Semana de ${d}/${m}`;
-};
-
-// Receita já conquistada, na estante
-function ShelfItem({ result, onPress }) {
-  const { colors } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
-  const recipe = getRecipe(result.recipe_id) ?? recipeForWeek(result.week_start);
-  return (
-    <TouchableOpacity style={styles.shelfItem} onPress={() => onPress(recipe)} activeOpacity={0.7} accessibilityRole="button">
-      <RecipePlate recipe={recipe} revealed={INGREDIENT_SLOTS} size={92} />
-      <Text style={styles.shelfName} numberOfLines={2}>{recipe.name}</Text>
-      <Text style={styles.shelfWeek}>{formatWeek(result.week_start)}</Text>
-    </TouchableOpacity>
-  );
-}
 
 export default function GoalsScreen({ navigation }) {
   const { profile, session, updateProfile } = useUser();
@@ -52,7 +34,7 @@ export default function GoalsScreen({ navigation }) {
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [openRecipe, setOpenRecipe] = useState(null);   // { recipe, unlocked }
+  const [openRecipe, setOpenRecipe] = useState(null);   // { recipe, unlocked }: receita da semana
 
   const thisWeek = weekKey();
   const recipe = useMemo(() => recipeForWeek(thisWeek), [thisWeek]);
@@ -143,19 +125,9 @@ export default function GoalsScreen({ navigation }) {
             </View>
           </TouchableOpacity>
 
-          {/* ── Estante ──────────────────────────────────────────────── */}
-          <Text style={styles.section}>Estante de receitas</Text>
-          {results.length === 0 ? (
-            <Text style={styles.empty}>
-              Cada semana de meta concluída guarda uma receita aqui. A primeira pode ser a desta semana!
-            </Text>
-          ) : (
-            <View style={styles.shelf}>
-              {results.map(r => (
-                <ShelfItem key={r.week_start} result={r} onPress={(rec) => setOpenRecipe({ recipe: rec, unlocked: true })} />
-              ))}
-            </View>
-          )}
+          {/* ── Livro de receitas ────────────────────────────────────── */}
+          <Text style={styles.section}>Livro de receitas</Text>
+          <RecipeBook results={results} />
         </ScrollView>
       )}
 
@@ -182,9 +154,4 @@ const makeStyles = (colors) => StyleSheet.create({
   recipeName:  { fontFamily: FONTS.bold, fontSize: 15, color: colors.textStrong },
   recipeCount: { fontFamily: FONTS.medium, fontSize: 12.5, color: colors.primary, marginTop: 4 },
   recipeHint:  { fontFamily: FONTS.regular, fontSize: 12, lineHeight: 17, color: colors.textSubtitle, marginTop: 6 },
-  empty:       { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 19, color: colors.textSubtitle, paddingHorizontal: SPACING.lg },
-  shelf:       { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: SPACING.md, gap: 14 },
-  shelfItem:   { width: 104, alignItems: 'center' },
-  shelfName:   { fontFamily: FONTS.medium, fontSize: 12, color: colors.textStrong, textAlign: 'center', marginTop: 6 },
-  shelfWeek:   { fontFamily: FONTS.regular, fontSize: 11, color: colors.textSubtitle, marginTop: 1 },
 });
