@@ -25,7 +25,7 @@ import { supabase } from '../../../supabase';
 import PostCard from '../../components/PostCard';
 import { fetchPostComments, insertComment } from '../../utils/comments';
 import { FONTS, SPACING, RADIUS } from '../../theme';
-import { nextReaction, applyReaction, persistReaction, withUserReactions, DEFAULT_REACTION } from '../../utils/reactions';
+import { likeOptimistic, reactOptimistic, withUserState } from '../../utils/reactions';
 
 const DEFAULT_AVATAR    = require('../../../assets/images/avatar-default.png');
 const STREAK_BADGE      = require('../../../assets/images/streak-badge.png');
@@ -730,7 +730,7 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
       .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
       .in('user_id', memberIds).order('created_at', { ascending: false }).limit(30);
     const postIds = (data ?? []).map(p => p.id);
-    setPosts(await withUserReactions(data ?? [], userId));
+    setPosts(await withUserState(data ?? [], userId));
     if (!silent) setLoadFeed(false);
   }, [group.id, userId]);
 
@@ -804,21 +804,20 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
   };
 
   // ── Like ──────────────────────────────────────────────────────────────────
-  const handleLike = useCallback(async (postId, picked) => {
+  const updatePost = useCallback((postId, fn) => {
+    setPosts(list => list.map(p => (p.id === postId ? fn(p) : p)));
+  }, []);
+
+  const handleLike = useCallback((postId) => {
     const post = posts.find(p => p.id === postId);
-    if (!post) return;
-    const prev = post.userReaction ?? (post.userLiked ? DEFAULT_REACTION : null);
-    const next = nextReaction(prev, picked);
-    setPosts(list => list.map(p => (p.id === postId ? { ...p, ...applyReaction(p, next) } : p)));
-    try {
-      await persistReaction({ postId, userId, prev, next });
-    } catch (err) {
-      console.warn('GroupsTab.handleLike:', err.message);
-      setPosts(list => list.map(p => (p.id === postId
-        ? { ...p, userReaction: post.userReaction, userLiked: post.userLiked, likes_count: post.likes_count, reactions: post.reactions }
-        : p)));
-    }
-  }, [posts, userId]);
+    if (post) likeOptimistic(post, userId, fn => updatePost(postId, fn));
+  }, [posts, userId, updatePost]);
+
+  // Reação com significado (💪 😋 🌱), separada da curtida
+  const handleReact = useCallback((postId, picked) => {
+    const post = posts.find(p => p.id === postId);
+    if (post) reactOptimistic(post, picked, userId, fn => updatePost(postId, fn));
+  }, [posts, userId, updatePost]);
 
   const fetchComments = useCallback((postId) => fetchPostComments(postId), []);
 
@@ -940,10 +939,10 @@ function GroupView({ group, userId, navigation, onMembersLoaded, onJoinedGroup, 
       : [];
 
   const renderPost = useCallback(({ item, index }) => (
-    <PostCard post={item} currentUserId={userId} onLike={handleLike}
+    <PostCard post={item} currentUserId={userId} onLike={handleLike} onReact={handleReact}
       onAddComment={addComment} onFetchComments={fetchComments}
       flatListRef={flatListRef} postIndex={index} onProfilePress={handleProfilePress} />
-  ), [userId, handleLike, addComment, fetchComments, handleProfilePress]);
+  ), [userId, handleLike, handleReact, addComment, fetchComments, handleProfilePress]);
 
   return (
     <View style={{ flex: 1 }}>

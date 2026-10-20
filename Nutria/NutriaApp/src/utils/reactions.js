@@ -1,14 +1,12 @@
 // src/utils/reactions.js
 //
-// Reações com significado. Cada pessoa tem no máximo uma reação por post (uma linha em
-// `likes`, com a coluna `reaction`); as curtidas antigas valem como o coração, o padrão.
+// Curtida (coração) e reações com significado são coisas separadas: a curtida fica em
+// `likes`, as reações em `post_reactions` (no máximo uma reação por pessoa e post).
+// Uma pessoa pode curtir e reagir ao mesmo post.
 
 import { supabase } from '../../supabase';
 
-export const DEFAULT_REACTION = 'heart';
-
 export const REACTIONS = [
-  { key: 'heart',         emoji: '❤️', label: 'Curtir' },
   { key: 'boa_escolha',   emoji: '💪', label: 'Boa escolha' },
   { key: 'quero_receita', emoji: '😋', label: 'Quero a receita' },
   { key: 'me_inspirou',   emoji: '🌱', label: 'Me inspirou' },
@@ -16,77 +14,106 @@ export const REACTIONS = [
 
 export const getReaction = (key) => REACTIONS.find(r => r.key === key) ?? null;
 
-// O que acontece ao tocar (picked indefinido: liga/desliga o coração) ou ao escolher uma
-// reação no seletor (escolher a que já está marcada remove). Retorna a reação nova ou null.
-export function nextReaction(current, picked) {
-  if (picked === undefined) return current ? null : DEFAULT_REACTION;
-  return picked === current ? null : picked;
-}
+// Escolher a reação que já está marcada remove; escolher outra troca
+export const nextReaction = (current, picked) => (picked === current ? null : picked);
 
-// Campos do post depois de mudar a reação (para a atualização otimista)
-export function applyReaction(post, next) {
-  const prev = post.userReaction ?? (post.userLiked ? DEFAULT_REACTION : null);
-  const reactions = { ...(post.reactions ?? (post.likes_count > 0 ? { [DEFAULT_REACTION]: post.likes_count } : {})) };
-  if (prev) reactions[prev] = Math.max(0, (reactions[prev] ?? 1) - 1);
-  if (next) reactions[next] = (reactions[next] ?? 0) + 1;
-  for (const k of Object.keys(reactions)) if (!reactions[k]) delete reactions[k];
-  return {
-    userReaction: next,
-    userLiked: !!next,
-    likes_count: Math.max(0, (post.likes_count ?? 0) + (next ? 1 : 0) - (prev ? 1 : 0)),
-    reactions,
-  };
-}
-
-// Reações mais usadas do post, da mais para a menos frequente (até `max` ícones)
+// Reações mais usadas do post, da mais para a menos frequente (até `max`)
 export function topReactions(post, max = 3) {
-  const map = post.reactions ?? {};
-  const entries = Object.entries(map).filter(([k, n]) => n > 0 && getReaction(k));
-  if (entries.length === 0) return post.likes_count > 0 ? [DEFAULT_REACTION] : [];
-  return entries.sort((a, b) => b[1] - a[1]).slice(0, max).map(([k]) => k);
+  return Object.entries(post.reactions ?? {})
+    .filter(([k, n]) => n > 0 && getReaction(k))
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, max)
+    .map(([k]) => k);
 }
 
-// "3 curtidas" quando só há corações; "3 reações" quando há outras
-export function reactionsLabel(post) {
-  const n = post.likes_count ?? 0;
-  const onlyHearts = Object.keys(post.reactions ?? {}).every(k => k === DEFAULT_REACTION);
-  if (onlyHearts) return `${n} ${n === 1 ? 'curtida' : 'curtidas'}`;
-  return `${n} ${n === 1 ? 'reação' : 'reações'}`;
+export const totalReactions = (post) =>
+  Object.entries(post.reactions ?? {}).reduce((sum, [k, n]) => sum + (getReaction(k) ? n : 0), 0);
+
+// ── Curtida ───────────────────────────────────────────────────────────────────
+
+function applyLike(post) {
+  const liked = !!post.userLiked;
+  return { userLiked: !liked, likes_count: Math.max(0, (post.likes_count ?? 0) + (liked ? -1 : 1)) };
 }
 
-// Grava a mudança de `prev` para `next` e ajusta o contador. Lança erro se falhar.
-export async function persistReaction({ postId, userId, prev, next }) {
-  if (prev === next) return;
-  if (!next) {
+async function persistLike({ postId, userId, wasLiked }) {
+  if (wasLiked) {
     const { error } = await supabase.from('likes').delete().eq('post_id', postId).eq('user_id', userId);
     if (error) throw error;
     await supabase.rpc('decrement_likes', { post_id: postId });
-    return;
-  }
-  if (!prev) {
-    const { error } = await supabase.from('likes').insert({ post_id: postId, user_id: userId, reaction: next });
+  } else {
+    const { error } = await supabase.from('likes').insert({ post_id: postId, user_id: userId });
     if (error) throw error;
     await supabase.rpc('increment_likes', { post_id: postId });
-    return;
   }
-  // troca: a contagem não muda; .select() mostra se a política deixou atualizar
-  const { data, error } = await supabase.from('likes')
-    .update({ reaction: next }).eq('post_id', postId).eq('user_id', userId).select('post_id');
-  if (error) throw error;
-  if (!data || data.length === 0) throw new Error('Não foi possível trocar a reação.');
 }
 
-// Reação do usuário em cada post: { [postId]: reaction } (uma consulta só)
-export async function fetchUserReactions(postIds, userId) {
-  if (!userId || !postIds?.length) return {};
-  const { data } = await supabase.from('likes').select('post_id, reaction').eq('user_id', userId).in('post_id', postIds);
-  const map = {};
-  for (const row of data ?? []) map[row.post_id] = row.reaction ?? DEFAULT_REACTION;
-  return map;
+// `apply(fn)` aplica `fn(post) => post` ao post na tela (cada tela guarda os posts do seu jeito).
+// Atualiza na hora e desfaz se a gravação falhar.
+export async function likeOptimistic(post, userId, apply) {
+  const wasLiked = !!post.userLiked;
+  apply(p => ({ ...p, ...applyLike(p) }));
+  try {
+    await persistLike({ postId: post.id, userId, wasLiked });
+  } catch (err) {
+    console.warn('like:', err.message);
+    apply(p => ({ ...p, userLiked: post.userLiked, likes_count: post.likes_count }));
+  }
 }
 
-// Anota userReaction/userLiked em cada post
-export async function withUserReactions(posts, userId) {
-  const map = await fetchUserReactions(posts.map(p => p.id), userId);
-  return posts.map(p => ({ ...p, userReaction: map[p.id] ?? null, userLiked: !!map[p.id] }));
+// ── Reação ────────────────────────────────────────────────────────────────────
+
+function applyReaction(post, next) {
+  const prev = post.userReaction ?? null;
+  const reactions = { ...(post.reactions ?? {}) };
+  if (prev) reactions[prev] = Math.max(0, (reactions[prev] ?? 1) - 1);
+  if (next) reactions[next] = (reactions[next] ?? 0) + 1;
+  for (const k of Object.keys(reactions)) if (!reactions[k]) delete reactions[k];
+  return { userReaction: next, reactions };
+}
+
+async function persistReaction({ postId, userId, prev, next }) {
+  if (prev === next) return;
+  if (!next) {
+    const { error } = await supabase.from('post_reactions').delete().eq('post_id', postId).eq('user_id', userId);
+    if (error) throw error;
+  } else if (!prev) {
+    const { error } = await supabase.from('post_reactions').insert({ post_id: postId, user_id: userId, reaction: next });
+    if (error) throw error;
+  } else {
+    // .select() mostra se a política deixou atualizar (senão o UPDATE passa em silêncio)
+    const { data, error } = await supabase.from('post_reactions')
+      .update({ reaction: next }).eq('post_id', postId).eq('user_id', userId).select('post_id');
+    if (error) throw error;
+    if (!data || data.length === 0) throw new Error('Não foi possível trocar a reação.');
+  }
+}
+
+export async function reactOptimistic(post, picked, userId, apply) {
+  const prev = post.userReaction ?? null;
+  const next = nextReaction(prev, picked);
+  apply(p => ({ ...p, ...applyReaction(p, next) }));
+  try {
+    await persistReaction({ postId: post.id, userId, prev, next });
+  } catch (err) {
+    console.warn('reaction:', err.message);
+    apply(p => ({ ...p, userReaction: post.userReaction, reactions: post.reactions }));
+  }
+}
+
+// ── Estado do usuário nos posts carregados ────────────────────────────────────
+
+// Anota userLiked (curtida) e userReaction (reação) em cada post, em duas consultas
+export async function withUserState(posts, userId) {
+  if (!userId || posts.length === 0) {
+    return posts.map(p => ({ ...p, userLiked: false, userReaction: null }));
+  }
+  const ids = posts.map(p => p.id);
+  const [likes, reactions] = await Promise.all([
+    supabase.from('likes').select('post_id').eq('user_id', userId).in('post_id', ids),
+    supabase.from('post_reactions').select('post_id, reaction').eq('user_id', userId).in('post_id', ids),
+  ]);
+  const liked = new Set((likes.data ?? []).map(l => l.post_id));
+  const reacted = new Map((reactions.data ?? []).map(r => [r.post_id, r.reaction]));
+  return posts.map(p => ({ ...p, userLiked: liked.has(p.id), userReaction: reacted.get(p.id) ?? null }));
 }

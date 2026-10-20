@@ -20,7 +20,7 @@ import { supabase } from '../../../supabase';
 import PostCard from '../../components/PostCard';
 import { fetchPostComments, insertComment } from '../../utils/comments';
 import { FONTS, SPACING } from '../../theme';
-import { nextReaction, applyReaction, persistReaction, withUserReactions, DEFAULT_REACTION } from '../../utils/reactions';
+import { likeOptimistic, reactOptimistic, withUserState } from '../../utils/reactions';
 
 function HeaderBar({ onBack }) {
   const { colors } = useTheme();
@@ -58,26 +58,22 @@ export default function PostDetailScreen({ route, navigation }) {
       .single();
 
     // Reação do usuário logado neste post (se houver)
-    const [withReaction] = data ? await withUserReactions([data], currentUserId) : [];
+    const [withReaction] = data ? await withUserState([data], currentUserId) : [];
     if (withReaction) setPost(withReaction);
     setLoading(false);
   };
 
   // ── Like otimista — atualiza o estado local do post ───────────────────────
-  const handleLike = useCallback(async (postId, picked) => {
-    if (!post) return;
-    const prev = post.userReaction ?? (post.userLiked ? DEFAULT_REACTION : null);
-    const next = nextReaction(prev, picked);
-    setPost(p => (p ? { ...p, ...applyReaction(p, next) } : p));
-    try {
-      await persistReaction({ postId, userId: currentUserId, prev, next });
-    } catch (err) {
-      console.warn('PostDetail.handleLike:', err.message);
-      setPost(p => (p
-        ? { ...p, userReaction: post.userReaction, userLiked: post.userLiked, likes_count: post.likes_count, reactions: post.reactions }
-        : p));
-    }
-  }, [post, currentUserId]);
+  const applyToPost = useCallback((fn) => setPost(p => (p ? fn(p) : p)), []);
+
+  const handleLike = useCallback(() => {
+    if (post) likeOptimistic(post, currentUserId, applyToPost);
+  }, [post, currentUserId, applyToPost]);
+
+  // Reação com significado (💪 😋 🌱), separada da curtida
+  const handleReact = useCallback((postId, picked) => {
+    if (post) reactOptimistic(post, picked, currentUserId, applyToPost);
+  }, [post, currentUserId, applyToPost]);
 
   // ── Busca comentários ─────────────────────────────────────────────────────
   const fetchComments = useCallback((postId) => fetchPostComments(postId), []);
@@ -145,6 +141,7 @@ export default function PostDetailScreen({ route, navigation }) {
             currentUserId={currentUserId}
             currentUserAvatar={profile?.avatar_url}
             onLike={handleLike}
+            onReact={handleReact}
             onAddComment={addComment}
             onFetchComments={fetchComments}
             onProfilePress={handleProfilePress}

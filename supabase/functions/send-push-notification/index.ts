@@ -20,7 +20,7 @@ const supabase = createClient(
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
-type NotificationType = "like" | "comment_like" | "comment" | "reply" | "mention" | "follow" | "group_message" | "goal_completed";
+type NotificationType = "like" | "comment_like" | "comment" | "reply" | "mention" | "follow" | "group_message" | "goal_completed" | "reaction";
 
 // Texto do push por reação ("reagiu com 💪 ao seu post")
 const REACTION_LABELS: Record<string, string> = {
@@ -152,14 +152,32 @@ async function saveNotification(job: Job): Promise<{ id: string | null; duplicat
 async function buildNotificationJobs(table: string, record: any, op: string): Promise<Job[]> {
   switch (table) {
     case "likes": {
-      const reaction: string = record.reaction ?? "heart";
+      const { data: post } = await supabase
+        .from("posts")
+        .select("user_id")
+        .eq("id", record.post_id)
+        .maybeSingle();
+      if (!post || post.user_id === record.user_id) return [];
 
+      const actorName = await getUsername(record.user_id);
+      return [{
+        recipientId: post.user_id,
+        prefKey: "likes",
+        title: "Nutria",
+        body: `@${actorName} curtiu seu post`,
+        data: { type: "post", postId: record.post_id },
+        notification: { type: "like", actorId: record.user_id, postId: record.post_id },
+        dedupe: true,
+      }];
+    }
+
+    case "post_reactions": {
       // Troca de reação: só atualiza o aviso que já existe (sem novo push)
       if (op === "UPDATE") {
         await supabase
           .from("notifications")
-          .update({ content: reaction })
-          .eq("type", "like")
+          .update({ content: record.reaction })
+          .eq("type", "reaction")
           .eq("actor_id", record.user_id)
           .eq("post_id", record.post_id);
         return [];
@@ -175,14 +193,12 @@ async function buildNotificationJobs(table: string, record: any, op: string): Pr
       const actorName = await getUsername(record.user_id);
       return [{
         recipientId: post.user_id,
-        prefKey: "likes",
+        prefKey: "likes",   // mesma preferência das curtidas
         title: "Nutria",
-        body: reaction === "heart"
-          ? `@${actorName} curtiu seu post`
-          : `@${actorName} reagiu ${REACTION_LABELS[reaction] ?? "com ❤️"} ao seu post`,
+        body: `@${actorName} reagiu ${REACTION_LABELS[record.reaction] ?? "com 💚"} ao seu post`,
         data: { type: "post", postId: record.post_id },
         // content guarda o tipo da reação (o app monta o texto a partir dele)
-        notification: { type: "like", actorId: record.user_id, postId: record.post_id, content: reaction },
+        notification: { type: "reaction", actorId: record.user_id, postId: record.post_id, content: record.reaction },
         dedupe: true,
       }];
     }

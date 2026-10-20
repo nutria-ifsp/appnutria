@@ -7,7 +7,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { supabase } from '../../supabase';
 import { fetchPostComments, insertComment } from '../utils/comments';
-import { nextReaction, applyReaction, persistReaction, withUserReactions, DEFAULT_REACTION } from '../utils/reactions';
+import { likeOptimistic, reactOptimistic, withUserState } from '../utils/reactions';
 
 const PAGE_SIZE = 10;
 
@@ -142,23 +142,20 @@ export function useFeed(currentUserId) {
   }, [page, loadingMore, hasMore, currentUserId]);
 
   // ── Like / Unlike com atualização otimista ────────────────────────────────
-  const toggleLike = useCallback(async (postId, picked) => {
+  const updatePost = useCallback((postId, fn) => {
+    setPosts(list => list.map(p => (p.id === postId ? fn(p) : p)));
+  }, []);
+
+  const toggleLike = useCallback((postId) => {
     const post = posts.find(p => p.id === postId);
-    if (!post) return;
+    if (post) likeOptimistic(post, currentUserId, fn => updatePost(postId, fn));
+  }, [posts, currentUserId, updatePost]);
 
-    const prev = post.userReaction ?? (post.userLiked ? DEFAULT_REACTION : null);
-    const next = nextReaction(prev, picked);
-    setPosts(list => list.map(p => (p.id === postId ? { ...p, ...applyReaction(p, next) } : p)));
-
-    try {
-      await persistReaction({ postId, userId: currentUserId, prev, next });
-    } catch (err) {
-      console.warn('useFeed.toggleLike:', err.message);
-      setPosts(list => list.map(p => (p.id === postId
-        ? { ...p, userReaction: post.userReaction, userLiked: post.userLiked, likes_count: post.likes_count, reactions: post.reactions }
-        : p)));
-    }
-  }, [posts, currentUserId]);
+  // Reação com significado (💪 😋 🌱), separada da curtida
+  const react = useCallback((postId, picked) => {
+    const post = posts.find(p => p.id === postId);
+    if (post) reactOptimistic(post, picked, currentUserId, fn => updatePost(postId, fn));
+  }, [posts, currentUserId, updatePost]);
 
   // ── BUG 2 CORRIGIDO: Comentários com Supabase Realtime ────────────────────
   //
@@ -251,6 +248,7 @@ export function useFeed(currentUserId) {
     posts, setPosts, loading, loadingMore, hasMore,
     fetchPosts, fetchMore,
     toggleLike,
+    react,
     fetchComments,
     subscribeToComments,
     unsubscribeFromComments,
@@ -293,5 +291,5 @@ async function enrichWithCorrectedStreaks(posts) {
 
 // ── Helper: anota userLiked em cada post ──────────────────────────────────────
 async function enrichWithUserLikes(posts, userId) {
-  return withUserReactions(posts, userId);
+  return withUserState(posts, userId);
 }

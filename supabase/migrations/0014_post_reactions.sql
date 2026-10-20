@@ -2,36 +2,60 @@
 --
 -- Cole e rode isto no SQL Editor do Supabase.
 --
--- Reações com significado: além do coração, "boa escolha", "quero a receita" e "me inspirou".
--- A tabela likes ganha o tipo da reação; as curtidas que já existem viram o coração (padrão).
--- Cada pessoa continua com no máximo uma linha por post (trocar a reação = atualizar a linha).
+-- Reações com significado, SEPARADAS da curtida: o coração (tabela likes) continua como está e
+-- as reações "boa escolha 💪", "quero a receita 😋" e "me inspirou 🌱" ficam numa tabela própria.
+-- Uma pessoa pode curtir E reagir ao mesmo post; reação, só uma por post (trocar = atualizar).
 --
---   * likes.reaction: heart | boa_escolha | quero_receita | me_inspirou.
---   * likes_update_own: política que deixa a pessoa trocar a PRÓPRIA reação (sem ela o UPDATE
---     seria barrado em silêncio, como aconteceu com a exclusão de comentários).
---   * posts.reactions: resumo { "heart": 3, "me_inspirou": 1 } mantido por trigger, para os feeds
---     mostrarem os ícones mais usados sem consultar todas as curtidas.
---   * O push passa a disparar também quando a reação muda (a função atualiza o texto do aviso
---     já existente, sem enviar outro push).
+--   * post_reactions: uma linha por pessoa e post, com a reação (RLS: todos leem, cada um mexe
+--     só nas próprias).
+--   * posts.reactions: resumo { "boa_escolha": 2, "me_inspirou": 1 } mantido por trigger, para os
+--     feeds mostrarem as reações mais usadas sem consultar a tabela inteira.
+--   * notifications.type aceita 'reaction'; o push usa a preferência "Curtidas".
 --
 -- ORDEM: faça o deploy da Edge Function send-push-notification ANTES de rodar este arquivo.
+--
+-- Este arquivo também desfaz a primeira versão desta migration (reação dentro de likes), caso ela
+-- já tenha sido rodada: pode rodar de qualquer jeito, nada se perde (likes volta a ser só curtida).
 
--- Tipo da reação
-alter table public.likes add column if not exists reaction text not null default 'heart';
-
-alter table public.likes drop constraint if exists likes_reaction_check;
-alter table public.likes
-  add constraint likes_reaction_check
-  check (reaction in ('heart', 'boa_escolha', 'quero_receita', 'me_inspirou'));
-
--- Trocar a própria reação
+-- ── Limpeza da primeira versão (reação dentro de likes) ─────────────────────────────────────
+drop trigger if exists "likes_reaction_notify_push" on public.likes;
+drop trigger if exists likes_refresh_reactions on public.likes;
+drop function if exists public.likes_refresh_reactions();
 drop policy if exists "likes_update_own" on public.likes;
-create policy "likes_update_own" on public.likes
-  for update to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+alter table public.likes drop constraint if exists likes_reaction_check;
+alter table public.likes drop column if exists reaction;
 
--- Resumo por post
+-- ── Reações ──────────────────────────────────────────────────────────────────────────────────
+create table if not exists public.post_reactions (
+  post_id    bigint      not null references public.posts(id) on delete cascade,
+  user_id    uuid        not null references auth.users(id)   on delete cascade,
+  reaction   text        not null,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id),
+  constraint post_reactions_reaction_check check (reaction in ('boa_escolha', 'quero_receita', 'me_inspirou'))
+);
+
+create index if not exists post_reactions_post_idx on public.post_reactions (post_id);
+
+alter table public.post_reactions enable row level security;
+
+drop policy if exists "post_reactions_select" on public.post_reactions;
+create policy "post_reactions_select" on public.post_reactions
+  for select to authenticated using (true);
+
+drop policy if exists "post_reactions_insert_own" on public.post_reactions;
+create policy "post_reactions_insert_own" on public.post_reactions
+  for insert to authenticated with check (auth.uid() = user_id);
+
+drop policy if exists "post_reactions_update_own" on public.post_reactions;
+create policy "post_reactions_update_own" on public.post_reactions
+  for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "post_reactions_delete_own" on public.post_reactions;
+create policy "post_reactions_delete_own" on public.post_reactions
+  for delete to authenticated using (auth.uid() = user_id);
+
+-- ── Resumo por post ──────────────────────────────────────────────────────────────────────────
 alter table public.posts add column if not exists reactions jsonb not null default '{}'::jsonb;
 
 create or replace function public.refresh_post_reactions(p_post_id bigint)
@@ -43,12 +67,12 @@ as $$
   update public.posts
   set reactions = coalesce(
     (select jsonb_object_agg(reaction, c)
-       from (select reaction, count(*) as c from public.likes where post_id = p_post_id group by reaction) t),
+       from (select reaction, count(*) as c from public.post_reactions where post_id = p_post_id group by reaction) t),
     '{}'::jsonb)
   where id = p_post_id;
 $$;
 
-create or replace function public.likes_refresh_reactions()
+create or replace function public.post_reactions_refresh()
 returns trigger
 language plpgsql
 security definer
@@ -65,23 +89,29 @@ begin
 end;
 $$;
 
-drop trigger if exists likes_refresh_reactions on public.likes;
-create trigger likes_refresh_reactions
-  after insert or update of reaction or delete on public.likes
-  for each row execute function public.likes_refresh_reactions();
+drop trigger if exists post_reactions_refresh on public.post_reactions;
+create trigger post_reactions_refresh
+  after insert or update of reaction or delete on public.post_reactions
+  for each row execute function public.post_reactions_refresh();
 
--- Posts que já têm curtidas: o resumo começa com os corações
-update public.posts p
-set reactions = coalesce(
-  (select jsonb_object_agg(reaction, c)
-     from (select reaction, count(*) as c from public.likes l where l.post_id = p.id group by reaction) t),
-  '{}'::jsonb)
-where exists (select 1 from public.likes l where l.post_id = p.id);
+-- Zera o resumo deixado pela primeira versão (que contava corações)
+update public.posts set reactions = '{}'::jsonb where reactions <> '{}'::jsonb;
 
--- Push quando a reação muda (a Edge Function só atualiza o aviso existente)
-drop trigger if exists "likes_reaction_notify_push" on public.likes;
-create trigger "likes_reaction_notify_push"
-  after update of reaction on public.likes
+-- ── Notificação ──────────────────────────────────────────────────────────────────────────────
+alter table public.notifications drop constraint if exists notifications_type_check;
+alter table public.notifications
+  add constraint notifications_type_check
+  check (type in ('like', 'comment_like', 'comment', 'mention', 'follow', 'group_message', 'reply', 'goal_completed', 'reaction'));
+
+-- Novo aviso quando alguém reage; na troca de reação a função só atualiza o aviso existente
+drop trigger if exists "post_reactions_notify_push" on public.post_reactions;
+create trigger "post_reactions_notify_push"
+  after insert on public.post_reactions
+  for each row execute function public.handle_push_notification_trigger();
+
+drop trigger if exists "post_reactions_change_notify_push" on public.post_reactions;
+create trigger "post_reactions_change_notify_push"
+  after update of reaction on public.post_reactions
   for each row
   when (new.reaction is distinct from old.reaction)
   execute function public.handle_push_notification_trigger();

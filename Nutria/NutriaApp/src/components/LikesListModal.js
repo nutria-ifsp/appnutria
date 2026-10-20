@@ -21,7 +21,7 @@ import { getReaction } from '../utils/reactions';
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
 const MAX_LIKERS = 200;
 
-export default function LikesListModal({ visible, postId, onClose, onProfilePress }) {
+export default function LikesListModal({ visible, mode = 'likes', postId, onClose, onProfilePress }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [users,   setUsers]   = useState([]);
@@ -35,8 +35,8 @@ export default function LikesListModal({ visible, postId, onClose, onProfilePres
       setLoading(true);
       setError(false);
       const { data: likes, error: likesErr } = await supabase
-        .from('likes')
-        .select('user_id, reaction')
+        .from(mode === 'reactions' ? 'post_reactions' : 'likes')
+        .select(mode === 'reactions' ? 'user_id, reaction' : 'user_id')
         .eq('post_id', postId)
         .order('created_at', { ascending: false })
         .limit(MAX_LIKERS);
@@ -58,7 +58,7 @@ export default function LikesListModal({ visible, postId, onClose, onProfilePres
       setLoading(false);
     })();
     return () => { alive = false; };
-  }, [visible, postId]);
+  }, [visible, postId, mode]);
 
   const handlePress = useCallback((userId) => {
     onClose();
@@ -69,7 +69,7 @@ export default function LikesListModal({ visible, postId, onClose, onProfilePres
     <TouchableOpacity style={styles.row} onPress={() => handlePress(item.id)} activeOpacity={0.7}>
       <Image source={item.avatar_url ? { uri: item.avatar_url } : DEFAULT_AVATAR} style={styles.avatar} />
       <Text style={styles.username}>@{item.username}</Text>
-      <Text style={styles.reaction}>{getReaction(item.reaction)?.emoji ?? '❤️'}</Text>
+      {mode === 'reactions' && <Text style={styles.reaction}>{getReaction(item.reaction)?.emoji}</Text>}
     </TouchableOpacity>
   ), [styles, handlePress]);
 
@@ -79,13 +79,13 @@ export default function LikesListModal({ visible, postId, onClose, onProfilePres
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.sheet}>
           <View style={styles.handle} />
-          <Text style={styles.title}>Reações</Text>
+          <Text style={styles.title}>{mode === 'reactions' ? 'Reações' : 'Curtidas'}</Text>
           {loading ? (
             <ActivityIndicator color={colors.primary} style={{ marginVertical: 28 }} />
           ) : error ? (
             <Text style={styles.empty}>Não foi possível carregar.</Text>
           ) : users.length === 0 ? (
-            <Text style={styles.empty}>Ninguém reagiu ainda.</Text>
+            <Text style={styles.empty}>{mode === 'reactions' ? 'Ninguém reagiu ainda.' : 'Ninguém curtiu ainda.'}</Text>
           ) : (
             <FlatList
               data={users}

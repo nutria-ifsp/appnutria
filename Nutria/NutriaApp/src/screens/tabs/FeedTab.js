@@ -48,7 +48,7 @@ function EmptyFeed() {
 function FeedPostCard({
   post, index, flatListRef,
   currentUserId, currentUserAvatar,
-  onLike, onAddComment, onFetchComments,
+  onLike, onReact, onAddComment, onFetchComments,
   onSubscribeToComments, onUnsubscribeFromComments,
   onProfilePress, onDeletePost,
 }) {
@@ -58,6 +58,7 @@ function FeedPostCard({
       currentUserId={currentUserId}
       currentUserAvatar={currentUserAvatar}
       onLike={onLike}
+      onReact={onReact}
       onAddComment={onAddComment}
       onFetchComments={onFetchComments}
       onSubscribeToComments={onSubscribeToComments}
@@ -85,7 +86,7 @@ export default function FeedTab({ navigation, feedRef }) {
 
   const {
     posts, setPosts, loading, loadingMore,
-    fetchPosts, fetchMore, toggleLike,
+    fetchPosts, fetchMore, toggleLike, react,
     fetchComments, addComment, prependPost,
     subscribeToComments, unsubscribeFromComments,
   } = useFeed(userId);
@@ -158,6 +159,7 @@ export default function FeedTab({ navigation, feedRef }) {
       currentUserId={userId}
       currentUserAvatar={profile?.avatar_url}
       onLike={toggleLike}
+      onReact={react}
       onAddComment={addComment}
       onFetchComments={fetchComments}
       onSubscribeToComments={subscribeToComments}

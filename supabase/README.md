@@ -174,14 +174,14 @@ A ordem importa: com a função antiga no ar, editar os grupos reenviaria o avis
 
 ## Reações com significado
 
-Além do coração, há "boa escolha 💪", "quero a receita 😋" e "me inspirou 🌱", escolhidas ao segurar o botão de
-curtir. Cada pessoa tem uma reação por post (uma linha em `likes`); as curtidas antigas viram o coração.
+A curtida (coração) continua como sempre, e há três reações separadas: "boa escolha 💪", "quero a receita 😋" e
+"me inspirou 🌱", escolhidas no ícone ao lado do coração. Cada pessoa tem no máximo uma reação por post (tabela
+`post_reactions`) e pode curtir e reagir ao mesmo post.
 
-1. Faça o deploy da Edge Function `send-push-notification` (Verify JWT desligado). Ela passa a dizer
-   "reagiu com 💪 ao seu post" e, quando alguém troca a reação, só atualiza o aviso existente (sem novo push).
-2. Depois rode `migrations/0014_post_reactions.sql` no SQL Editor: adiciona `likes.reaction`, a política
-   `likes_update_own` (trocar a própria reação), o resumo `posts.reactions` mantido por trigger (com preenchimento
-   dos posts que já têm curtidas) e o push na troca de reação.
+1. Faça o deploy da Edge Function `send-push-notification` (Verify JWT desligado). Ela avisa o autor com
+   "reagiu com 💪 ao seu post" (preferência "Curtidas") e, na troca de reação, só atualiza o aviso existente.
+2. Depois rode `migrations/0014_post_reactions.sql` no SQL Editor: cria `post_reactions` (com RLS), o resumo
+   `posts.reactions` mantido por trigger, o tipo `reaction` em `notifications` e os triggers de push. O arquivo
+   também desfaz a primeira versão da 0014 (reação dentro de `likes`), se ela já tiver sido rodada.
 
-O aviso respeita a preferência "Curtidas". **Rode a migration antes** de usar o app novo, senão os feeds falham
-ao carregar (coluna `reactions` inexistente).
+**Rode a migration antes** de usar o app novo, senão os feeds falham ao carregar (coluna `reactions` inexistente).
