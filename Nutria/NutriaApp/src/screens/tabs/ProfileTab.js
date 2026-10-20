@@ -127,7 +127,7 @@ const DRAWER_WIDTH = SCREEN_W * 0.68;   // 68% — não cobre status bar
 const EDGE_HIT_WIDTH = 24;              // área de borda para abrir arrastando
 const SNAP_THRESHOLD = DRAWER_WIDTH * 0.3;
 
-function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateData, onSettings, onPremium, onReportsCenter, isAdmin, onLogout, translateRef }) {
+function SideDrawer({ visible, onClose, onEditProfile, onWeeklyGoals, onChangeGoal, onUpdateData, onSettings, onPremium, onReportsCenter, isAdmin, onLogout, translateRef }) {
   const { colors } = useTheme();
   const drawerStyles = useMemo(() => makeDrawerStyles(colors), [colors]);
   const translateX = useRef(new Animated.Value(DRAWER_WIDTH)).current;
@@ -227,6 +227,16 @@ function SideDrawer({ visible, onClose, onEditProfile, onChangeGoal, onUpdateDat
               <Ionicons name="person-outline" size={20} color={colors.textStrong} />
             </View>
             <Text style={drawerStyles.itemText}>Editar Perfil</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} style={{ marginLeft: 'auto' }} />
+          </TouchableOpacity>
+
+          <View style={drawerStyles.divider} />
+
+          <TouchableOpacity style={drawerStyles.item} onPress={onWeeklyGoals}>
+            <View style={drawerStyles.itemIcon}>
+              <Ionicons name="trophy-outline" size={20} color={colors.textStrong} />
+            </View>
+            <Text style={drawerStyles.itemText}>Metas da semana</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} style={{ marginLeft: 'auto' }} />
           </TouchableOpacity>
 
@@ -475,6 +485,11 @@ export default function ProfileTab({ navigation }) {
     navigation?.navigate('ReportsCenter');
   };
 
+  const handleWeeklyGoals = () => {
+    setMenuOpen(false);
+    navigation?.navigate('Goals');
+  };
+
   const handleSettings = () => {
     setMenuOpen(false);
     navigation?.navigate('Settings');
@@ -635,6 +650,7 @@ export default function ProfileTab({ navigation }) {
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
         onEditProfile={handleEditProfile}
+        onWeeklyGoals={handleWeeklyGoals}
         onChangeGoal={handleChangeGoal}
         onUpdateData={handleUpdateData}
         onSettings={handleSettings}
