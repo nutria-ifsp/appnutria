@@ -117,6 +117,16 @@ export default function RecipeBook({ results, openRequest }) {
       <View style={[styles.page, styles.pageLeft]} onLayout={(e) => setPageW(e.nativeEvent.layout.width)}>
         {opened ? (
           <>
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => turn(() => setOpenKey(null))}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Voltar ao livro"
+            >
+              <Ionicons name="chevron-back" size={16} color={colors.primary} />
+              <Text style={styles.backText}>Voltar</Text>
+            </TouchableOpacity>
             <Text style={styles.weekTitle}>Meta da semana de {fullDate(opened.week_start)}</Text>
             <View style={styles.goalRow}>
               <Ionicons name="checkmark-circle" size={14} color="#379A51" />
@@ -163,16 +173,6 @@ export default function RecipeBook({ results, openRequest }) {
       <Animated.View style={rightStyle}>
         {opened ? (
           <>
-            <TouchableOpacity
-              style={styles.backBtn}
-              onPress={() => turn(() => setOpenKey(null))}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Voltar ao livro"
-            >
-              <Ionicons name="chevron-back" size={16} color={colors.primary} />
-              <Text style={styles.backText}>Voltar</Text>
-            </TouchableOpacity>
             <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 6 }}>
               <Text style={styles.section}>Ingredientes</Text>
               {recipe.ingredients.map(ing => <Text key={ing} style={styles.line}>•  {ing}</Text>)}
