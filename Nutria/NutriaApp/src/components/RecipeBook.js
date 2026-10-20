@@ -18,7 +18,8 @@ import { getRecipe, recipeForWeek } from '../utils/recipes';
 import { FONTS, SPACING } from '../theme';
 
 const PER_PAGE = 6;                 // 2 colunas x 3 linhas por página
-const CELL_H = 112;                 // altura de cada badge com nome e data
+const CELL_H = 122;                 // altura de cada badge com nome e data
+const MIN_SPREADS = 3;              // páginas duplas sempre disponíveis; as sem receita mostram badges bloqueadas
 const PAGE_PAD = 14;
 const ARROWS_H = 24;                // faixa das setas, só quando há mais de uma página dupla
 const BADGE = 64;
@@ -82,8 +83,9 @@ export default function RecipeBook({ results, openRequest }) {
   }, [flip]);
 
   const opened = results.find(r => r.week_start === openKey) ?? null;
-  const spreads = Math.max(1, Math.ceil(results.length / (PER_PAGE * 2)));
-  const bookHeight = PER_PAGE / 2 * CELL_H + PAGE_PAD * 2 + (spreads > 1 ? ARROWS_H : 0);
+  const spreads = Math.max(MIN_SPREADS, Math.ceil(results.length / (PER_PAGE * 2)));
+  // Altura fixa: a mesma no índice de badges e na receita aberta (3 linhas de badges + faixa das setas)
+  const bookHeight = PER_PAGE / 2 * CELL_H + PAGE_PAD * 2 + ARROWS_H;
 
   // Pedido de fora ("Receita da semana" concluída): vai para a página dupla da receita e abre
   const handled = useRef(null);
@@ -112,8 +114,7 @@ export default function RecipeBook({ results, openRequest }) {
   ];
 
   return (
-    // Índice de badges: altura fixa de 3 linhas. Receita aberta: o livro cresce com o texto (sem rolagem própria)
-    <View style={[styles.book, opened ? { minHeight: bookHeight } : { height: bookHeight }]}>
+    <View style={[styles.book, { height: bookHeight }]}>
       {/* ── Página da esquerda ───────────────────────────────────────── */}
       <View style={[styles.page, styles.pageLeft]} onLayout={(e) => setPageW(e.nativeEvent.layout.width)}>
         {opened ? (
@@ -225,6 +226,6 @@ const makeStyles = (colors, p) => StyleSheet.create({
   metaText:     { fontFamily: FONTS.regular, fontSize: 12, color: p.inkSoft },
   backBtn:      { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2, paddingVertical: 2, marginBottom: 6 },
   backText:     { fontFamily: FONTS.bold, fontSize: 13, color: colors.primary },
-  section:      { fontFamily: FONTS.bold, fontSize: 13, color: p.ink, marginTop: 6, marginBottom: 4 },
-  line:         { fontFamily: FONTS.regular, fontSize: 12.5, lineHeight: 19, color: p.ink },
+  section:      { fontFamily: FONTS.bold, fontSize: 13, color: p.ink, marginTop: 8, marginBottom: 4 },
+  line:         { fontFamily: FONTS.regular, fontSize: 12, lineHeight: 16, color: p.ink },
 });
