@@ -89,6 +89,16 @@ export default function GoalsScreen({ navigation }) {
       });
   }, [loading, userId, progress.done, alreadySaved, thisWeek, goalKey, recipe.id, load]);
 
+  // Meta concluída na semana: não troca até segunda (a receita já foi conquistada com ela)
+  const locked = progress.done || alreadySaved;
+  const handleChangeGoal = useCallback(() => {
+    if (locked) {
+      Alert.alert('Meta concluída!', 'Você já conquistou a receita desta semana. Na segunda-feira você escolhe uma nova meta.');
+      return;
+    }
+    setPickerOpen(true);
+  }, [locked]);
+
   const handleSelectGoal = useCallback(async (key) => {
     setPickerOpen(false);
     if (key === goalKey) return;
@@ -110,7 +120,7 @@ export default function GoalsScreen({ navigation }) {
         <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <WeeklyPlateGoal goalKey={goalKey} posts={posts} encouraged={encouraged} onChange={() => setPickerOpen(true)} />
+          <WeeklyPlateGoal goalKey={goalKey} posts={posts} encouraged={encouraged} onChange={handleChangeGoal} />
           <Text style={styles.help}>{getGoalType(goalKey).help}</Text>
 
           {/* ── Receita da semana ─────────────────────────────────────── */}
