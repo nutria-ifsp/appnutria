@@ -178,9 +178,13 @@ export default function RecipeBook({ results, openRequest, onScrollLock }) {
               nestedScrollEnabled
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingBottom: 6 }}
+              // Trava a tela de fora ao encostar e só solta quando o dedo sai. O Android cancela o toque
+              // para o JS assim que a rolagem nativa começa, então soltar no cancelamento fazia a tela
+              // de fora assumir o mesmo gesto ao chegar no fim da receita.
               onTouchStart={() => onScrollLock?.(true)}
               onTouchEnd={() => onScrollLock?.(false)}
-              onTouchCancel={() => onScrollLock?.(false)}
+              onScrollEndDrag={() => onScrollLock?.(false)}
+              onMomentumScrollEnd={() => onScrollLock?.(false)}
             >
               <Text style={styles.section}>Ingredientes</Text>
               {recipe.ingredients.map(ing => <Text key={ing} style={styles.line}>•  {ing}</Text>)}
