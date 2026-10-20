@@ -141,3 +141,10 @@ continua contando e as notificações não mudam. Sem Edge Function nova.
 
 O app novo lê `hide_my_counts` junto com os posts: **rode a migration antes** de usar essa versão, senão os
 feeds falham ao carregar (coluna inexistente).
+
+## Excluir comentários
+
+Rode `migrations/0011_comments_delete_policy.sql` no SQL Editor: cria a política que deixa cada usuário
+apagar os **próprios** comentários. A RLS de `comments` foi criada à mão no painel e nunca esteve numa
+migration; sem essa política, o DELETE era barrado em silêncio e o comentário voltava ao recarregar. Não há
+Edge Function nova.

@@ -57,9 +57,39 @@ function CommentItem({
   comment, isReply, highlighted, onReply, onProfilePress, currentUserId,
   onDelete, likeCount, liked, onToggleLike, hideCount,
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const isOwn = comment.profiles?.id === currentUserId || comment.user_id === currentUserId;
+
+  // Feedback de toque: enquanto o dedo segura o comentário próprio, o balão escurece um
+  // pouco (no modo escuro, clareia, que é o que dá contraste). Só depois de ~120 ms
+  // parado, para um toque rápido (ex.: em "Responder") não piscar o balão.
+  const [pressing, setPressing] = useState(false);
+  const pressTimer = useRef(null);
+  const startPress = useCallback(() => {
+    if (!isOwn) return;
+    clearTimeout(pressTimer.current);
+    pressTimer.current = setTimeout(() => setPressing(true), 120);
+  }, [isOwn]);
+  const endPress = useCallback(() => {
+    clearTimeout(pressTimer.current);
+    setPressing(false);
+  }, []);
+  useEffect(() => () => clearTimeout(pressTimer.current), []);
+  const pressedBg = isDark ? '#383838' : '#E2E2E2';
+
+  // Segurar o toque no próprio comentário abre uma mensagem com a opção de excluir —
+  // sem ícone sempre visível, para não excluir sem querer. (Se o comentário tiver
+  // respostas, o onDelete ainda pede uma segunda confirmação avisando delas.)
+  const openOptions = useCallback(() => {
+    if (!isOwn) return;
+    endPress();
+    Alert.alert('Comentário', 'O que você quer fazer com este comentário?', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Excluir comentário', style: 'destructive', onPress: () => onDelete(comment.id) },
+    ]);
+  }, [isOwn, endPress, onDelete, comment.id]);
+
   return (
     <View style={[styles.commentRow, isReply && styles.commentRowReply]}>
       <TouchableOpacity onPress={() => onProfilePress?.(comment.profiles?.id)} activeOpacity={0.8}>
@@ -68,8 +98,15 @@ function CommentItem({
           style={isReply ? styles.commentAvatarReply : styles.commentAvatar}
         />
       </TouchableOpacity>
-      <View style={[styles.commentBody, { flex: 1 }, highlighted && styles.commentHighlight]}>
-        <TouchableOpacity onPress={() => onProfilePress?.(comment.profiles?.id)}>
+      <Pressable
+        style={[styles.commentBody, { flex: 1 }, highlighted && styles.commentHighlight, pressing && { backgroundColor: pressedBg }]}
+        onPressIn={startPress}
+        onPressOut={endPress}
+        onLongPress={isOwn ? openOptions : undefined}
+        delayLongPress={350}
+        accessibilityHint={isOwn ? 'Segure para ver as opções do comentário' : undefined}
+      >
+        <TouchableOpacity onPress={() => onProfilePress?.(comment.profiles?.id)} onLongPress={isOwn ? openOptions : undefined} delayLongPress={350} onPressIn={startPress} onPressOut={endPress}>
           <Text style={styles.commentUsername}>
             {comment.profiles?.username ?? 'usuário'}
           </Text>
@@ -79,21 +116,16 @@ function CommentItem({
         </Text>
         <TouchableOpacity
           onPress={() => onReply(comment)}
+          onLongPress={isOwn ? openOptions : undefined}
+          delayLongPress={350}
+          onPressIn={startPress}
+          onPressOut={endPress}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 12 }}
           style={styles.replyLinkBtn}
         >
           <Text style={styles.replyLink}>Responder</Text>
         </TouchableOpacity>
-      </View>
-      {isOwn && (
-        <TouchableOpacity
-          onPress={() => onDelete(comment.id)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          style={{ paddingLeft: 8 }}
-        >
-          <Ionicons name="trash-outline" size={15} color="#CCC" />
-        </TouchableOpacity>
-      )}
+      </Pressable>
       <TouchableOpacity
         onPress={() => onToggleLike(comment.id)}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -632,8 +664,10 @@ export default function PostCard({
     const replyCount = comments.filter(c => c.parent_id === commentId).length;
 
     const doDelete = async () => {
-      const { error } = await supabase.from('comments').delete().eq('id', commentId);
-      if (error) {
+      // .select() devolve as linhas apagadas: sem ele, uma exclusão barrada pela RLS volta
+      // com 0 linhas e sem erro, e o comentário sumia da tela mas continuava no banco.
+      const { data, error } = await supabase.from('comments').delete().eq('id', commentId).select('id');
+      if (error || !data || data.length === 0) {
         Alert.alert('Não foi possível excluir', 'Tente novamente em instantes.');
         return;
       }
