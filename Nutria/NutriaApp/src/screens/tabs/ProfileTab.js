@@ -578,7 +578,7 @@ export default function ProfileTab({ navigation }) {
             </View>
           </TouchableOpacity>
           <View style={styles.statsRow}>
-            <StatColumn count={userPosts.length} label="Posts" />
+            <StatColumn count={noNumbers ? HIDDEN_COUNT : userPosts.length} label="Posts" />
             <StatColumn
               count={viewerHides ? HIDDEN_COUNT : followCounts.followers}
               label="Seguidores"
