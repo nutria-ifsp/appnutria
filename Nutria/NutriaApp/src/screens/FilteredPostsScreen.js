@@ -79,10 +79,20 @@ function TypeFilterChips({ value, onChange, activeFilters, onOpenFilters }) {
   );
 }
 
-// Janela de filtros: tipo de refeição e "compatível com a minha dieta"
-function FiltersModal({ visible, onClose, showMeal, meal, onMeal, diets, onDiets, hasDiets, compat, onCompat, onClear }) {
+// Janela de filtros: tipo de refeição, dietas e "compatível com a minha dieta". As escolhas ficam
+// num rascunho e só valem ao tocar em "Ver posts"; fechar a janela de outro jeito descarta.
+function FiltersModal({ visible, onClose, showMeal, meal, diets, hasDiets, compat, onApply }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const [draftMeal,   setDraftMeal]   = useState(meal);
+  const [draftDiets,  setDraftDiets]  = useState(diets);
+  const [draftCompat, setDraftCompat] = useState(compat);
+
+  // Cada vez que a janela abre, o rascunho parte do que está valendo
+  useEffect(() => {
+    if (visible) { setDraftMeal(meal); setDraftDiets(diets); setDraftCompat(compat); }
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.sheetBackdrop}>
@@ -94,18 +104,26 @@ function FiltersModal({ visible, onClose, showMeal, meal, onMeal, diets, onDiets
           {showMeal && (
             <>
               <Text style={styles.sheetSection}>Tipo de refeição</Text>
-              <MealTypeChips value={meal} onChange={onMeal} allLabel="Todas" />
+              <MealTypeChips value={draftMeal} onChange={setDraftMeal} allLabel="Todas" />
             </>
           )}
           <Text style={styles.sheetSection}>Dietas</Text>
-          <DietChips value={diets} onChange={onDiets} />
-          {hasDiets && <DietFilterChip value={compat} onChange={onCompat} style={{ marginTop: 10 }} />}
+          <DietChips value={draftDiets} onChange={setDraftDiets} />
+          {hasDiets && <DietFilterChip value={draftCompat} onChange={setDraftCompat} style={{ marginTop: 10 }} />}
 
           <View style={styles.sheetActions}>
-            <TouchableOpacity style={styles.sheetClear} onPress={onClear} activeOpacity={0.7}>
+            <TouchableOpacity
+              style={styles.sheetClear}
+              onPress={() => { setDraftMeal(null); setDraftDiets([]); setDraftCompat(false); }}
+              activeOpacity={0.7}
+            >
               <Text style={styles.sheetClearText}>Limpar</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.sheetDone} onPress={onClose} activeOpacity={0.85}>
+            <TouchableOpacity
+              style={styles.sheetDone}
+              onPress={() => onApply({ meal: draftMeal, diets: draftDiets, compat: draftCompat })}
+              activeOpacity={0.85}
+            >
               <Text style={styles.sheetDoneText}>Ver posts</Text>
             </TouchableOpacity>
           </View>
@@ -273,13 +291,13 @@ export default function FilteredPostsScreen({ route, navigation }) {
         onClose={() => setFiltersOpen(false)}
         showMeal={type !== 'recipe'}
         meal={meal}
-        onMeal={setMeal}
         diets={dietsSel}
-        onDiets={setDietsSel}
         hasDiets={myDiets.length > 0}
         compat={compat}
-        onCompat={setCompat}
-        onClear={() => { setMeal(null); setDietsSel([]); setCompat(false); }}
+        onApply={({ meal: m, diets: d, compat: c }) => {
+          setMeal(m); setDietsSel(d); setCompat(c);
+          setFiltersOpen(false);
+        }}
       />
 
       <FlatList
@@ -317,7 +335,6 @@ const makeStyles = (colors) => StyleSheet.create({
   sheetHandle:    { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.lightGray, alignSelf: 'center', marginBottom: 14 },
   sheetTitle:     { fontFamily: FONTS.bold, fontSize: 17, color: colors.textStrong },
   sheetSection:   { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong, marginTop: 16, marginBottom: 8 },
-  sheetEmpty:     { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle, marginTop: 14 },
   sheetActions:   { flexDirection: 'row', gap: 12, marginTop: 24 },
   sheetClear:     { flex: 1, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.lightGray },
   sheetClearText: { fontFamily: FONTS.bold, fontSize: 15, color: colors.textStrong },
