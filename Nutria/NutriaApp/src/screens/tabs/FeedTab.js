@@ -15,9 +15,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useFeed } from '../../hooks/useFeed';
 import PostCard from '../../components/PostCard';
 import StreakLostPopup from '../../components/StreakLostPopup';
-import DietFilterChip from '../../components/DietFilterChip';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { normalizeDiets } from '../../utils/diets';
 import { FONTS, SPACING } from '../../theme';
 
 // ── Componentes auxiliares — FORA do FeedTab (regra permanente) ───────────────
@@ -47,16 +45,42 @@ function EmptyFeed() {
   );
 }
 
-function EmptyDietFeed() {
+function EmptyFollowingFeed() {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.emptyContainer}>
-      <Text style={styles.emptyEmoji}>🥗</Text>
-      <Text style={styles.emptyTitle}>Nada compatível com a sua dieta ainda</Text>
+      <Text style={styles.emptyEmoji}>👥</Text>
+      <Text style={styles.emptyTitle}>Nada por aqui ainda</Text>
       <Text style={styles.emptySubtitle}>
-        Ninguém marcou posts com todas as suas dietas. Desligue o filtro para ver tudo.
+        Siga pessoas para ver os posts delas nesta aba. Você acha gente nova na busca.
       </Text>
+    </View>
+  );
+}
+
+// Abas "Feed | Seguindo" no topo do feed
+function FeedScopeTabs({ value, onChange }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const tabs = [{ key: 'all', label: 'Feed' }, { key: 'following', label: 'Seguindo' }];
+  return (
+    <View style={styles.scopeTabs}>
+      {tabs.map((t) => {
+        const active = value === t.key;
+        return (
+          <TouchableOpacity
+            key={t.key}
+            style={[styles.scopeTab, active && styles.scopeTabActive]}
+            onPress={() => onChange(t.key)}
+            activeOpacity={0.8}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+          >
+            <Text style={[styles.scopeText, active && styles.scopeTextActive]}>{t.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
     </View>
   );
 }
@@ -101,26 +125,24 @@ export default function FeedTab({ navigation, feedRef }) {
 
   const { validateStreak, showStreakPopup, dismissStreakPopup } = useStreakValidation();
 
-  // Filtro "compatível com a minha dieta": só aparece para quem tem dietas no perfil; a escolha fica guardada
-  const myDiets = useMemo(() => normalizeDiets(profile?.diets), [profile?.diets]);
-  const [dietFilterOn, setDietFilterOn] = useState(false);
-  const dietFilterKey = `@nutria/diet-filter:${userId}`;
+  // Abas do feed: Feed (todos) ou Seguindo; a última escolha fica guardada
+  const [scope, setScope] = useState('all');
+  const scopeKey = `@nutria/feed-scope:${userId}`;
   useEffect(() => {
     if (!userId) return;
-    AsyncStorage.getItem(dietFilterKey).then((v) => setDietFilterOn(v === '1')).catch(() => {});
-  }, [dietFilterKey, userId]);
-  const handleDietFilter = useCallback((on) => {
-    setDietFilterOn(on);
-    AsyncStorage.setItem(dietFilterKey, on ? '1' : '0').catch(() => {});
-  }, [dietFilterKey]);
-  const filterActive = dietFilterOn && myDiets.length > 0;
+    AsyncStorage.getItem(scopeKey).then((v) => { if (v === 'all' || v === 'following') setScope(v); }).catch(() => {});
+  }, [scopeKey, userId]);
+  const handleScope = useCallback((next) => {
+    setScope(next);
+    AsyncStorage.setItem(scopeKey, next).catch(() => {});
+  }, [scopeKey]);
 
   const {
     posts, setPosts, loading, loadingMore,
     fetchPosts, fetchMore, toggleLike, react,
     fetchComments, addComment, prependPost,
     subscribeToComments, unsubscribeFromComments,
-  } = useFeed(userId, filterActive ? myDiets : null);
+  } = useFeed(userId, scope);
 
   useImperativeHandle(feedRef, () => ({
     prependPost,
@@ -206,6 +228,8 @@ export default function FeedTab({ navigation, feedRef }) {
     <View style={styles.container} {...panResponder.panHandlers}>
 
       {/* ── Feed ────────────────────────────────────────────────────────── */}
+      <FeedScopeTabs value={scope} onChange={handleScope} />
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -225,10 +249,7 @@ export default function FeedTab({ navigation, feedRef }) {
             onEndReachedThreshold={0.4}
             onRefresh={fetchPosts}
             refreshing={loading}
-            ListHeaderComponent={myDiets.length > 0
-              ? <DietFilterChip value={dietFilterOn} onChange={handleDietFilter} style={{ marginHorizontal: 16, marginTop: 10, marginBottom: 4 }} />
-              : null}
-            ListEmptyComponent={filterActive ? EmptyDietFeed : EmptyFeed}
+            ListEmptyComponent={scope === 'following' ? EmptyFollowingFeed : EmptyFeed}
             ListFooterComponent={<ListFooter loadingMore={loadingMore} />}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -246,6 +267,11 @@ export default function FeedTab({ navigation, feedRef }) {
 
 const makeStyles = (colors) => StyleSheet.create({
   container:       { flex: 1, backgroundColor: colors.background },
+  scopeTabs:       { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.lightGray, backgroundColor: colors.background },
+  scopeTab:        { flex: 1, alignItems: 'center', paddingVertical: 11, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  scopeTabActive:  { borderBottomColor: colors.primary },
+  scopeText:       { fontFamily: FONTS.medium, fontSize: 14, color: colors.textSubtitle },
+  scopeTextActive: { fontFamily: FONTS.bold, color: colors.textStrong },
   header:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray, backgroundColor: colors.background },
   headerLogo:      { height: 32, width: 120 },
   centerLoader:    { flex: 1, justifyContent: 'center', alignItems: 'center' },
