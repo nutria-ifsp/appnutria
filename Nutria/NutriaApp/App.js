@@ -31,12 +31,13 @@ import ResetPasswordScreen  from './src/screens/ResetPasswordScreen';
 const Stack = createNativeStackNavigator();
 
 // ── Deep linking ──────────────────────────────────────────────────────────
-// 'nutria://post/123' (build nativa/dev client) ou o exp://.../--/post/123
-// do Expo Go em dev abrem direto no post. A URL pública (GitHub Pages) só
-// tenta abrir esse esquema a partir da página de fallback — não é um
-// Universal/App Link verificado ainda (ver issue de compartilhamento).
+// Abrem direto no post: 'nutria://post/123' (esquema do app), o link público
+// 'https://nutria-ifsp.github.io/website/post/123' (intent filter do Android; vira link
+// verificado, sem pergunta, quando o assetlinks.json estiver publicado no domínio) e o
+// exp://.../--/post/123 do Expo Go em dev. Quem não tem o app cai na página 404.html do
+// site, que leva ao site do Nutria (ver website-fallback/README.md).
 const linking = {
-  prefixes: [Linking.createURL('/'), 'nutria://'],
+  prefixes: [Linking.createURL('/'), 'nutria://', 'https://nutria-ifsp.github.io/website'],
   config: {
     screens: {
       MainApp: {
