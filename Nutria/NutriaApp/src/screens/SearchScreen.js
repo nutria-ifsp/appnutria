@@ -16,6 +16,7 @@ import { supabase } from '../../supabase';
 import { useFollows } from '../hooks/useFollows';
 import { MEAL_TYPES } from '../utils/mealTypes';
 import { DIETS } from '../utils/diets';
+import { POST_TYPES } from '../utils/postTypes';
 import CollapsibleSection from '../components/CollapsibleSection';
 import { FONTS, SPACING, RADIUS } from '../theme';
 
@@ -135,7 +136,7 @@ function SearchRow({ icon, iconColor, label, onPress, right }) {
 // ── Aba Posts: sem texto, explora por refeição e dieta (seções que abrem e fecham) e mostra as
 // hashtags em alta. Com texto: sugere os filtros que combinam (refeição, dieta), busca nas
 // descrições dos posts e lista as hashtags que começam com o texto.
-function PostSearch({ query, onOpenTag, onOpenMeal, onOpenDiet, onOpenText }) {
+function PostSearch({ query, onOpenTag, onOpenMeal, onOpenDiet, onOpenText, onOpenType }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const raw = query.trim();
@@ -167,6 +168,11 @@ function PostSearch({ query, onOpenTag, onOpenMeal, onOpenDiet, onOpenText }) {
     [isTag, matchTerm],
   );
 
+  const suggestedTypes = useMemo(
+    () => (!isTag && matchTerm.length >= 3 ? POST_TYPES.filter(t => norm(t.plural).includes(matchTerm) || norm(t.label).includes(matchTerm)) : []),
+    [isTag, matchTerm],
+  );
+
   const header = term ? (
     <View>
       {!isTag && (
@@ -176,9 +182,12 @@ function PostSearch({ query, onOpenTag, onOpenMeal, onOpenDiet, onOpenText }) {
           onPress={() => onOpenText(raw)}
         />
       )}
-      {(suggestedMeals.length > 0 || suggestedDiets.length > 0) && (
+      {(suggestedMeals.length > 0 || suggestedDiets.length > 0 || suggestedTypes.length > 0) && (
         <Text style={[styles.recentTitle, { paddingTop: SPACING.md }]}>Filtros sugeridos</Text>
       )}
+      {suggestedTypes.map(t => (
+        <SearchRow key={t.key} icon={t.icon} label={`Tipo: ${t.plural}`} onPress={() => onOpenType(t.key)} />
+      ))}
       {suggestedMeals.map(m => (
         <SearchRow key={m.key} icon={m.icon} label={`Refeição: ${m.label}`} onPress={() => onOpenMeal(m.key)} />
       ))}
@@ -189,6 +198,11 @@ function PostSearch({ query, onOpenTag, onOpenMeal, onOpenDiet, onOpenText }) {
     </View>
   ) : (
     <View>
+      <CollapsibleSection title="Explorar por tipo" defaultOpen={false} headerStyle={{ paddingHorizontal: SPACING.md }}>
+        {POST_TYPES.map(t => (
+          <SearchRow key={t.key} icon={t.icon} label={t.plural} onPress={() => onOpenType(t.key)} />
+        ))}
+      </CollapsibleSection>
       <CollapsibleSection title="Explorar por refeição" defaultOpen={false} headerStyle={{ paddingHorizontal: SPACING.md }}>
         {MEAL_TYPES.map(m => (
           <SearchRow key={m.key} icon={m.icon} label={m.label} onPress={() => onOpenMeal(m.key)} />
@@ -479,6 +493,7 @@ export default function SearchScreen({ navigation }) {
           onOpenMeal={(mealType) => navigation.push('FilteredPosts', { mealType })}
           onOpenDiet={(diet) => navigation.push('FilteredPosts', { diet })}
           onOpenText={(text) => navigation.push('FilteredPosts', { text })}
+          onOpenType={(postType) => navigation.push('FilteredPosts', { postType })}
         />
       ) : loading || searching ? (
         <View style={styles.centerContent}>
