@@ -5,8 +5,8 @@
 // Os limites são os mesmos da função is_valid_recipe da migration 0019.
 
 export const POST_TYPES = [
-  { key: 'meal',   label: 'Refeição', icon: 'restaurant-outline' },
-  { key: 'recipe', label: 'Receita',  icon: 'book-outline' },
+  { key: 'meal',   label: 'Refeição', plural: 'Refeições', icon: 'restaurant-outline' },
+  { key: 'recipe', label: 'Receita',  plural: 'Receitas',  icon: 'book-outline' },
 ];
 
 export const RECIPE_LIMITS = {

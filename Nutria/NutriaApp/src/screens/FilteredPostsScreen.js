@@ -18,6 +18,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useUser } from '../context/UserContext';
 import DietFilterChip from '../components/DietFilterChip';
 import { getDiet, normalizeDiets } from '../utils/diets';
+import { POST_TYPES } from '../utils/postTypes';
 import { supabase } from '../../supabase';
 import MealTypeChips from '../components/MealTypeChips';
 import { getMealType } from '../utils/mealTypes';
@@ -33,11 +34,42 @@ const GridItem = React.memo(function GridItem({ post, onPress }) {
   return (
     <TouchableOpacity style={styles.item} onPress={() => onPress(post.id)} activeOpacity={0.85}>
       <Image source={{ uri: post.image_url }} style={styles.img} resizeMode="cover" />
+      {post.post_type === 'recipe' && (
+        <View style={styles.recipeBadge}>
+          <Ionicons name="book" size={12} color="#FFFFFF" />
+        </View>
+      )}
     </TouchableOpacity>
   );
 });
 
-function EmptyState({ loading, error, tag, diet, text, onRetry }) {
+// Todos | Refeições | Receitas
+function TypeFilterChips({ value, onChange }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const options = [{ key: 'all', label: 'Todos' }, ...POST_TYPES.map(t => ({ key: t.key, label: t.plural, icon: t.icon }))];
+  return (
+    <View style={styles.typeRow}>
+      {options.map((opt) => {
+        const active = value === opt.key;
+        return (
+          <TouchableOpacity
+            key={opt.key}
+            style={[styles.typeChip, active && styles.typeChipActive]}
+            onPress={() => onChange(opt.key)}
+            activeOpacity={0.8}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+          >
+            <Text style={[styles.typeText, active && styles.typeTextActive]}>{opt.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+function EmptyState({ loading, error, tag, diet, text, type, onRetry }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   if (loading) {
@@ -58,14 +90,14 @@ function EmptyState({ loading, error, tag, diet, text, onRetry }) {
       <Ionicons name="images-outline" size={52} color={colors.textSubtitle} />
       <Text style={styles.emptyTitle}>Nenhum post por aqui</Text>
       <Text style={styles.emptySubtitle}>
-        {text ? 'Nenhum post tem essa palavra na descrição.' : tag ? 'Ninguém usou essa hashtag ainda (neste tipo de refeição).' : (diet ? 'Ainda não há posts marcados com essa dieta.' : 'Ainda não há posts desse tipo de refeição.')}
+        {type === 'recipe' && !text && !tag && !diet ? 'Ainda não há receitas por aqui.' : text ? 'Nenhum post tem essa palavra na descrição, no título ou nos ingredientes.' : tag ? 'Ninguém usou essa hashtag ainda (neste tipo de refeição).' : (diet ? 'Ainda não há posts marcados com essa dieta.' : 'Ainda não há posts desse tipo de refeição.')}
       </Text>
     </View>
   );
 }
 
 export default function FilteredPostsScreen({ route, navigation }) {
-  const { tag = null, mealType: initialMeal = null, diet = null, text = null } = route.params ?? {};
+  const { tag = null, mealType: initialMeal = null, diet = null, text = null, postType: initialType = 'all' } = route.params ?? {};
   const { profile } = useUser();
   // "Compatível com a minha dieta": só posts marcados com todas as dietas do perfil
   const myDiets = useMemo(() => normalizeDiets(profile?.diets), [profile?.diets]);
@@ -75,6 +107,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const [meal,        setMeal]        = useState(initialMeal);
+  const [type,        setType]        = useState(initialType);   // 'all' | 'meal' | 'recipe'
   const [posts,       setPosts]       = useState([]);
   const [total,       setTotal]       = useState(null);
   const [loading,     setLoading]     = useState(true);
@@ -89,23 +122,24 @@ export default function FilteredPostsScreen({ route, navigation }) {
       .from('posts')
       .select(
         tag
-          ? 'id, image_url, image_urls, meal_type, created_at, post_hashtags!inner(tag)'
-          : 'id, image_url, image_urls, meal_type, created_at',
+          ? 'id, image_url, image_urls, meal_type, post_type, created_at, post_hashtags!inner(tag)'
+          : 'id, image_url, image_urls, meal_type, post_type, created_at',
         { count: 'exact' }
       )
       .order('created_at', { ascending: false })
       .range(offset, offset + PAGE_SIZE - 1);
     if (tag)  query = query.eq('post_hashtags.tag', tag);
-    if (meal) query = query.eq('meal_type', meal);
+    if (type !== 'all') query = query.eq('post_type', type);
+    if (meal && type !== 'recipe') query = query.eq('meal_type', meal);   // tipo de refeição só vale para refeições
     if (diet) query = query.contains('diets', [diet]);
     if (text) {
-      // palavra na descrição (legenda) ou no título de uma receita; tira o que quebraria o filtro
+      // palavra na descrição (legenda), no título ou nos ingredientes de uma receita; tira o que quebraria o filtro
       const t = text.replace(/[,()%*\\]/g, ' ').trim();
-      if (t) query = query.or(`caption.ilike.%${t}%,recipe->>title.ilike.%${t}%`);
+      if (t) query = query.or(`caption.ilike.%${t}%,recipe->>title.ilike.%${t}%,recipe->>ingredients.ilike.%${t}%`);
     }
     if (myDietsKey) query = query.contains('diets', myDietsKey.split(','));
     return query;
-  }, [tag, meal, diet, text, myDietsKey]);
+  }, [tag, meal, type, diet, text, myDietsKey]);
 
   const loadFirst = useCallback(async () => {
     const request = ++requestRef.current;
@@ -125,7 +159,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
   }, [fetchPage]);
 
   // Se a tela for reaproveitada com outros parâmetros, o filtro acompanha
-  useEffect(() => { setMeal(initialMeal); }, [initialMeal, tag]);
+  useEffect(() => { setMeal(initialMeal); setType(initialType); }, [initialMeal, initialType, tag]);
 
   useEffect(() => { loadFirst(); }, [loadFirst]);
 
@@ -156,7 +190,8 @@ export default function FilteredPostsScreen({ route, navigation }) {
   const keyExtractor = useCallback((item) => String(item.id), []);
 
   const dietInfo = getDiet(diet);
-  const title = tag ? `#${tag}` : (text ? `"${text}"` : (dietInfo ? dietInfo.badge : (getMealType(meal)?.label ?? 'Refeições')));
+  const title = tag ? `#${tag}` : (text ? `"${text}"` : (dietInfo ? dietInfo.badge
+    : (type === 'recipe' ? 'Receitas' : (getMealType(meal)?.label ?? (type === 'meal' ? 'Refeições' : 'Posts')))));
   const subtitle = total == null
     ? null
     : `${total} ${total === 1 ? 'post' : 'posts'}`;
@@ -175,7 +210,8 @@ export default function FilteredPostsScreen({ route, navigation }) {
       </View>
 
       <View style={styles.chipsWrap}>
-        <MealTypeChips value={meal} onChange={setMeal} allLabel="Todas" />
+        <TypeFilterChips value={type} onChange={setType} />
+        {type !== 'recipe' && <MealTypeChips value={meal} onChange={setMeal} allLabel="Todas" contentStyle={{ marginTop: 6 }} />}
         {myDiets.length > 0 && <DietFilterChip value={compat} onChange={setCompat} style={{ marginTop: 8 }} />}
       </View>
 
@@ -187,7 +223,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
         columnWrapperStyle={styles.column}
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
-        ListEmptyComponent={<EmptyState loading={loading} error={error} tag={tag} diet={diet} text={text} onRetry={loadFirst} />}
+        ListEmptyComponent={<EmptyState loading={loading} error={error} tag={tag} diet={diet} text={text} type={type} onRetry={loadFirst} />}
         ListFooterComponent={loadingMore
           ? <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: 16 }} />
           : <View style={{ height: 24 }} />}
@@ -204,6 +240,12 @@ const makeStyles = (colors) => StyleSheet.create({
   titleWrap:      { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
   headerTitle:    { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
   headerSubtitle: { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 1 },
+  typeRow:        { flexDirection: 'row', gap: 8 },
+  typeChip:       { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 16, backgroundColor: colors.lightGray },
+  typeChipActive: { backgroundColor: colors.primary },
+  typeText:       { fontFamily: FONTS.medium, fontSize: 13, color: colors.textSubtitle },
+  typeTextActive: { fontFamily: FONTS.bold, color: '#FFFFFF' },
+  recipeBadge:    { position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },
   chipsWrap:      { paddingHorizontal: SPACING.md, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
 
   column:         { gap: GRID_GAP },
