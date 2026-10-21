@@ -256,6 +256,12 @@ export default function SettingsScreen({ navigation }) {
             onValueChange={() => toggleNotifPref('mentions')}
           />
           <SettingsSwitchRow
+            icon="book-outline"
+            label="Receitas feitas"
+            value={isNotifEnabled('recipes')}
+            onValueChange={() => toggleNotifPref('recipes')}
+          />
+          <SettingsSwitchRow
             icon="trophy-outline"
             label="Metas"
             value={isNotifEnabled('goals')}

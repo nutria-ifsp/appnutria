@@ -20,7 +20,7 @@ const supabase = createClient(
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
-type NotificationType = "like" | "comment_like" | "comment" | "reply" | "mention" | "follow" | "group_message" | "goal_completed" | "reaction";
+type NotificationType = "like" | "comment_like" | "comment" | "reply" | "mention" | "follow" | "group_message" | "goal_completed" | "reaction" | "recipe_made";
 
 // Texto do push por reação ("reagiu com 💪 ao seu post")
 const REACTION_LABELS: Record<string, string> = {
@@ -233,13 +233,37 @@ async function buildNotificationJobs(table: string, record: any, op: string): Pr
     }
 
     case "posts": {
+      // Refeição ligada a uma receita (ao publicar ou ao ligar depois): avisa o autor da receita
+      const recipeJobs: Job[] = [];
+      if (record.recipe_post_id) {
+        const { data: recipePost } = await supabase
+          .from("posts")
+          .select("user_id, recipe")
+          .eq("id", record.recipe_post_id)
+          .maybeSingle();
+        if (recipePost && recipePost.user_id !== record.user_id) {
+          const actor = await getUsername(record.user_id);
+          const title = recipePost.recipe?.title ?? "sua receita";
+          recipeJobs.push({
+            recipientId: recipePost.user_id,
+            prefKey: "recipes",
+            title: "Nutria",
+            body: `@${actor} fez sua receita: ${truncate(title)}`,
+            data: { type: "post", postId: record.id },
+            // content guarda o título da receita (o app monta o texto a partir dele)
+            notification: { type: "recipe_made", actorId: record.user_id, postId: record.id, content: title },
+            dedupe: true,
+          });
+        }
+      }
+
       // Menções na legenda: só no post novo (edição de grupos não reenvia)
-      if (op === "UPDATE") return [];
+      if (op === "UPDATE") return recipeJobs;
       const mentionedIds = await resolveMentions(record.caption, record.user_id);
-      if (mentionedIds.length === 0) return [];
+      if (mentionedIds.length === 0) return recipeJobs;
 
       const actorName = await getUsername(record.user_id);
-      return mentionedIds.map((id) => ({
+      const mentionJobs: Job[] = mentionedIds.map((id) => ({
         recipientId: id,
         prefKey: "mentions",
         title: "Nutria",
@@ -252,6 +276,7 @@ async function buildNotificationJobs(table: string, record: any, op: string): Pr
           content: record.caption,
         },
       }));
+      return [...recipeJobs, ...mentionJobs];
     }
 
     case "comments": {

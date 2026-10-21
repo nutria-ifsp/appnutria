@@ -51,7 +51,7 @@ function StreakChip({ streak }) {
 }
 
 // ── AddMealScreen ─────────────────────────────────────────────────────────────
-export default function AddMealScreen({ navigation }) {
+export default function AddMealScreen({ navigation, route }) {
   const { session, profile } = useUser();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -60,6 +60,8 @@ export default function AddMealScreen({ navigation }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [facing,     setFacing]     = useState('back');
   const [processing, setProcessing] = useState(false);
+  // "Fiz esta receita": a refeição já sai ligada à receita (route.params.recipeLink)
+  const recipeLink = route.params?.recipeLink ?? null;
   const [postType,   setPostType]   = useState('meal');   // Refeição | Receita: segue para a tela de legenda
 
   // Reveal circular saindo do canto superior esquerdo (origem do botão +)
@@ -87,13 +89,13 @@ export default function AddMealScreen({ navigation }) {
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.4 });
       const cropped = await cropSquareAndCompress(photo.uri, photo.width, photo.height);
-      navigation.navigate('AddCaption', { photoUris: [cropped], postType });
+      navigation.navigate('AddCaption', { photoUris: [cropped], postType, recipeLink });
     } catch (err) {
       Alert.alert('Erro', 'Não foi possível capturar a foto.');
     } finally {
       setProcessing(false);
     }
-  }, [processing, navigation, postType]);
+  }, [processing, navigation, postType, recipeLink]);
 
   // ── Galeria (até MAX_POST_PHOTOS fotos) → compressão → tela de legenda ────
   // Seleção múltipla não permite recorte (allowsEditing) — o PostCard já
@@ -113,14 +115,14 @@ export default function AddMealScreen({ navigation }) {
         const compressed = await Promise.all(
           result.assets.slice(0, MAX_POST_PHOTOS).map(a => compressImage(a.uri))
         );
-        navigation.navigate('AddCaption', { photoUris: compressed, postType });
+        navigation.navigate('AddCaption', { photoUris: compressed, postType, recipeLink });
       } catch {
         Alert.alert('Erro', 'Não foi possível processar a imagem.');
       } finally {
         setProcessing(false);
       }
     }
-  }, [navigation, postType]);
+  }, [navigation, postType, recipeLink]);
 
   // ── Sem permissão ─────────────────────────────────────────────────────────
   if (!permission?.granted) {

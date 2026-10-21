@@ -108,8 +108,18 @@ export async function reactOptimistic(post, picked, userId, apply) {
 
 // ── Estado do usuário nos posts carregados ────────────────────────────────────
 
+// Anota em cada refeição a receita ligada (linked): embed de posts em posts é ambíguo no PostgREST
+async function withLinkedRecipes(posts) {
+  const ids = [...new Set(posts.map(p => p.recipe_post_id).filter(Boolean))];
+  if (ids.length === 0) return posts;
+  const { data } = await supabase.from('posts').select('id, recipe, profiles ( username )').in('id', ids);
+  const byId = new Map((data ?? []).map(r => [r.id, r]));
+  return posts.map(p => (p.recipe_post_id ? { ...p, linked: byId.get(p.recipe_post_id) ?? null } : p));
+}
+
 // Anota userLiked (curtida) e userReaction (reação) em cada post, em duas consultas
-export async function withUserState(posts, userId) {
+export async function withUserState(input, userId) {
+  const posts = await withLinkedRecipes(input);
   if (!userId || posts.length === 0) {
     return posts.map(p => ({ ...p, userLiked: false, userReaction: null }));
   }
