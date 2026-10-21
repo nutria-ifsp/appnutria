@@ -282,7 +282,6 @@ export default function AddCaptionScreen({ route, navigation }) {
             placeholderTextColor={colors.textSubtitle}
             multiline
             maxLength={300}
-            autoFocus
           />
           <MentionSuggestions items={suggestions} onSelect={(item) => setCaption(prev => applySuggestion(prev, item))} />
 
