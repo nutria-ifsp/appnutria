@@ -218,3 +218,11 @@ senão a estante fica vazia e o registro da semana falha (a tela continua funcio
 Em Configurações > Bem-estar, "Modo sem números" esconde para a própria pessoa as calorias (meta calórica no perfil), os dias de sequência (no perfil, nos posts e nos rankings dos grupos), as contagens de curtidas, comentários e seguidores (o mesmo efeito de "Ocultar contagens") e os números de progresso das metas ("3 de 5"). É só exibição: o app continua calculando e salvando tudo, e nada muda para os outros. "Preciso de ajuda" mostra o apoio do CVV (188) e orienta a procurar um profissional de saúde.
 
 Rode `migrations/0017_no_numbers_mode.sql` no SQL Editor: adiciona `profiles.no_numbers_mode`. Não há Edge Function nova.
+
+## Perfil alimentar (dietas, restrições e alergias)
+
+Etapa opcional do onboarding e tela "Perfil alimentar" (Configurações e menu do perfil): a pessoa escolhe dietas e restrições (vegana, vegetariana, sem glúten, sem lactose, baixo sódio, baixo açúcar) e lista alergias. As dietas viram selos no perfil público; **as alergias ficam numa tabela privada (`profile_health`)**, com RLS que só deixa a própria pessoa ler, gravar e apagar. Ao postar, o autor marca as dietas que a refeição atende (`posts.diets`, declaratório: o app não verifica). O feed, a busca por hashtag/refeição e "Explorar por dieta" ganham o filtro "compatível com a minha dieta" (posts marcados com todas as dietas do perfil).
+
+Rode `migrations/0018_diet_profile.sql` no SQL Editor: `profiles.diets`, `posts.diets` (com validação e índice) e `profile_health`. Não há Edge Function nova. **Rode a migration antes** de abrir o app novo, senão as consultas de posts falham (coluna `diets` inexistente).
+
+LGPD: dietas de saúde (hipertensão, diabetes) e alergias são dados pessoais sensíveis. Devem entrar no consentimento e na exportação/exclusão de dados (issue de LGPD); a pessoa já consegue apagar tudo em "Perfil alimentar".

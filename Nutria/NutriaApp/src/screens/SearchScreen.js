@@ -15,6 +15,7 @@ import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
 import { useFollows } from '../hooks/useFollows';
 import { MEAL_TYPES } from '../utils/mealTypes';
+import { DIETS } from '../utils/diets';
 import { FONTS, SPACING, RADIUS } from '../theme';
 
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
@@ -113,7 +114,7 @@ function SearchTabs({ value, onChange }) {
 }
 
 // ── Aba Hashtags: busca por hashtag; sem texto, explora por refeição e mostra as mais usadas
-function HashtagSearch({ query, onOpenTag, onOpenMeal }) {
+function HashtagSearch({ query, onOpenTag, onOpenMeal, onOpenDiet }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const term = query.replace(/^#+/, '').trim().toLowerCase();
@@ -141,6 +142,16 @@ function HashtagSearch({ query, onOpenTag, onOpenMeal }) {
             <Ionicons name={m.icon} size={17} color={colors.primary} />
           </View>
           <Text style={[styles.recentUsername, { flex: 1 }]}>{m.label}</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} />
+        </TouchableOpacity>
+      ))}
+      <Text style={[styles.recentTitle, { paddingTop: SPACING.md }]}>Explorar por dieta</Text>
+      {DIETS.map(d => (
+        <TouchableOpacity key={d.key} style={styles.recentRow} onPress={() => onOpenDiet(d.key)} activeOpacity={0.8}>
+          <View style={styles.recentQueryIcon}>
+            <Ionicons name={d.icon} size={17} color={d.color} />
+          </View>
+          <Text style={[styles.recentUsername, { flex: 1 }]}>{d.badge}</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} />
         </TouchableOpacity>
       ))}
@@ -410,6 +421,7 @@ export default function SearchScreen({ navigation }) {
           query={query}
           onOpenTag={(tag) => navigation.push('FilteredPosts', { tag })}
           onOpenMeal={(mealType) => navigation.push('FilteredPosts', { mealType })}
+          onOpenDiet={(diet) => navigation.push('FilteredPosts', { diet })}
         />
       ) : loading || searching ? (
         <View style={styles.centerContent}>

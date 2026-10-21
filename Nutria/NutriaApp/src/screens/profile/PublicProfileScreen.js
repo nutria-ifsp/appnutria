@@ -18,6 +18,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useFollows } from '../../hooks/useFollows';
 import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility';
 import { useNoNumbers } from '../../hooks/useNoNumbers';
+import DietBadges from '../../components/DietBadges';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { FONTS, SPACING, RADIUS } from '../../theme';
@@ -103,7 +104,7 @@ export default function PublicProfileScreen({ route, navigation }) {
   const loadProfile = async () => {
     const { data } = await supabase
       .from('profiles')
-      .select('id, username, avatar_url, goal, streak, calorie_target, last_streak_update, full_name, hide_my_counts')
+      .select('id, username, avatar_url, goal, streak, calorie_target, last_streak_update, full_name, hide_my_counts, diets')
       .eq('id', targetId)
       .single();
 
@@ -217,6 +218,7 @@ export default function PublicProfileScreen({ route, navigation }) {
             <Text style={styles.fullName}>{targetProfile.full_name}</Text>
           ) : null}
           <Text style={styles.username}>@{targetProfile.username}</Text>
+          <DietBadges diets={targetProfile.diets} profile style={{ marginTop: 6 }} />
           {targetProfile.streak > 0 && (
             <Text style={styles.streak}>🔥 {noNumbers ? 'Em sequência' : `${targetProfile.streak} dias em sequência`}</Text>
           )}

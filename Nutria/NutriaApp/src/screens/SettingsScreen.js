@@ -166,6 +166,11 @@ export default function SettingsScreen({ navigation }) {
             onPress={() => navigation.navigate('CaloricData', { editMode: true })}
           />
           <SettingsRow
+            icon="restaurant-outline"
+            label="Perfil alimentar"
+            onPress={() => navigation.navigate('DietProfile')}
+          />
+          <SettingsRow
             icon="key-outline"
             label="Alterar senha"
             onPress={handleChangePassword}

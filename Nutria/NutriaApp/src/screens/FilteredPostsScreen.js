@@ -15,6 +15,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
+import { useUser } from '../context/UserContext';
+import DietFilterChip from '../components/DietFilterChip';
+import { getDiet, normalizeDiets } from '../utils/diets';
 import { supabase } from '../../supabase';
 import MealTypeChips from '../components/MealTypeChips';
 import { getMealType } from '../utils/mealTypes';
@@ -34,7 +37,7 @@ const GridItem = React.memo(function GridItem({ post, onPress }) {
   );
 });
 
-function EmptyState({ loading, error, tag, onRetry }) {
+function EmptyState({ loading, error, tag, diet, onRetry }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   if (loading) {
@@ -55,14 +58,19 @@ function EmptyState({ loading, error, tag, onRetry }) {
       <Ionicons name="images-outline" size={52} color={colors.textSubtitle} />
       <Text style={styles.emptyTitle}>Nenhum post por aqui</Text>
       <Text style={styles.emptySubtitle}>
-        {tag ? 'Ninguém usou essa hashtag ainda (neste tipo de refeição).' : 'Ainda não há posts desse tipo de refeição.'}
+        {tag ? 'Ninguém usou essa hashtag ainda (neste tipo de refeição).' : (diet ? 'Ainda não há posts marcados com essa dieta.' : 'Ainda não há posts desse tipo de refeição.')}
       </Text>
     </View>
   );
 }
 
 export default function FilteredPostsScreen({ route, navigation }) {
-  const { tag = null, mealType: initialMeal = null } = route.params ?? {};
+  const { tag = null, mealType: initialMeal = null, diet = null } = route.params ?? {};
+  const { profile } = useUser();
+  // "Compatível com a minha dieta": só posts marcados com todas as dietas do perfil
+  const myDiets = useMemo(() => normalizeDiets(profile?.diets), [profile?.diets]);
+  const [compat, setCompat] = useState(false);
+  const myDietsKey = compat ? myDiets.join(',') : '';
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
@@ -89,8 +97,10 @@ export default function FilteredPostsScreen({ route, navigation }) {
       .range(offset, offset + PAGE_SIZE - 1);
     if (tag)  query = query.eq('post_hashtags.tag', tag);
     if (meal) query = query.eq('meal_type', meal);
+    if (diet) query = query.contains('diets', [diet]);
+    if (myDietsKey) query = query.contains('diets', myDietsKey.split(','));
     return query;
-  }, [tag, meal]);
+  }, [tag, meal, diet, myDietsKey]);
 
   const loadFirst = useCallback(async () => {
     const request = ++requestRef.current;
@@ -140,7 +150,8 @@ export default function FilteredPostsScreen({ route, navigation }) {
   const renderItem = useCallback(({ item }) => <GridItem post={item} onPress={openPost} />, [openPost]);
   const keyExtractor = useCallback((item) => String(item.id), []);
 
-  const title = tag ? `#${tag}` : (getMealType(meal)?.label ?? 'Refeições');
+  const dietInfo = getDiet(diet);
+  const title = tag ? `#${tag}` : (dietInfo ? dietInfo.badge : (getMealType(meal)?.label ?? 'Refeições'));
   const subtitle = total == null
     ? null
     : `${total} ${total === 1 ? 'post' : 'posts'}`;
@@ -160,6 +171,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
 
       <View style={styles.chipsWrap}>
         <MealTypeChips value={meal} onChange={setMeal} allLabel="Todas" />
+        {myDiets.length > 0 && <DietFilterChip value={compat} onChange={setCompat} style={{ marginTop: 8 }} />}
       </View>
 
       <FlatList
@@ -170,7 +182,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
         columnWrapperStyle={styles.column}
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
-        ListEmptyComponent={<EmptyState loading={loading} error={error} tag={tag} onRetry={loadFirst} />}
+        ListEmptyComponent={<EmptyState loading={loading} error={error} tag={tag} diet={diet} onRetry={loadFirst} />}
         ListFooterComponent={loadingMore
           ? <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: 16 }} />
           : <View style={{ height: 24 }} />}

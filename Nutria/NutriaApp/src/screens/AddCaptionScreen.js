@@ -24,6 +24,7 @@ import { suggestMealType } from '../utils/mealTypes';
 import MentionSuggestions, { useMentionSuggestions } from '../components/MentionSuggestions';
 import MealTypeChips from '../components/MealTypeChips';
 import FoodGroupChips from '../components/FoodGroupChips';
+import DietChips from '../components/DietChips';
 import { FONTS, SPACING } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
@@ -82,6 +83,7 @@ export default function AddCaptionScreen({ route, navigation }) {
   const [mealType, setMealType] = useState(() => suggestMealType());
   // Grupos alimentares do prato: opcional, vários podem ser marcados
   const [foodGroups, setFoodGroups] = useState([]);
+  const [diets, setDiets] = useState([]);   // dietas que a refeição atende (declarado pela pessoa)
   const suggestions = useMentionSuggestions(caption);
 
   const addPhotos = useCallback((uris) => {
@@ -156,6 +158,7 @@ export default function AddCaptionScreen({ route, navigation }) {
         meal_type: mealType,
         // vazio vira nulo: posts sem marcação ficam iguais aos antigos
         food_groups: foodGroups.length ? foodGroups : null,
+        diets: diets.length ? diets : null,
       });
       if (insertErr) throw insertErr;
 
@@ -171,7 +174,7 @@ export default function AddCaptionScreen({ route, navigation }) {
       setPublishing(false);
       setProgress('');
     }
-  }, [photos, caption, mealType, foodGroups, publishing, userId, navigation]);
+  }, [photos, caption, mealType, foodGroups, diets, publishing, userId, navigation]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -240,6 +243,10 @@ export default function AddCaptionScreen({ route, navigation }) {
 
           <Text style={styles.sectionLabel}>O que tem no seu prato? (opcional)</Text>
           <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={publishing} />
+
+          <Text style={styles.sectionLabel}>Esta refeição atende a... (opcional)</Text>
+          <DietChips value={diets} onChange={setDiets} suggested={profile?.diets} disabled={publishing} />
+          {profile?.diets?.length > 0 && <Text style={styles.photoCount}>Contorno colorido: dietas do seu perfil. Você marca o que a refeição realmente atende.</Text>}
 
           <TextInput
             style={styles.captionInput}
