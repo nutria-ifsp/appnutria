@@ -2,7 +2,7 @@
 //
 // ⚠️  REGRA PERMANENTE — nenhum componente auxiliar declarado dentro desta função.
 
-import React, { useEffect, useRef, useImperativeHandle, useCallback, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useImperativeHandle, useCallback, useMemo } from 'react';
 import {
   View, Text, FlatList, StyleSheet, ActivityIndicator,
   KeyboardAvoidingView, Platform, Image, TouchableOpacity, PanResponder,
@@ -15,6 +15,9 @@ import { useTheme } from '../../context/ThemeContext';
 import { useFeed } from '../../hooks/useFeed';
 import PostCard from '../../components/PostCard';
 import StreakLostPopup from '../../components/StreakLostPopup';
+import DietFilterChip from '../../components/DietFilterChip';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { normalizeDiets } from '../../utils/diets';
 import { FONTS, SPACING } from '../../theme';
 
 // ── Componentes auxiliares — FORA do FeedTab (regra permanente) ───────────────
@@ -39,6 +42,20 @@ function EmptyFeed() {
       <Text style={styles.emptyTitle}>Nenhuma refeição ainda</Text>
       <Text style={styles.emptySubtitle}>
         Seja o primeiro a compartilhar uma refeição saudável!
+      </Text>
+    </View>
+  );
+}
+
+function EmptyDietFeed() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  return (
+    <View style={styles.emptyContainer}>
+      <Text style={styles.emptyEmoji}>🥗</Text>
+      <Text style={styles.emptyTitle}>Nada compatível com a sua dieta ainda</Text>
+      <Text style={styles.emptySubtitle}>
+        Ninguém marcou posts com todas as suas dietas. Desligue o filtro para ver tudo.
       </Text>
     </View>
   );
@@ -84,12 +101,26 @@ export default function FeedTab({ navigation, feedRef }) {
 
   const { validateStreak, showStreakPopup, dismissStreakPopup } = useStreakValidation();
 
+  // Filtro "compatível com a minha dieta": só aparece para quem tem dietas no perfil; a escolha fica guardada
+  const myDiets = useMemo(() => normalizeDiets(profile?.diets), [profile?.diets]);
+  const [dietFilterOn, setDietFilterOn] = useState(false);
+  const dietFilterKey = `@nutria/diet-filter:${userId}`;
+  useEffect(() => {
+    if (!userId) return;
+    AsyncStorage.getItem(dietFilterKey).then((v) => setDietFilterOn(v === '1')).catch(() => {});
+  }, [dietFilterKey, userId]);
+  const handleDietFilter = useCallback((on) => {
+    setDietFilterOn(on);
+    AsyncStorage.setItem(dietFilterKey, on ? '1' : '0').catch(() => {});
+  }, [dietFilterKey]);
+  const filterActive = dietFilterOn && myDiets.length > 0;
+
   const {
     posts, setPosts, loading, loadingMore,
     fetchPosts, fetchMore, toggleLike, react,
     fetchComments, addComment, prependPost,
     subscribeToComments, unsubscribeFromComments,
-  } = useFeed(userId);
+  } = useFeed(userId, filterActive ? myDiets : null);
 
   useImperativeHandle(feedRef, () => ({
     prependPost,
@@ -194,7 +225,10 @@ export default function FeedTab({ navigation, feedRef }) {
             onEndReachedThreshold={0.4}
             onRefresh={fetchPosts}
             refreshing={loading}
-            ListEmptyComponent={EmptyFeed}
+            ListHeaderComponent={myDiets.length > 0
+              ? <DietFilterChip value={dietFilterOn} onChange={handleDietFilter} style={{ marginHorizontal: 16, marginTop: 10, marginBottom: 4 }} />
+              : null}
+            ListEmptyComponent={filterActive ? EmptyDietFeed : EmptyFeed}
             ListFooterComponent={<ListFooter loadingMore={loadingMore} />}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"

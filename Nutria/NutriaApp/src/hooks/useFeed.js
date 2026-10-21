@@ -11,7 +11,9 @@ import { likeOptimistic, reactOptimistic, withUserState } from '../utils/reactio
 
 const PAGE_SIZE = 10;
 
-export function useFeed(currentUserId) {
+// dietFilter: lista de dietas; com ela o feed traz só posts marcados com TODAS (null = sem filtro)
+export function useFeed(currentUserId, dietFilter = null) {
+  const dietKey = dietFilter?.length ? dietFilter.join(',') : '';
   const [posts,       setPosts]       = useState([]);
   const [loading,     setLoading]     = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -43,14 +45,16 @@ export function useFeed(currentUserId) {
     setPage(0);
     setHasMore(true);
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('posts')
         .select(`
-          id, image_url, image_urls, meal_type, food_groups, caption, likes_count, reactions, created_at,
+          id, image_url, image_urls, meal_type, food_groups, diets, caption, likes_count, reactions, created_at,
           profiles ( id, username, avatar_url, streak, hide_my_counts )
         `)
         .order('created_at', { ascending: false })
         .range(0, PAGE_SIZE - 1);
+      if (dietKey) query = query.contains('diets', dietKey.split(','));
+      const { data, error } = await query;
 
       if (error) throw error;
 
@@ -64,7 +68,7 @@ export function useFeed(currentUserId) {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [currentUserId]);
+  }, [currentUserId, dietKey]);
 
   // ── Realtime: novos posts aparecem no topo / posts excluídos somem ─────────
   useEffect(() => {
@@ -81,10 +85,11 @@ export function useFeed(currentUserId) {
         // Busca o post completo com profile e streak
         const { data } = await supabase
           .from('posts')
-          .select('id, image_url, image_urls, meal_type, food_groups, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
+          .select('id, image_url, image_urls, meal_type, food_groups, diets, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
           .eq('id', payload.new.id)
           .single();
         if (!data) return;
+        if (dietKey && !dietKey.split(',').every(d => (data.diets ?? []).includes(d))) return;
         const withLike = await enrichWithUserLikes([data], currentUserId);
         const withStreak = await enrichWithCorrectedStreaks(withLike);
         // Não duplica se já existe (ex: post próprio via prependPost)
@@ -103,7 +108,7 @@ export function useFeed(currentUserId) {
 
     feedPostsChannel.current = channel;
     return () => supabase.removeChannel(channel);
-  }, [currentUserId]);
+  }, [currentUserId, dietKey]);
 
   // ── Carrega mais posts (scroll infinito) ──────────────────────────────────
   const fetchMore = useCallback(async () => {
@@ -111,14 +116,16 @@ export function useFeed(currentUserId) {
     setLoadingMore(true);
     try {
       const from = page * PAGE_SIZE;
-      const { data, error } = await supabase
+      let query = supabase
         .from('posts')
         .select(`
-          id, image_url, image_urls, meal_type, food_groups, caption, likes_count, reactions, created_at,
+          id, image_url, image_urls, meal_type, food_groups, diets, caption, likes_count, reactions, created_at,
           profiles ( id, username, avatar_url, streak, hide_my_counts )
         `)
         .order('created_at', { ascending: false })
         .range(from, from + PAGE_SIZE - 1);
+      if (dietKey) query = query.contains('diets', dietKey.split(','));
+      const { data, error } = await query;
 
       if (error) throw error;
 
@@ -139,7 +146,7 @@ export function useFeed(currentUserId) {
     } finally {
       setLoadingMore(false);
     }
-  }, [page, loadingMore, hasMore, currentUserId]);
+  }, [page, loadingMore, hasMore, currentUserId, dietKey]);
 
   // ── Like / Unlike com atualização otimista ────────────────────────────────
   const updatePost = useCallback((postId, fn) => {

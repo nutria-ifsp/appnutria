@@ -18,6 +18,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import GoalProgressModal from '../components/GoalProgressModal';
 import GoalsScreen from './GoalsScreen';
+import DietProfileScreen from './DietProfileScreen';
 import GoalToast from '../components/GoalToast';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -545,6 +546,7 @@ export default function MainAppScreen() {
       <Stack.Screen name="Settings"        component={SettingsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Notifications"   component={NotificationsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Goals"           component={GoalsScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="DietProfile"     component={DietProfileScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="FilteredPosts"   component={FilteredPostsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ForgotPassword"  component={ForgotPasswordScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ResetPassword"   component={ResetPasswordScreen}  options={{ animation: 'slide_from_right' }} />

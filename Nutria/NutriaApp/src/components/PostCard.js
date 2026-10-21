@@ -4,7 +4,7 @@
 
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import {
-  View, Text, Image, TouchableOpacity,
+  View, Text, Image, TouchableOpacity, ScrollView,
   StyleSheet, TextInput, ActivityIndicator,
   Alert, Modal, Pressable, Animated, Share,
   KeyboardAvoidingView, Platform, FlatList, useWindowDimensions,
@@ -27,6 +27,10 @@ import { getMealType } from '../utils/mealTypes';
 import MealTypeChips from './MealTypeChips';
 import FoodGroupChips from './FoodGroupChips';
 import PlateSummary from './PlateSummary';
+import DietChips from './DietChips';
+import DietBadges from './DietBadges';
+import CollapsibleSection, { markedLabel } from './CollapsibleSection';
+import { normalizeDiets } from '../utils/diets';
 import { normalizeGroups } from '../utils/foodGroups';
 import { emitPostUpdated } from '../utils/postEvents';
 import MentionText from './MentionText';
@@ -248,12 +252,13 @@ function ReportModal({ visible, onClose, onSubmit, submitting }) {
 }
 
 // ── EditCaptionModal — fora do PostCard (regra permanente) ─────────────────────
-function EditCaptionModal({ visible, initialCaption, initialMealType, initialFoodGroups, onClose, onSubmit, submitting }) {
+function EditCaptionModal({ visible, initialCaption, initialMealType, initialFoodGroups, initialDiets, onClose, onSubmit, submitting }) {
   const { colors } = useTheme();
   const reportStyles = useMemo(() => makeReportStyles(colors), [colors]);
   const [text, setText] = useState('');
   const [mealType, setMealType] = useState(null);
   const [foodGroups, setFoodGroups] = useState([]);
+  const [diets, setDiets] = useState([]);
 
   // Recarrega a legenda, o tipo e os grupos atuais sempre que o modal é reaberto
   useEffect(() => {
@@ -261,13 +266,15 @@ function EditCaptionModal({ visible, initialCaption, initialMealType, initialFoo
       setText(initialCaption ?? '');
       setMealType(initialMealType ?? null);
       setFoodGroups(normalizeGroups(initialFoodGroups));
+      setDiets(normalizeDiets(initialDiets));
     }
-  }, [visible, initialCaption, initialMealType, initialFoodGroups]);
+  }, [visible, initialCaption, initialMealType, initialFoodGroups, initialDiets]);
 
   const unchanged =
     text.trim() === (initialCaption ?? '').trim() &&
     mealType === (initialMealType ?? null) &&
-    foodGroups.join(',') === normalizeGroups(initialFoodGroups).join(',');
+    foodGroups.join(',') === normalizeGroups(initialFoodGroups).join(',') &&
+    diets.join(',') === normalizeDiets(initialDiets).join(',');
   const suggestions = useMentionSuggestions(text);
 
   return (
@@ -295,8 +302,17 @@ function EditCaptionModal({ visible, initialCaption, initialMealType, initialFoo
             />
             <MentionSuggestions items={suggestions} onSelect={(item) => setText(prev => applySuggestion(prev, item))} />
 
-            <MealTypeChips value={mealType} onChange={setMealType} disabled={submitting} contentStyle={{ marginTop: 8 }} />
-            <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={submitting} style={{ marginTop: 10 }} />
+            <ScrollView style={{ maxHeight: 280 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <CollapsibleSection title="Tipo de refeição" summary={getMealType(mealType)?.label} defaultOpen={false}>
+                <MealTypeChips value={mealType} onChange={setMealType} disabled={submitting} />
+              </CollapsibleSection>
+              <CollapsibleSection title="Grupos alimentares" summary={markedLabel(foodGroups.length)} defaultOpen={false}>
+                <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={submitting} />
+              </CollapsibleSection>
+              <CollapsibleSection title="Esta refeição atende a..." summary={markedLabel(diets.length)} defaultOpen={false}>
+                <DietChips value={diets} onChange={setDiets} disabled={submitting} />
+              </CollapsibleSection>
+            </ScrollView>
 
             <View style={reportStyles.actions}>
               <TouchableOpacity style={reportStyles.cancelBtn} onPress={onClose} disabled={submitting}>
@@ -304,7 +320,7 @@ function EditCaptionModal({ visible, initialCaption, initialMealType, initialFoo
               </TouchableOpacity>
               <TouchableOpacity
                 style={[reportStyles.submitBtn, unchanged && reportStyles.submitBtnDisabled]}
-                onPress={() => onSubmit({ caption: text.trim(), mealType, foodGroups })}
+                onPress={() => onSubmit({ caption: text.trim(), mealType, foodGroups, diets })}
                 disabled={unchanged || submitting}
                 activeOpacity={0.85}
               >
@@ -381,6 +397,9 @@ export default function PostCard({
   // Grupos do prato editados localmente (undefined = ainda vale o do post)
   const [editedFoodGroups, setEditedFoodGroups] = useState(undefined);
   const foodGroups = editedFoodGroups !== undefined ? editedFoodGroups : normalizeGroups(post.food_groups);
+  // Dietas que o post atende, editadas localmente (undefined = ainda vale a do post)
+  const [editedDiets, setEditedDiets] = useState(undefined);
+  const diets = editedDiets !== undefined ? editedDiets : normalizeDiets(post.diets);
   const navigation = useNavigation();
   const { isSaved, toggleSave } = useSavedPosts();
   const saved = isSaved(post.id);
@@ -607,7 +626,7 @@ export default function PostCard({
   }, []);
 
   // A trigger do banco reescreve as hashtags do post quando a legenda muda.
-  const handleSubmitEdit = useCallback(async ({ caption: newCaption, mealType: newMealType, foodGroups: newGroups }) => {
+  const handleSubmitEdit = useCallback(async ({ caption: newCaption, mealType: newMealType, foodGroups: newGroups, diets: newDiets }) => {
     if (editSubmitting) return;
     setEditSubmitting(true);
     try {
@@ -615,7 +634,7 @@ export default function PostCard({
       // .select() permite detectar update bloqueado por RLS (0 linhas, sem erro)
       const { data, error } = await supabase
         .from('posts')
-        .update({ caption: value, meal_type: newMealType ?? null, food_groups: newGroups?.length ? newGroups : null })
+        .update({ caption: value, meal_type: newMealType ?? null, food_groups: newGroups?.length ? newGroups : null, diets: newDiets?.length ? newDiets : null })
         .eq('id', post.id)
         .select('id');
       if (error) throw error;
@@ -623,12 +642,14 @@ export default function PostCard({
       setEditedCaption(value ?? '');
       setEditedMealType(newMealType ?? null);
       setEditedFoodGroups(normalizeGroups(newGroups));
+      setEditedDiets(normalizeDiets(newDiets));
       // Avisa as outras telas (o perfil recalcula a meta da semana com os grupos novos)
       emitPostUpdated({
         id: post.id,
         caption: value,
         meal_type: newMealType ?? null,
         food_groups: newGroups?.length ? newGroups : null,
+        diets: newDiets?.length ? newDiets : null,
       });
       setEditVisible(false);
     } catch (err) {
@@ -1092,6 +1113,7 @@ export default function PostCard({
         </View>
 
         <PlateSummary groups={foodGroups} />
+        <DietBadges diets={diets} compact style={{ marginBottom: 6 }} />
 
         {caption ? (
           <Text style={styles.caption}>
@@ -1215,6 +1237,7 @@ export default function PostCard({
         initialCaption={caption}
         initialMealType={mealType}
         initialFoodGroups={foodGroups}
+        initialDiets={diets}
         onClose={() => setEditVisible(false)}
         onSubmit={handleSubmitEdit}
         submitting={editSubmitting}

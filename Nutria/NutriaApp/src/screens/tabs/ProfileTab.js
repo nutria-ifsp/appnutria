@@ -23,6 +23,7 @@ import { useNoNumbers } from '../../hooks/useNoNumbers';
 import StreakLostPopup from '../../components/StreakLostPopup';
 import SavedPostsGrid from '../../components/SavedPostsGrid';
 import WeeklyPlateGoal from '../../components/WeeklyPlateGoal';
+import DietBadges from '../../components/DietBadges';
 import { fetchEncouraged, DEFAULT_GOAL } from '../../utils/weeklyGoals';
 import { onPostUpdated } from '../../utils/postEvents';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -129,7 +130,7 @@ const DRAWER_WIDTH = SCREEN_W * 0.68;   // 68% — não cobre status bar
 const EDGE_HIT_WIDTH = 24;              // área de borda para abrir arrastando
 const SNAP_THRESHOLD = DRAWER_WIDTH * 0.3;
 
-function SideDrawer({ visible, onClose, onEditProfile, onWeeklyGoals, onChangeGoal, onUpdateData, onSettings, onPremium, onReportsCenter, isAdmin, onLogout, translateRef }) {
+function SideDrawer({ visible, onClose, onEditProfile, onDietProfile, onWeeklyGoals, onChangeGoal, onUpdateData, onSettings, onPremium, onReportsCenter, isAdmin, onLogout, translateRef }) {
   const { colors } = useTheme();
   const drawerStyles = useMemo(() => makeDrawerStyles(colors), [colors]);
   const translateX = useRef(new Animated.Value(DRAWER_WIDTH)).current;
@@ -229,6 +230,16 @@ function SideDrawer({ visible, onClose, onEditProfile, onWeeklyGoals, onChangeGo
               <Ionicons name="person-outline" size={20} color={colors.textStrong} />
             </View>
             <Text style={drawerStyles.itemText}>Editar Perfil</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} style={{ marginLeft: 'auto' }} />
+          </TouchableOpacity>
+
+          <View style={drawerStyles.divider} />
+
+          <TouchableOpacity style={drawerStyles.item} onPress={onDietProfile}>
+            <View style={drawerStyles.itemIcon}>
+              <Ionicons name="restaurant-outline" size={20} color={colors.textStrong} />
+            </View>
+            <Text style={drawerStyles.itemText}>Perfil alimentar</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} style={{ marginLeft: 'auto' }} />
           </TouchableOpacity>
 
@@ -488,6 +499,11 @@ export default function ProfileTab({ navigation }) {
     navigation?.navigate('ReportsCenter');
   };
 
+  const handleDietProfile = () => {
+    setMenuOpen(false);
+    navigation?.navigate('DietProfile');
+  };
+
   const handleWeeklyGoals = () => {
     setMenuOpen(false);
     navigation?.navigate('Goals');
@@ -597,6 +613,7 @@ export default function ProfileTab({ navigation }) {
           {profile?.full_name ? (
             <Text style={styles.fullName}>{profile.full_name}</Text>
           ) : null}
+          <DietBadges diets={profile?.diets} profile style={{ marginBottom: 6 }} />
           <StreakBadge streak={streak} />
           <Text style={styles.goalText}>
             <Text style={styles.goalLabel}>Objetivo: </Text>{goalLabel}
@@ -653,6 +670,7 @@ export default function ProfileTab({ navigation }) {
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
         onEditProfile={handleEditProfile}
+        onDietProfile={handleDietProfile}
         onWeeklyGoals={handleWeeklyGoals}
         onChangeGoal={handleChangeGoal}
         onUpdateData={handleUpdateData}
