@@ -9,7 +9,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  View, Text, Image, TouchableOpacity, FlatList, Modal, Pressable, PanResponder,
+  View, Text, Image, TouchableOpacity, FlatList, Modal, Pressable,
   StyleSheet, ActivityIndicator, Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -158,19 +158,6 @@ export default function FilteredPostsScreen({ route, navigation }) {
   const [dietsSel,    setDietsSel]    = useState(diet ? [diet] : []);   // dietas que o post precisa ter (todas)
   const dietsKey = dietsSel.join(',');
 
-  // Arrastar para o lado troca de aba (Todos ↔ Refeições ↔ Receitas); só vale para gestos bem horizontais
-  const typeRef = useRef(type);
-  typeRef.current = type;
-  const swipe = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 20 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-    onPanResponderRelease: (_, g) => {
-      if (Math.abs(g.dx) < 60 || Math.abs(g.dx) < Math.abs(g.dy) * 1.5) return;
-      const order = ['all', 'meal', 'recipe'];
-      const i = order.indexOf(typeRef.current);
-      const next = order[Math.max(0, Math.min(order.length - 1, i + (g.dx < 0 ? 1 : -1)))];
-      if (next !== typeRef.current) setType(next);
-    },
-  })).current;
   const [posts,       setPosts]       = useState([]);
   const [total,       setTotal]       = useState(null);
   const [loading,     setLoading]     = useState(true);
@@ -260,7 +247,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
     : `${total} ${total === 1 ? 'post' : 'posts'}`;
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']} {...swipe.panHandlers}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.headerBar}>
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
