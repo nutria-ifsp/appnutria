@@ -450,6 +450,7 @@ async function postsGoalDone(goal: string, userId: string, weekStart: string): P
     .from("posts")
     .select("created_at, food_groups, meal_type")
     .eq("user_id", userId)
+    .eq("post_type", "meal")   // receitas não contam na meta semanal
     .gte("created_at", weekStart);
   const week = posts ?? [];
 

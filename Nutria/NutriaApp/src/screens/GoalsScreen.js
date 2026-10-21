@@ -48,7 +48,7 @@ export default function GoalsScreen({ navigation }) {
     if (!userId) return;
     const since = startOfWeek().toISOString();
     const [postsRes, resultsRes, enc] = await Promise.all([
-      supabase.from('posts').select('created_at, food_groups, meal_type').eq('user_id', userId).gte('created_at', since),
+      supabase.from('posts').select('created_at, food_groups, meal_type, post_type').eq('user_id', userId).gte('created_at', since),
       supabase.from('weekly_goal_results').select('week_start, goal, recipe_id, completed_at')
         .eq('user_id', userId).order('week_start', { ascending: false }),
       fetchEncouraged(userId).catch(() => 0),

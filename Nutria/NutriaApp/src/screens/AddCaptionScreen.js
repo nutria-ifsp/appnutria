@@ -26,6 +26,9 @@ import MealTypeChips from '../components/MealTypeChips';
 import FoodGroupChips from '../components/FoodGroupChips';
 import DietChips from '../components/DietChips';
 import CollapsibleSection, { markedLabel } from '../components/CollapsibleSection';
+import PostTypeSwitch from '../components/PostTypeSwitch';
+import RecipeFields from '../components/RecipeFields';
+import { emptyRecipeDraft, validateRecipeDraft, recipePayload } from '../utils/postTypes';
 import { FONTS, SPACING } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
@@ -85,6 +88,10 @@ export default function AddCaptionScreen({ route, navigation }) {
   // Grupos alimentares do prato: opcional, vários podem ser marcados
   const [foodGroups, setFoodGroups] = useState([]);
   const [diets, setDiets] = useState([]);   // dietas que a refeição atende (declarado pela pessoa)
+  // Tipo do post: refeição (padrão) ou receita (título, ingredientes e modo de preparo)
+  const [postType, setPostType] = useState('meal');
+  const [recipeDraft, setRecipeDraft] = useState(emptyRecipeDraft);
+  const isRecipePost = postType === 'recipe';
   const suggestions = useMentionSuggestions(caption);
 
   const addPhotos = useCallback((uris) => {
@@ -123,6 +130,10 @@ export default function AddCaptionScreen({ route, navigation }) {
 
   const handlePublish = useCallback(async () => {
     if (publishing || photos.length === 0) return;
+    if (isRecipePost) {
+      const problem = validateRecipeDraft(recipeDraft);
+      if (problem) { Alert.alert('Receita incompleta', problem); return; }
+    }
     setPublishing(true);
     const uploadedPaths = [];
     try {
@@ -140,9 +151,9 @@ export default function AddCaptionScreen({ route, navigation }) {
 
       // Posts da semana, para mostrar o progresso da meta depois (nunca bloqueia a publicação)
       let weekPosts = [];
-      {
+      if (!isRecipePost) {
         try {
-          const { data } = await supabase.from('posts').select('created_at, food_groups, meal_type')
+          const { data } = await supabase.from('posts').select('created_at, food_groups, meal_type, post_type')
             .eq('user_id', userId).gte('created_at', startOfWeek().toISOString());
           weekPosts = data ?? [];
         } catch { /* sem o modal, só isso */ }
@@ -156,14 +167,17 @@ export default function AddCaptionScreen({ route, navigation }) {
         image_url: urls[0],
         ...(urls.length > 1 ? { image_urls: urls } : {}),
         caption: caption.trim() || null,
-        meal_type: mealType,
-        // vazio vira nulo: posts sem marcação ficam iguais aos antigos
-        food_groups: foodGroups.length ? foodGroups : null,
+        post_type: postType,
+        // refeição: tipo e grupos (vazio vira nulo); receita: os dados da receita
+        ...(isRecipePost
+          ? { recipe: recipePayload(recipeDraft), meal_type: null, food_groups: null }
+          : { meal_type: mealType, food_groups: foodGroups.length ? foodGroups : null }),
         diets: diets.length ? diets : null,
       });
       if (insertErr) throw insertErr;
 
-      const goalProgress = buildGoalProgress(profile?.weekly_goal ?? DEFAULT_GOAL, weekPosts, { food_groups: foodGroups, meal_type: mealType });
+      // Receitas não entram na meta semanal
+      const goalProgress = isRecipePost ? null : buildGoalProgress(profile?.weekly_goal ?? DEFAULT_GOAL, weekPosts, { food_groups: foodGroups, meal_type: mealType });
       navigation.navigate('TabsRoot', { refresh: Date.now(), ...(goalProgress ? { goalProgress } : {}) });
     } catch (err) {
       // Não deixa fotos órfãs no Storage se o post não chegou a ser criado
@@ -175,7 +189,7 @@ export default function AddCaptionScreen({ route, navigation }) {
       setPublishing(false);
       setProgress('');
     }
-  }, [photos, caption, mealType, foodGroups, diets, publishing, userId, navigation]);
+  }, [photos, caption, mealType, foodGroups, diets, postType, recipeDraft, isRecipePost, publishing, userId, navigation, profile?.weekly_goal]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -204,6 +218,8 @@ export default function AddCaptionScreen({ route, navigation }) {
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <PostTypeSwitch value={postType} onChange={setPostType} disabled={publishing} />
+
           {/* Fotos do post — a primeira é a capa */}
           <ScrollView
             horizontal
@@ -239,15 +255,21 @@ export default function AddCaptionScreen({ route, navigation }) {
           </ScrollView>
           <Text style={styles.photoCount}>{photos.length}/{MAX_POST_PHOTOS} fotos</Text>
 
-          <CollapsibleSection title="Tipo de refeição" summary={getMealType(mealType)?.label} style={{ marginTop: SPACING.md }}>
-            <MealTypeChips value={mealType} onChange={setMealType} disabled={publishing} />
-          </CollapsibleSection>
+          {isRecipePost ? (
+            <RecipeFields value={recipeDraft} onChange={setRecipeDraft} disabled={publishing} style={{ marginBottom: 4 }} />
+          ) : (
+            <>
+              <CollapsibleSection title="Tipo de refeição" summary={getMealType(mealType)?.label} style={{ marginTop: SPACING.md }}>
+                <MealTypeChips value={mealType} onChange={setMealType} disabled={publishing} />
+              </CollapsibleSection>
 
-          <CollapsibleSection title="O que tem no seu prato? (opcional)" summary={markedLabel(foodGroups.length)}>
-            <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={publishing} />
-          </CollapsibleSection>
+              <CollapsibleSection title="O que tem no seu prato? (opcional)" summary={markedLabel(foodGroups.length)}>
+                <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={publishing} />
+              </CollapsibleSection>
+            </>
+          )}
 
-          <CollapsibleSection title="Esta refeição atende a... (opcional)" summary={markedLabel(diets.length)}>
+          <CollapsibleSection title={isRecipePost ? 'Esta receita atende a... (opcional)' : 'Esta refeição atende a... (opcional)'} summary={markedLabel(diets.length)} style={isRecipePost ? { marginTop: SPACING.md } : undefined}>
             <DietChips value={diets} onChange={setDiets} suggested={profile?.diets} disabled={publishing} />
             {profile?.diets?.length > 0 && <Text style={styles.photoCount}>Contorno colorido: dietas do seu perfil. Você marca o que a refeição realmente atende.</Text>}
           </CollapsibleSection>
@@ -256,7 +278,7 @@ export default function AddCaptionScreen({ route, navigation }) {
             style={styles.captionInput}
             value={caption}
             onChangeText={setCaption}
-            placeholder="Escreva uma legenda..."
+            placeholder={isRecipePost ? 'Conte algo sobre a receita... (opcional)' : 'Escreva uma legenda...'}
             placeholderTextColor={colors.textSubtitle}
             multiline
             maxLength={300}
@@ -270,7 +292,9 @@ export default function AddCaptionScreen({ route, navigation }) {
           <StreakChip streak={profile?.streak} />
 
           <Text style={styles.hint}>
-            Sua refeição será compartilhada no feed e alimentará sua ofensiva diária.
+            {isRecipePost
+              ? 'Sua receita será compartilhada no feed.'
+              : 'Sua refeição será compartilhada no feed e alimentará sua ofensiva diária.'}
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>

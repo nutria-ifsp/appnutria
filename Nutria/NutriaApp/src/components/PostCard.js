@@ -30,6 +30,9 @@ import PlateSummary from './PlateSummary';
 import DietChips from './DietChips';
 import DietBadges from './DietBadges';
 import CollapsibleSection, { markedLabel } from './CollapsibleSection';
+import RecipeBlock from './RecipeBlock';
+import RecipeFields from './RecipeFields';
+import { draftFromRecipe, validateRecipeDraft, recipePayload } from '../utils/postTypes';
 import { normalizeDiets } from '../utils/diets';
 import { normalizeGroups } from '../utils/foodGroups';
 import { emitPostUpdated } from '../utils/postEvents';
@@ -252,13 +255,14 @@ function ReportModal({ visible, onClose, onSubmit, submitting }) {
 }
 
 // ── EditCaptionModal — fora do PostCard (regra permanente) ─────────────────────
-function EditCaptionModal({ visible, initialCaption, initialMealType, initialFoodGroups, initialDiets, onClose, onSubmit, submitting }) {
+function EditCaptionModal({ visible, isRecipePost, initialRecipe, initialCaption, initialMealType, initialFoodGroups, initialDiets, onClose, onSubmit, submitting }) {
   const { colors } = useTheme();
   const reportStyles = useMemo(() => makeReportStyles(colors), [colors]);
   const [text, setText] = useState('');
   const [mealType, setMealType] = useState(null);
   const [foodGroups, setFoodGroups] = useState([]);
   const [diets, setDiets] = useState([]);
+  const [recipeDraft, setRecipeDraft] = useState(() => draftFromRecipe(null));
 
   // Recarrega a legenda, o tipo e os grupos atuais sempre que o modal é reaberto
   useEffect(() => {
@@ -267,14 +271,24 @@ function EditCaptionModal({ visible, initialCaption, initialMealType, initialFoo
       setMealType(initialMealType ?? null);
       setFoodGroups(normalizeGroups(initialFoodGroups));
       setDiets(normalizeDiets(initialDiets));
+      setRecipeDraft(draftFromRecipe(initialRecipe));
     }
-  }, [visible, initialCaption, initialMealType, initialFoodGroups, initialDiets]);
+  }, [visible, initialCaption, initialMealType, initialFoodGroups, initialDiets, initialRecipe]);
 
   const unchanged =
     text.trim() === (initialCaption ?? '').trim() &&
     mealType === (initialMealType ?? null) &&
     foodGroups.join(',') === normalizeGroups(initialFoodGroups).join(',') &&
-    diets.join(',') === normalizeDiets(initialDiets).join(',');
+    diets.join(',') === normalizeDiets(initialDiets).join(',') &&
+    (!isRecipePost || JSON.stringify(recipePayload(recipeDraft)) === JSON.stringify(recipePayload(draftFromRecipe(initialRecipe))));
+
+  const handleSave = () => {
+    if (isRecipePost) {
+      const problem = validateRecipeDraft(recipeDraft);
+      if (problem) { Alert.alert('Receita incompleta', problem); return; }
+    }
+    onSubmit({ caption: text.trim(), mealType, foodGroups, diets, recipe: isRecipePost ? recipeDraft : undefined });
+  };
   const suggestions = useMentionSuggestions(text);
 
   return (
@@ -302,14 +316,20 @@ function EditCaptionModal({ visible, initialCaption, initialMealType, initialFoo
             />
             <MentionSuggestions items={suggestions} onSelect={(item) => setText(prev => applySuggestion(prev, item))} />
 
-            <ScrollView style={{ maxHeight: 280 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ maxHeight: isRecipePost ? 360 : 280 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              {isRecipePost ? (
+                <RecipeFields value={recipeDraft} onChange={setRecipeDraft} disabled={submitting} />
+              ) : (
+              <>
               <CollapsibleSection title="Tipo de refeição" summary={getMealType(mealType)?.label} defaultOpen={false}>
                 <MealTypeChips value={mealType} onChange={setMealType} disabled={submitting} />
               </CollapsibleSection>
               <CollapsibleSection title="Grupos alimentares" summary={markedLabel(foodGroups.length)} defaultOpen={false}>
                 <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={submitting} />
               </CollapsibleSection>
-              <CollapsibleSection title="Esta refeição atende a..." summary={markedLabel(diets.length)} defaultOpen={false}>
+              </>
+              )}
+              <CollapsibleSection title={isRecipePost ? 'Esta receita atende a...' : 'Esta refeição atende a...'} summary={markedLabel(diets.length)} defaultOpen={false}>
                 <DietChips value={diets} onChange={setDiets} disabled={submitting} />
               </CollapsibleSection>
             </ScrollView>
@@ -320,7 +340,7 @@ function EditCaptionModal({ visible, initialCaption, initialMealType, initialFoo
               </TouchableOpacity>
               <TouchableOpacity
                 style={[reportStyles.submitBtn, unchanged && reportStyles.submitBtnDisabled]}
-                onPress={() => onSubmit({ caption: text.trim(), mealType, foodGroups, diets })}
+                onPress={handleSave}
                 disabled={unchanged || submitting}
                 activeOpacity={0.85}
               >
@@ -399,6 +419,10 @@ export default function PostCard({
   const foodGroups = editedFoodGroups !== undefined ? editedFoodGroups : normalizeGroups(post.food_groups);
   // Dietas que o post atende, editadas localmente (undefined = ainda vale a do post)
   const [editedDiets, setEditedDiets] = useState(undefined);
+  // Post de receita: dados da receita (editados localmente, undefined = ainda vale o do post)
+  const recipePost = post.post_type === 'recipe';
+  const [editedRecipe, setEditedRecipe] = useState(undefined);
+  const recipe = editedRecipe !== undefined ? editedRecipe : post.recipe;
   const diets = editedDiets !== undefined ? editedDiets : normalizeDiets(post.diets);
   const navigation = useNavigation();
   const { isSaved, toggleSave } = useSavedPosts();
@@ -626,7 +650,7 @@ export default function PostCard({
   }, []);
 
   // A trigger do banco reescreve as hashtags do post quando a legenda muda.
-  const handleSubmitEdit = useCallback(async ({ caption: newCaption, mealType: newMealType, foodGroups: newGroups, diets: newDiets }) => {
+  const handleSubmitEdit = useCallback(async ({ caption: newCaption, mealType: newMealType, foodGroups: newGroups, diets: newDiets, recipe: newRecipeDraft }) => {
     if (editSubmitting) return;
     setEditSubmitting(true);
     try {
@@ -634,7 +658,9 @@ export default function PostCard({
       // .select() permite detectar update bloqueado por RLS (0 linhas, sem erro)
       const { data, error } = await supabase
         .from('posts')
-        .update({ caption: value, meal_type: newMealType ?? null, food_groups: newGroups?.length ? newGroups : null, diets: newDiets?.length ? newDiets : null })
+        .update(newRecipeDraft
+          ? { caption: value, diets: newDiets?.length ? newDiets : null, recipe: recipePayload(newRecipeDraft) }
+          : { caption: value, meal_type: newMealType ?? null, food_groups: newGroups?.length ? newGroups : null, diets: newDiets?.length ? newDiets : null })
         .eq('id', post.id)
         .select('id');
       if (error) throw error;
@@ -643,6 +669,7 @@ export default function PostCard({
       setEditedMealType(newMealType ?? null);
       setEditedFoodGroups(normalizeGroups(newGroups));
       setEditedDiets(normalizeDiets(newDiets));
+      if (newRecipeDraft) setEditedRecipe(recipePayload(newRecipeDraft));
       // Avisa as outras telas (o perfil recalcula a meta da semana com os grupos novos)
       emitPostUpdated({
         id: post.id,
@@ -650,6 +677,7 @@ export default function PostCard({
         meal_type: newMealType ?? null,
         food_groups: newGroups?.length ? newGroups : null,
         diets: newDiets?.length ? newDiets : null,
+        ...(newRecipeDraft ? { recipe: recipePayload(newRecipeDraft) } : {}),
       });
       setEditVisible(false);
     } catch (err) {
@@ -884,7 +912,13 @@ export default function PostCard({
             </TouchableOpacity>
             <View style={styles.timeRow}>
               <Text style={styles.timeAgo}>{formatTimeAgo(post.created_at)}</Text>
-              {meal && (
+              {recipePost && (
+                <View style={styles.mealPill}>
+                  <Ionicons name="book-outline" size={11} color={colors.primary} />
+                  <Text style={styles.mealPillText}>Receita</Text>
+                </View>
+              )}
+              {meal && !recipePost && (
                 <TouchableOpacity
                   style={styles.mealPill}
                   onPress={() => navigation.push('FilteredPosts', { mealType: meal.key })}
@@ -1112,6 +1146,7 @@ export default function PostCard({
           )}
         </View>
 
+        {recipePost && <RecipeBlock recipe={recipe} />}
         <PlateSummary groups={foodGroups} />
         <DietBadges diets={diets} compact style={{ marginBottom: 6 }} />
 
@@ -1236,6 +1271,8 @@ export default function PostCard({
         visible={editVisible}
         initialCaption={caption}
         initialMealType={mealType}
+        isRecipePost={recipePost}
+        initialRecipe={recipe}
         initialFoodGroups={foodGroups}
         initialDiets={diets}
         onClose={() => setEditVisible(false)}
