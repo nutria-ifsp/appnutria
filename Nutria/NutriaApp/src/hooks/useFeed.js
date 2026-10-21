@@ -11,9 +11,17 @@ import { likeOptimistic, reactOptimistic, withUserState } from '../utils/reactio
 
 const PAGE_SIZE = 10;
 
-// dietFilter: lista de dietas; com ela o feed traz só posts marcados com TODAS (null = sem filtro)
-export function useFeed(currentUserId, dietFilter = null) {
-  const dietKey = dietFilter?.length ? dietFilter.join(',') : '';
+// scope: 'all' (Geral, todos os posts) ou 'following' (só quem a pessoa segue, mais os posts dela)
+export function useFeed(currentUserId, scope = 'all') {
+  const following = scope === 'following';
+  // Quem a pessoa segue (+ ela mesma): carregado ao abrir a aba Seguindo e reaproveitado na paginação
+  const followIdsRef = useRef(null);
+  const loadFollowIds = useCallback(async () => {
+    const { data } = await supabase.from('follows').select('following_id').eq('follower_id', currentUserId);
+    const ids = [currentUserId, ...(data ?? []).map(r => r.following_id)];
+    followIdsRef.current = ids;
+    return ids;
+  }, [currentUserId]);
   const [posts,       setPosts]       = useState([]);
   const [loading,     setLoading]     = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -53,7 +61,7 @@ export function useFeed(currentUserId, dietFilter = null) {
         `)
         .order('created_at', { ascending: false })
         .range(0, PAGE_SIZE - 1);
-      if (dietKey) query = query.contains('diets', dietKey.split(','));
+      if (following) query = query.in('user_id', await loadFollowIds());
       const { data, error } = await query;
 
       if (error) throw error;
@@ -68,7 +76,7 @@ export function useFeed(currentUserId, dietFilter = null) {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [currentUserId, dietKey]);
+  }, [currentUserId, following, loadFollowIds]);
 
   // ── Realtime: novos posts aparecem no topo / posts excluídos somem ─────────
   useEffect(() => {
@@ -82,6 +90,8 @@ export function useFeed(currentUserId, dietFilter = null) {
       .on('postgres_changes', {
         event: 'INSERT', schema: 'public', table: 'posts',
       }, async (payload) => {
+        // Na aba Seguindo, só entram posts de quem a pessoa segue
+        if (following && !(followIdsRef.current ?? []).includes(payload.new.user_id)) return;
         // Busca o post completo com profile e streak
         const { data } = await supabase
           .from('posts')
@@ -89,7 +99,6 @@ export function useFeed(currentUserId, dietFilter = null) {
           .eq('id', payload.new.id)
           .single();
         if (!data) return;
-        if (dietKey && !dietKey.split(',').every(d => (data.diets ?? []).includes(d))) return;
         const withLike = await enrichWithUserLikes([data], currentUserId);
         const withStreak = await enrichWithCorrectedStreaks(withLike);
         // Não duplica se já existe (ex: post próprio via prependPost)
@@ -108,7 +117,7 @@ export function useFeed(currentUserId, dietFilter = null) {
 
     feedPostsChannel.current = channel;
     return () => supabase.removeChannel(channel);
-  }, [currentUserId, dietKey]);
+  }, [currentUserId, following]);
 
   // ── Carrega mais posts (scroll infinito) ──────────────────────────────────
   const fetchMore = useCallback(async () => {
@@ -124,7 +133,7 @@ export function useFeed(currentUserId, dietFilter = null) {
         `)
         .order('created_at', { ascending: false })
         .range(from, from + PAGE_SIZE - 1);
-      if (dietKey) query = query.contains('diets', dietKey.split(','));
+      if (following) query = query.in('user_id', followIdsRef.current ?? await loadFollowIds());
       const { data, error } = await query;
 
       if (error) throw error;
@@ -146,7 +155,7 @@ export function useFeed(currentUserId, dietFilter = null) {
     } finally {
       setLoadingMore(false);
     }
-  }, [page, loadingMore, hasMore, currentUserId, dietKey]);
+  }, [page, loadingMore, hasMore, currentUserId, following, loadFollowIds]);
 
   // ── Like / Unlike com atualização otimista ────────────────────────────────
   const updatePost = useCallback((postId, fn) => {
