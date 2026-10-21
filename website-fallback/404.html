@@ -19,11 +19,10 @@
   }
   .card { max-width: 360px; }
   .logo { font-size: 30px; font-weight: 800; color: #FE4A01; margin-bottom: 20px; }
-  h1 { font-size: 20px; margin: 0 0 8px; }
-  p { color: #555; font-size: 14px; line-height: 1.5; }
+  p { color: #555; font-size: 14px; line-height: 1.5; margin: 0 0 4px; }
   .btn {
     display: inline-block;
-    margin-top: 20px;
+    margin-top: 18px;
     padding: 14px 28px;
     background: #FE4A01;
     color: #fff;
@@ -31,55 +30,57 @@
     text-decoration: none;
     font-weight: 700;
   }
-  .hidden { display: none; }
+  .link { display: block; margin-top: 16px; color: #FE4A01; font-size: 14px; text-decoration: none; font-weight: 600; }
 </style>
 </head>
 <body>
   <div class="card">
     <div class="logo">nutria</div>
-
-    <div id="loading">
-      <p>Abrindo o post no app…</p>
-    </div>
-
-    <div id="fallback" class="hidden">
-      <h1>Baixe o Nutria</h1>
-      <p>Para ver esse post você precisa do app Nutria instalado. Em breve
-      disponível nas lojas!</p>
-      <a class="btn" id="retry-link" href="#">Tentar abrir no app</a>
-    </div>
+    <p id="msg">Abrindo no app…</p>
+    <a class="btn" id="open-app" href="#">Abrir no Nutria</a>
+    <a class="link" id="open-site" href="https://nutria-ifsp.github.io/website/">Ainda não tenho o app</a>
   </div>
 
   <script>
     (function () {
-      // Esta página é servida pelo GitHub Pages como fallback de 404 —
-      // qualquer URL sob /post/:id que não exista como arquivo real cai aqui.
+      // Esta página é servida pelo GitHub Pages como fallback de 404: qualquer URL
+      // /website/post/:id, que não existe como arquivo, cai aqui.
+      //
+      // 1. Tenta abrir o app (nutria://post/:id; no Android, via intent://, que o Chrome
+      //    trata e, se o app não estiver instalado, já leva para o site).
+      // 2. Se o app não abrir em poucos segundos, leva a pessoa para o site do Nutria.
+      var WEBSITE = 'https://nutria-ifsp.github.io/website/';
+      var APP_PACKAGE = 'com.nutria.app';
+      var WAIT_MS = 2500;
+
       var match = window.location.pathname.match(/\/post\/([^/]+)\/?$/);
       var postId = match ? decodeURIComponent(match[1]) : null;
-      var deepLink = postId ? 'nutria://post/' + postId : 'nutria://';
 
-      document.getElementById('retry-link').href = deepLink;
+      // Sem id de post: não há o que abrir no app
+      if (!postId) { window.location.replace(WEBSITE); return; }
 
-      function showFallback() {
-        document.getElementById('loading').classList.add('hidden');
-        document.getElementById('fallback').classList.remove('hidden');
-      }
+      var path = 'post/' + encodeURIComponent(postId);
+      var customScheme = 'nutria://' + path;
+      var isAndroid = /android/i.test(navigator.userAgent);
+      var appUrl = isAndroid
+        ? 'intent://' + path + '#Intent;scheme=nutria;package=' + APP_PACKAGE +
+          ';S.browser_fallback_url=' + encodeURIComponent(WEBSITE) + ';end'
+        : customScheme;
 
-      if (!postId) {
-        showFallback();
-        return;
-      }
+      // O botão é um toque da pessoa: o navegador sempre deixa abrir o app assim
+      document.getElementById('open-app').href = appUrl;
 
-      // Se o deep link abrir o app, a aba perde o foco — nesse caso cancelamos
-      // o fallback. Se continuar em foco depois do timeout, é porque o app
-      // não está instalado.
-      var fallbackTimer = setTimeout(showFallback, 1800);
-      window.addEventListener('blur', function () { clearTimeout(fallbackTimer); });
-      document.addEventListener('visibilitychange', function () {
-        if (document.hidden) clearTimeout(fallbackTimer);
-      });
+      // Se o app abrir, a aba perde o foco: cancela o redirecionamento para o site
+      var timer = setTimeout(function () {
+        document.getElementById('msg').textContent = 'Levando você para o Nutria…';
+        window.location.replace(WEBSITE);
+      }, WAIT_MS);
+      function cancel() { clearTimeout(timer); }
+      window.addEventListener('blur', cancel);
+      window.addEventListener('pagehide', cancel);
+      document.addEventListener('visibilitychange', function () { if (document.hidden) cancel(); });
 
-      window.location.href = deepLink;
+      window.location.href = appUrl;
     })();
   </script>
 </body>

@@ -1,42 +1,50 @@
-# Página de fallback do link de posts compartilhados
-
-Este arquivo não é usado pelo app em si — ele precisa ser copiado pro
-repositório **`nutria-ifsp/website`** (o que publica `nutria-ifsp.github.io/website/`),
-não faz parte do build do app React Native.
-
-## O que é e por que um 404.html
+# Links de posts compartilhados
 
 O app gera links assim: `https://nutria-ifsp.github.io/website/post/{id}`.
+Este diretório **não faz parte do build do app**: os arquivos daqui precisam ser copiados
+para o repositório **`nutria-ifsp/website`** (o que publica `nutria-ifsp.github.io/website/`).
 
-Como o GitHub Pages só serve arquivos estáticos, uma URL com um `id` dinâmico
-no caminho (`/post/123`, `/post/456`...) não existe como arquivo de verdade —
-então o GitHub Pages cai no `404.html` da raiz do repositório. É esse arquivo
-que lê o `id` da URL (via JS, `location.pathname`) e decide o que fazer:
+## Como o link funciona
 
-1. Tenta abrir `nutria://post/{id}` (deep link do app)
-2. Se a aba continuar em foco depois de ~1,8s (sinal de que não tinha app
-   instalado pra responder o deep link), mostra a tela "Baixe o Nutria"
+| Situação | O que acontece |
+|---|---|
+| App instalado (build nova) | O Android abre o link direto no Nutria (ou pergunta "abrir com Nutria / Chrome", até a verificação abaixo estar feita). |
+| App instalado, mas o link abriu no navegador | A página `404.html` tenta abrir o app (`intent://` no Android, `nutria://post/{id}` nos outros). |
+| Sem o app | A mesma página espera ~2,5 s e leva para `https://nutria-ifsp.github.io/website/`. |
 
-## Como aplicar
+## O que precisa estar no ar
 
-1. Copie `404.html` pra **raiz** do repositório `nutria-ifsp/website`
-2. **Confira se já existe um `404.html` lá** — se sim, precisa mesclar com o
-   que já existe em vez de sobrescrever (esse aqui assume que é o único
-   handler de 404 do site)
-3. Commit + push — o GitHub Pages aplica automaticamente, sem build
+### 1. `404.html` no repositório `website` (obrigatório)
+
+Como o GitHub Pages só serve arquivos estáticos, `/website/post/123` não existe como arquivo e
+cai no `404.html` da raiz do repositório. É ele que decide entre abrir o app e levar ao site.
+
+1. Copie `404.html` para a **raiz** do repositório `nutria-ifsp/website`.
+2. **Confira se já existe um `404.html` lá**: se sim, mescle (este arquivo assume ser o único
+   tratamento de 404 do site).
+3. Commit e push. O GitHub Pages aplica sozinho.
+
+Sem esse arquivo publicado, o link compartilhado mostra a página de erro do GitHub e nada abre o app.
+
+### 2. Build nova do app (obrigatório)
+
+O `app.json` ganhou um *intent filter* para `https://nutria-ifsp.github.io/website/post`. Mudança
+de configuração nativa: só vale em uma **build nova** (não chega por reload nem por Expo Go).
+
+### 3. Link verificado, sem pergunta (opcional, depois)
+
+Para o Android abrir o app direto, sem a pergunta "abrir com...", o domínio precisa publicar
+`https://nutria-ifsp.github.io/.well-known/assetlinks.json` (veja `assetlinks.json` aqui). Como
+`nutria-ifsp.github.io` é o domínio do GitHub, isso exige o repositório de site da organização,
+**`nutria-ifsp/nutria-ifsp.github.io`**, com o arquivo em `.well-known/assetlinks.json` e um
+arquivo `.nojekyll` na raiz (sem ele o GitHub Pages ignora pastas que começam com ponto).
+O `sha256_cert_fingerprints` é o da assinatura da build (`eas credentials`, perfil Android).
+Com um domínio próprio do Nutria isso fica mais simples; aí troque `SHARE_BASE_URL` em
+`src/utils/shareLinks.js`, o host no `app.json` e o prefixo em `App.js`.
 
 ## Teste
 
-- Com o app instalado (build nativa/dev client — não funciona via Expo Go):
-  abra `https://nutria-ifsp.github.io/website/post/qualquer-id` no navegador
-  do celular → deve abrir o Nutria direto no post
-- Sem o app instalado: mesma URL deve, depois de ~2s, mostrar a tela
-  "Baixe o Nutria"
-
-## Quando tiverem domínio próprio
-
-Troque `SHARE_BASE_URL` em `src/utils/shareLinks.js` (no repo do app) pelo
-domínio novo, e aí vale migrar de custom scheme pra Universal Links/App Links
-de verdade — precisa publicar `apple-app-site-association` (iOS) e
-`assetlinks.json` (Android) nesse domínio. Esse 404.html continua servindo
-como fallback pra quem não tem o app, mesmo depois da migração.
+- Sem o app instalado: abra `https://nutria-ifsp.github.io/website/post/qualquer-id` no celular.
+  Depois de ~2,5 s deve ir para `https://nutria-ifsp.github.io/website/`.
+- Com a build nova instalada: o mesmo link deve abrir o Nutria no post (não funciona no Expo Go).
+- Pelo adb: `adb shell am start -a android.intent.action.VIEW -d "nutria://post/123"`.
