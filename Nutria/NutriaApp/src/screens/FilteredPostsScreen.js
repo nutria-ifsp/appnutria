@@ -9,7 +9,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  View, Text, Image, TouchableOpacity, FlatList,
+  View, Text, Image, TouchableOpacity, FlatList, Modal, Pressable,
   StyleSheet, ActivityIndicator, Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -44,7 +44,7 @@ const GridItem = React.memo(function GridItem({ post, onPress }) {
 });
 
 // Todos | Refeições | Receitas
-function TypeFilterChips({ value, onChange }) {
+function TypeFilterChips({ value, onChange, activeFilters, onOpenFilters }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const options = [{ key: 'all', label: 'Todos' }, ...POST_TYPES.map(t => ({ key: t.key, label: t.plural, icon: t.icon }))];
@@ -65,7 +65,56 @@ function TypeFilterChips({ value, onChange }) {
           </TouchableOpacity>
         );
       })}
+      <TouchableOpacity style={styles.filtersBtn} onPress={onOpenFilters} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Filtros">
+        <Ionicons name="options-outline" size={16} color={colors.primary} />
+        <Text style={styles.filtersBtnText}>Filtros</Text>
+        {activeFilters > 0 && (
+          <View style={styles.filtersBadge}><Text style={styles.filtersBadgeText}>{activeFilters}</Text></View>
+        )}
+      </TouchableOpacity>
     </View>
+  );
+}
+
+// Janela de filtros: tipo de refeição e "compatível com a minha dieta"
+function FiltersModal({ visible, onClose, showMeal, meal, onMeal, hasDiets, compat, onCompat, onClear }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.sheetBackdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={styles.sheet}>
+          <View style={styles.sheetHandle} />
+          <Text style={styles.sheetTitle}>Filtros</Text>
+
+          {showMeal && (
+            <>
+              <Text style={styles.sheetSection}>Tipo de refeição</Text>
+              <MealTypeChips value={meal} onChange={onMeal} allLabel="Todas" />
+            </>
+          )}
+          {hasDiets && (
+            <>
+              <Text style={styles.sheetSection}>Dieta</Text>
+              <DietFilterChip value={compat} onChange={onCompat} />
+            </>
+          )}
+          {!showMeal && !hasDiets && (
+            <Text style={styles.sheetEmpty}>Não há filtros extras para esta seleção.</Text>
+          )}
+
+          <View style={styles.sheetActions}>
+            <TouchableOpacity style={styles.sheetClear} onPress={onClear} activeOpacity={0.7}>
+              <Text style={styles.sheetClearText}>Limpar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.sheetDone} onPress={onClose} activeOpacity={0.85}>
+              <Text style={styles.sheetDoneText}>Ver posts</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -108,6 +157,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
 
   const [meal,        setMeal]        = useState(initialMeal);
   const [type,        setType]        = useState(initialType);   // 'all' | 'meal' | 'recipe'
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [posts,       setPosts]       = useState([]);
   const [total,       setTotal]       = useState(null);
   const [loading,     setLoading]     = useState(true);
@@ -210,10 +260,25 @@ export default function FilteredPostsScreen({ route, navigation }) {
       </View>
 
       <View style={styles.chipsWrap}>
-        <TypeFilterChips value={type} onChange={setType} />
-        {type !== 'recipe' && <MealTypeChips value={meal} onChange={setMeal} allLabel="Todas" contentStyle={{ marginTop: 6 }} />}
-        {myDiets.length > 0 && <DietFilterChip value={compat} onChange={setCompat} style={{ marginTop: 8 }} />}
+        <TypeFilterChips
+          value={type}
+          onChange={setType}
+          activeFilters={(meal && type !== 'recipe' ? 1 : 0) + (compat ? 1 : 0)}
+          onOpenFilters={() => setFiltersOpen(true)}
+        />
       </View>
+
+      <FiltersModal
+        visible={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        showMeal={type !== 'recipe'}
+        meal={meal}
+        onMeal={setMeal}
+        hasDiets={myDiets.length > 0}
+        compat={compat}
+        onCompat={setCompat}
+        onClear={() => { setMeal(null); setCompat(false); }}
+      />
 
       <FlatList
         data={posts}
@@ -241,6 +306,21 @@ const makeStyles = (colors) => StyleSheet.create({
   headerTitle:    { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
   headerSubtitle: { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 1 },
   typeRow:        { flexDirection: 'row', gap: 8 },
+  filtersBtn:     { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1.5, borderColor: colors.primary },
+  filtersBtnText: { fontFamily: FONTS.bold, fontSize: 13, color: colors.primary },
+  filtersBadge:   { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
+  filtersBadgeText: { fontFamily: FONTS.bold, fontSize: 11, color: '#FFFFFF' },
+  sheetBackdrop:  { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
+  sheet:          { backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28 },
+  sheetHandle:    { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.lightGray, alignSelf: 'center', marginBottom: 14 },
+  sheetTitle:     { fontFamily: FONTS.bold, fontSize: 17, color: colors.textStrong },
+  sheetSection:   { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong, marginTop: 16, marginBottom: 8 },
+  sheetEmpty:     { fontFamily: FONTS.regular, fontSize: 14, color: colors.textSubtitle, marginTop: 14 },
+  sheetActions:   { flexDirection: 'row', gap: 12, marginTop: 24 },
+  sheetClear:     { flex: 1, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.lightGray },
+  sheetClearText: { fontFamily: FONTS.bold, fontSize: 15, color: colors.textStrong },
+  sheetDone:      { flex: 2, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
+  sheetDoneText:  { fontFamily: FONTS.bold, fontSize: 15, color: '#FFFFFF' },
   typeChip:       { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 16, backgroundColor: colors.lightGray },
   typeChipActive: { backgroundColor: colors.primary },
   typeText:       { fontFamily: FONTS.medium, fontSize: 13, color: colors.textSubtitle },
