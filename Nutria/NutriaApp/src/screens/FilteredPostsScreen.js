@@ -9,7 +9,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  View, Text, Image, TouchableOpacity, FlatList, Modal, Pressable,
+  View, Text, Image, TouchableOpacity, FlatList, Modal, Pressable, PanResponder,
   StyleSheet, ActivityIndicator, Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { useUser } from '../context/UserContext';
 import DietFilterChip from '../components/DietFilterChip';
+import DietChips from '../components/DietChips';
 import { getDiet, normalizeDiets } from '../utils/diets';
 import { POST_TYPES } from '../utils/postTypes';
 import { supabase } from '../../supabase';
@@ -49,6 +50,7 @@ function TypeFilterChips({ value, onChange, activeFilters, onOpenFilters }) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const options = [{ key: 'all', label: 'Todos' }, ...POST_TYPES.map(t => ({ key: t.key, label: t.plural, icon: t.icon }))];
   return (
+    <View>
     <View style={styles.typeRow}>
       {options.map((opt) => {
         const active = value === opt.key;
@@ -65,6 +67,7 @@ function TypeFilterChips({ value, onChange, activeFilters, onOpenFilters }) {
           </TouchableOpacity>
         );
       })}
+    </View>
       <TouchableOpacity style={styles.filtersBtn} onPress={onOpenFilters} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Filtros">
         <Ionicons name="options-outline" size={16} color={colors.primary} />
         <Text style={styles.filtersBtnText}>Filtros</Text>
@@ -77,7 +80,7 @@ function TypeFilterChips({ value, onChange, activeFilters, onOpenFilters }) {
 }
 
 // Janela de filtros: tipo de refeição e "compatível com a minha dieta"
-function FiltersModal({ visible, onClose, showMeal, meal, onMeal, hasDiets, compat, onCompat, onClear }) {
+function FiltersModal({ visible, onClose, showMeal, meal, onMeal, diets, onDiets, hasDiets, compat, onCompat, onClear }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
@@ -94,15 +97,9 @@ function FiltersModal({ visible, onClose, showMeal, meal, onMeal, hasDiets, comp
               <MealTypeChips value={meal} onChange={onMeal} allLabel="Todas" />
             </>
           )}
-          {hasDiets && (
-            <>
-              <Text style={styles.sheetSection}>Dieta</Text>
-              <DietFilterChip value={compat} onChange={onCompat} />
-            </>
-          )}
-          {!showMeal && !hasDiets && (
-            <Text style={styles.sheetEmpty}>Não há filtros extras para esta seleção.</Text>
-          )}
+          <Text style={styles.sheetSection}>Dietas</Text>
+          <DietChips value={diets} onChange={onDiets} />
+          {hasDiets && <DietFilterChip value={compat} onChange={onCompat} style={{ marginTop: 10 }} />}
 
           <View style={styles.sheetActions}>
             <TouchableOpacity style={styles.sheetClear} onPress={onClear} activeOpacity={0.7}>
@@ -158,6 +155,22 @@ export default function FilteredPostsScreen({ route, navigation }) {
   const [meal,        setMeal]        = useState(initialMeal);
   const [type,        setType]        = useState(initialType);   // 'all' | 'meal' | 'recipe'
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [dietsSel,    setDietsSel]    = useState(diet ? [diet] : []);   // dietas que o post precisa ter (todas)
+  const dietsKey = dietsSel.join(',');
+
+  // Arrastar para o lado troca de aba (Todos ↔ Refeições ↔ Receitas); só vale para gestos bem horizontais
+  const typeRef = useRef(type);
+  typeRef.current = type;
+  const swipe = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 20 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderRelease: (_, g) => {
+      if (Math.abs(g.dx) < 60 || Math.abs(g.dx) < Math.abs(g.dy) * 1.5) return;
+      const order = ['all', 'meal', 'recipe'];
+      const i = order.indexOf(typeRef.current);
+      const next = order[Math.max(0, Math.min(order.length - 1, i + (g.dx < 0 ? 1 : -1)))];
+      if (next !== typeRef.current) setType(next);
+    },
+  })).current;
   const [posts,       setPosts]       = useState([]);
   const [total,       setTotal]       = useState(null);
   const [loading,     setLoading]     = useState(true);
@@ -181,7 +194,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
     if (tag)  query = query.eq('post_hashtags.tag', tag);
     if (type !== 'all') query = query.eq('post_type', type);
     if (meal && type !== 'recipe') query = query.eq('meal_type', meal);   // tipo de refeição só vale para refeições
-    if (diet) query = query.contains('diets', [diet]);
+    if (dietsKey) query = query.contains('diets', dietsKey.split(','));
     if (text) {
       // palavra na descrição (legenda), no título ou nos ingredientes de uma receita; tira o que quebraria o filtro
       const t = text.replace(/[,()%*\\]/g, ' ').trim();
@@ -189,7 +202,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
     }
     if (myDietsKey) query = query.contains('diets', myDietsKey.split(','));
     return query;
-  }, [tag, meal, type, diet, text, myDietsKey]);
+  }, [tag, meal, type, dietsKey, text, myDietsKey]);
 
   const loadFirst = useCallback(async () => {
     const request = ++requestRef.current;
@@ -209,7 +222,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
   }, [fetchPage]);
 
   // Se a tela for reaproveitada com outros parâmetros, o filtro acompanha
-  useEffect(() => { setMeal(initialMeal); setType(initialType); }, [initialMeal, initialType, tag]);
+  useEffect(() => { setMeal(initialMeal); setType(initialType); setDietsSel(diet ? [diet] : []); }, [initialMeal, initialType, diet, tag]);
 
   useEffect(() => { loadFirst(); }, [loadFirst]);
 
@@ -247,7 +260,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
     : `${total} ${total === 1 ? 'post' : 'posts'}`;
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <SafeAreaView style={styles.container} edges={['top']} {...swipe.panHandlers}>
       <View style={styles.headerBar}>
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
@@ -263,7 +276,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
         <TypeFilterChips
           value={type}
           onChange={setType}
-          activeFilters={(meal && type !== 'recipe' ? 1 : 0) + (compat ? 1 : 0)}
+          activeFilters={(meal && type !== 'recipe' ? 1 : 0) + dietsSel.length + (compat ? 1 : 0)}
           onOpenFilters={() => setFiltersOpen(true)}
         />
       </View>
@@ -274,10 +287,12 @@ export default function FilteredPostsScreen({ route, navigation }) {
         showMeal={type !== 'recipe'}
         meal={meal}
         onMeal={setMeal}
+        diets={dietsSel}
+        onDiets={setDietsSel}
         hasDiets={myDiets.length > 0}
         compat={compat}
         onCompat={setCompat}
-        onClear={() => { setMeal(null); setCompat(false); }}
+        onClear={() => { setMeal(null); setDietsSel([]); setCompat(false); }}
       />
 
       <FlatList
@@ -306,7 +321,7 @@ const makeStyles = (colors) => StyleSheet.create({
   headerTitle:    { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
   headerSubtitle: { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 1 },
   typeRow:        { flexDirection: 'row', gap: 8 },
-  filtersBtn:     { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1.5, borderColor: colors.primary },
+  filtersBtn:     { alignSelf: 'flex-start', marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1.5, borderColor: colors.primary },
   filtersBtnText: { fontFamily: FONTS.bold, fontSize: 13, color: colors.primary },
   filtersBadge:   { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
   filtersBadgeText: { fontFamily: FONTS.bold, fontSize: 11, color: '#FFFFFF' },
