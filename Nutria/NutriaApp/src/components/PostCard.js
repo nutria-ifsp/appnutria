@@ -31,6 +31,8 @@ import DietChips from './DietChips';
 import DietBadges from './DietBadges';
 import CollapsibleSection, { markedLabel } from './CollapsibleSection';
 import RecipeBlock from './RecipeBlock';
+import RecipeLinkField from './RecipeLinkField';
+import RecipeLinkLine from './RecipeLinkLine';
 import RecipeFields from './RecipeFields';
 import { draftFromRecipe, validateRecipeDraft, recipePayload } from '../utils/postTypes';
 import { normalizeDiets } from '../utils/diets';
@@ -255,7 +257,7 @@ function ReportModal({ visible, onClose, onSubmit, submitting }) {
 }
 
 // ── EditCaptionModal — fora do PostCard (regra permanente) ─────────────────────
-function EditCaptionModal({ visible, isRecipePost, initialRecipe, initialCaption, initialMealType, initialFoodGroups, initialDiets, onClose, onSubmit, submitting }) {
+function EditCaptionModal({ visible, isRecipePost, initialRecipe, initialLink, initialCaption, initialMealType, initialFoodGroups, initialDiets, onClose, onSubmit, submitting }) {
   const { colors } = useTheme();
   const reportStyles = useMemo(() => makeReportStyles(colors), [colors]);
   const [text, setText] = useState('');
@@ -263,6 +265,7 @@ function EditCaptionModal({ visible, isRecipePost, initialRecipe, initialCaption
   const [foodGroups, setFoodGroups] = useState([]);
   const [diets, setDiets] = useState([]);
   const [recipeDraft, setRecipeDraft] = useState(() => draftFromRecipe(null));
+  const [recipeLink, setRecipeLink] = useState(null);   // refeição: receita com que foi feita
 
   // Recarrega a legenda, o tipo e os grupos atuais sempre que o modal é reaberto
   useEffect(() => {
@@ -272,14 +275,16 @@ function EditCaptionModal({ visible, isRecipePost, initialRecipe, initialCaption
       setFoodGroups(normalizeGroups(initialFoodGroups));
       setDiets(normalizeDiets(initialDiets));
       setRecipeDraft(draftFromRecipe(initialRecipe));
+      setRecipeLink(initialLink ?? null);
     }
-  }, [visible, initialCaption, initialMealType, initialFoodGroups, initialDiets, initialRecipe]);
+  }, [visible, initialCaption, initialMealType, initialFoodGroups, initialDiets, initialRecipe, initialLink]);
 
   const unchanged =
     text.trim() === (initialCaption ?? '').trim() &&
     mealType === (initialMealType ?? null) &&
     foodGroups.join(',') === normalizeGroups(initialFoodGroups).join(',') &&
     diets.join(',') === normalizeDiets(initialDiets).join(',') &&
+    (recipeLink?.id ?? null) === (initialLink?.id ?? null) &&
     (!isRecipePost || JSON.stringify(recipePayload(recipeDraft)) === JSON.stringify(recipePayload(draftFromRecipe(initialRecipe))));
 
   const handleSave = () => {
@@ -287,7 +292,7 @@ function EditCaptionModal({ visible, isRecipePost, initialRecipe, initialCaption
       const problem = validateRecipeDraft(recipeDraft);
       if (problem) { Alert.alert('Receita incompleta', problem); return; }
     }
-    onSubmit({ caption: text.trim(), mealType, foodGroups, diets, recipe: isRecipePost ? recipeDraft : undefined });
+    onSubmit({ caption: text.trim(), mealType, foodGroups, diets, recipe: isRecipePost ? recipeDraft : undefined, recipeLink: isRecipePost ? undefined : recipeLink });
   };
   const suggestions = useMentionSuggestions(text);
 
@@ -332,6 +337,11 @@ function EditCaptionModal({ visible, isRecipePost, initialRecipe, initialCaption
               <CollapsibleSection title={isRecipePost ? 'Esta receita atende a...' : 'Esta refeição atende a...'} summary={markedLabel(diets.length)} defaultOpen={false}>
                 <DietChips value={diets} onChange={setDiets} disabled={submitting} />
               </CollapsibleSection>
+              {!isRecipePost && (
+                <CollapsibleSection title="Feita com uma receita" summary={recipeLink?.title} defaultOpen={false}>
+                  <RecipeLinkField value={recipeLink} onChange={setRecipeLink} disabled={submitting} />
+                </CollapsibleSection>
+              )}
             </ScrollView>
 
             <View style={reportStyles.actions}>
@@ -422,6 +432,13 @@ export default function PostCard({
   // Post de receita: dados da receita (editados localmente, undefined = ainda vale o do post)
   const recipePost = post.post_type === 'recipe';
   const [editedRecipe, setEditedRecipe] = useState(undefined);
+  // Receita ligada a esta refeição (undefined = ainda vale a do post; null = sem vínculo)
+  const [editedLink, setEditedLink] = useState(undefined);
+  const postLink = post.linked?.recipe
+    ? { id: post.linked.id, title: post.linked.recipe.title, author: post.linked.profiles?.username ?? '' }
+    : null;
+  const recipeLink = editedLink !== undefined ? editedLink : postLink;
+  const linkRemoved = editedLink === undefined && !postLink && !!post.recipe_removed;
   const recipe = editedRecipe !== undefined ? editedRecipe : post.recipe;
   const diets = editedDiets !== undefined ? editedDiets : normalizeDiets(post.diets);
   const navigation = useNavigation();
@@ -650,7 +667,7 @@ export default function PostCard({
   }, []);
 
   // A trigger do banco reescreve as hashtags do post quando a legenda muda.
-  const handleSubmitEdit = useCallback(async ({ caption: newCaption, mealType: newMealType, foodGroups: newGroups, diets: newDiets, recipe: newRecipeDraft }) => {
+  const handleSubmitEdit = useCallback(async ({ caption: newCaption, mealType: newMealType, foodGroups: newGroups, diets: newDiets, recipe: newRecipeDraft, recipeLink: newLink }) => {
     if (editSubmitting) return;
     setEditSubmitting(true);
     try {
@@ -660,7 +677,7 @@ export default function PostCard({
         .from('posts')
         .update(newRecipeDraft
           ? { caption: value, diets: newDiets?.length ? newDiets : null, recipe: recipePayload(newRecipeDraft) }
-          : { caption: value, meal_type: newMealType ?? null, food_groups: newGroups?.length ? newGroups : null, diets: newDiets?.length ? newDiets : null })
+          : { caption: value, meal_type: newMealType ?? null, food_groups: newGroups?.length ? newGroups : null, diets: newDiets?.length ? newDiets : null, recipe_post_id: newLink?.id ?? null })
         .eq('id', post.id)
         .select('id');
       if (error) throw error;
@@ -670,6 +687,7 @@ export default function PostCard({
       setEditedFoodGroups(normalizeGroups(newGroups));
       setEditedDiets(normalizeDiets(newDiets));
       if (newRecipeDraft) setEditedRecipe(recipePayload(newRecipeDraft));
+      else setEditedLink(newLink ?? null);
       // Avisa as outras telas (o perfil recalcula a meta da semana com os grupos novos)
       emitPostUpdated({
         id: post.id,
@@ -677,7 +695,7 @@ export default function PostCard({
         meal_type: newMealType ?? null,
         food_groups: newGroups?.length ? newGroups : null,
         diets: newDiets?.length ? newDiets : null,
-        ...(newRecipeDraft ? { recipe: recipePayload(newRecipeDraft) } : {}),
+        ...(newRecipeDraft ? { recipe: recipePayload(newRecipeDraft) } : { recipe_post_id: newLink?.id ?? null }),
       });
       setEditVisible(false);
     } catch (err) {
@@ -1146,7 +1164,21 @@ export default function PostCard({
           )}
         </View>
 
-        {recipePost && <RecipeBlock recipe={recipe} />}
+        {recipePost && (
+          <RecipeBlock
+            recipe={recipe}
+            postId={post.id}
+            onMadeIt={() => navigation.navigate('AddMeal', { recipeLink: { id: post.id, title: recipe?.title, author: author?.username ?? '' } })}
+            onSeeMade={() => navigation.push('FilteredPosts', { recipeId: post.id, recipeTitle: recipe?.title })}
+          />
+        )}
+        {!recipePost && (
+          <RecipeLinkLine
+            link={recipeLink}
+            removed={linkRemoved}
+            onPress={() => recipeLink && navigation.push('PostDetail', { postId: recipeLink.id })}
+          />
+        )}
         <PlateSummary groups={foodGroups} />
         <DietBadges diets={diets} compact style={{ marginBottom: 6 }} />
 
@@ -1275,6 +1307,7 @@ export default function PostCard({
         initialRecipe={recipe}
         initialFoodGroups={foodGroups}
         initialDiets={diets}
+        initialLink={recipeLink}
         onClose={() => setEditVisible(false)}
         onSubmit={handleSubmitEdit}
         submitting={editSubmitting}

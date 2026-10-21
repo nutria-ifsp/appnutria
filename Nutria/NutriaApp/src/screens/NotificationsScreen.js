@@ -29,6 +29,7 @@ const alertUnavailable = () =>
 function describe(n) {
   switch (n.type) {
     case 'like':          return 'curtiu seu post';
+    case 'recipe_made':   return 'fez sua receita';
     case 'reaction': {
       // content guarda o tipo da reação
       const r = getReaction(n.content);
@@ -51,6 +52,7 @@ function badgeFor(type, colors) {
     case 'like':
     case 'comment_like':  return { name: 'heart',        color: colors.danger };
     case 'reaction':      return { name: 'happy',        color: colors.primary };
+    case 'recipe_made':   return { name: 'book',         color: colors.primary };
     case 'comment':       return { name: 'chatbubble',   color: colors.primary };
     case 'reply':         return { name: 'arrow-undo',   color: colors.primary };
     case 'mention':       return { name: 'at',           color: colors.primary };

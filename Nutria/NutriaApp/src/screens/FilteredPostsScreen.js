@@ -161,7 +161,7 @@ function EmptyState({ loading, error, tag, diet, text, type, onRetry }) {
 }
 
 export default function FilteredPostsScreen({ route, navigation }) {
-  const { tag = null, mealType: initialMeal = null, diet = null, text = null, postType: initialType = 'all' } = route.params ?? {};
+  const { tag = null, mealType: initialMeal = null, diet = null, text = null, postType: initialType = 'all', recipeId = null, recipeTitle = null } = route.params ?? {};
   const { profile } = useUser();
   // "Compatível com a minha dieta": só posts marcados com todas as dietas do perfil
   const myDiets = useMemo(() => normalizeDiets(profile?.diets), [profile?.diets]);
@@ -199,6 +199,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
     if (tag)  query = query.eq('post_hashtags.tag', tag);
     if (type !== 'all') query = query.eq('post_type', type);
     if (meal && type !== 'recipe') query = query.eq('meal_type', meal);   // tipo de refeição só vale para refeições
+    if (recipeId) query = query.eq('recipe_post_id', recipeId);
     if (dietsKey) query = query.contains('diets', dietsKey.split(','));
     if (text) {
       // palavra na descrição (legenda), no título ou nos ingredientes de uma receita; tira o que quebraria o filtro
@@ -207,7 +208,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
     }
     if (myDietsKey) query = query.contains('diets', myDietsKey.split(','));
     return query;
-  }, [tag, meal, type, dietsKey, text, myDietsKey]);
+  }, [tag, meal, type, dietsKey, text, recipeId, myDietsKey]);
 
   const loadFirst = useCallback(async () => {
     const request = ++requestRef.current;
@@ -258,7 +259,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
   const keyExtractor = useCallback((item) => String(item.id), []);
 
   const dietInfo = getDiet(diet);
-  const title = tag ? `#${tag}` : (text ? `"${text}"` : (dietInfo ? dietInfo.badge
+  const title = recipeId ? `Feitas com ${recipeTitle ?? 'a receita'}` : tag ? `#${tag}` : (text ? `"${text}"` : (dietInfo ? dietInfo.badge
     : (type === 'recipe' ? 'Receitas' : (getMealType(meal)?.label ?? (type === 'meal' ? 'Refeições' : 'Posts')))));
   const subtitle = total == null
     ? null

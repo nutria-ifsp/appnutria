@@ -237,3 +237,12 @@ Ao criar um post, a pessoa escolhe "Refeição" (padrão) ou "Receita". A receit
 **Rode a migration antes** de abrir o app novo, senão os feeds falham ao carregar (colunas `post_type` e `recipe` inexistentes).
 
 Observação: o trigger de ofensiva do banco conta qualquer post inserido, então publicar uma receita também conta para a ofensiva do dia.
+
+## Ligar receita a posts de refeição
+
+Ao publicar (ou editar) uma refeição, dá para ligá-la, de forma opcional, a uma receita (minha, salva ou buscada pelo título). A refeição mostra "Feito com a receita X de @autor"; a receita ganha o botão "Fiz esta receita" (abre a câmera já com o vínculo) e a contagem de refeições feitas. O autor da receita recebe o aviso "@fulano fez sua receita" (preferência "Receitas feitas", ligada por padrão). Receita apagada: a refeição continua e mostra "receita removida".
+
+1. Faça o deploy da Edge Function `send-push-notification` (Verify JWT desligado).
+2. Rode `migrations/0020_recipe_link.sql` no SQL Editor: `posts.recipe_post_id` (só refeições, e o alvo precisa ser uma receita, conferido por trigger), `posts.recipe_removed`, o tipo `recipe_made` em `notifications` e o gatilho do aviso ao ligar depois de publicar.
+
+**Rode a migration antes** de abrir o app novo, senão os feeds falham ao carregar (colunas novas inexistentes).

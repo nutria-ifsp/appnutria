@@ -27,6 +27,7 @@ import FoodGroupChips from '../components/FoodGroupChips';
 import DietChips from '../components/DietChips';
 import CollapsibleSection, { markedLabel } from '../components/CollapsibleSection';
 import PostTypeSwitch from '../components/PostTypeSwitch';
+import RecipeLinkField from '../components/RecipeLinkField';
 import RecipeFields from '../components/RecipeFields';
 import { emptyRecipeDraft, validateRecipeDraft, recipePayload } from '../utils/postTypes';
 import { FONTS, SPACING } from '../theme';
@@ -73,7 +74,7 @@ function StreakChip({ streak }) {
 }
 
 export default function AddCaptionScreen({ route, navigation }) {
-  const { photoUris: initialUris, photoUri, postType: initialPostType } = route.params;
+  const { photoUris: initialUris, photoUri, postType: initialPostType, recipeLink: initialRecipeLink } = route.params;
   const { session, profile } = useUser();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -92,6 +93,8 @@ export default function AddCaptionScreen({ route, navigation }) {
   const [postType, setPostType] = useState(initialPostType === 'recipe' ? 'recipe' : 'meal');
   const [recipeDraft, setRecipeDraft] = useState(emptyRecipeDraft);
   const isRecipePost = postType === 'recipe';
+  // Refeição feita com uma receita (opcional): { id, title, author }
+  const [recipeLink, setRecipeLink] = useState(initialRecipeLink ?? null);
   const suggestions = useMentionSuggestions(caption);
 
   const addPhotos = useCallback((uris) => {
@@ -173,6 +176,7 @@ export default function AddCaptionScreen({ route, navigation }) {
           ? { recipe: recipePayload(recipeDraft), meal_type: null, food_groups: null }
           : { meal_type: mealType, food_groups: foodGroups.length ? foodGroups : null }),
         diets: diets.length ? diets : null,
+        ...(!isRecipePost && recipeLink?.id ? { recipe_post_id: recipeLink.id } : {}),
       });
       if (insertErr) throw insertErr;
 
@@ -189,7 +193,7 @@ export default function AddCaptionScreen({ route, navigation }) {
       setPublishing(false);
       setProgress('');
     }
-  }, [photos, caption, mealType, foodGroups, diets, postType, recipeDraft, isRecipePost, publishing, userId, navigation, profile?.weekly_goal]);
+  }, [photos, caption, mealType, foodGroups, diets, postType, recipeDraft, recipeLink, isRecipePost, publishing, userId, navigation, profile?.weekly_goal]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -267,6 +271,12 @@ export default function AddCaptionScreen({ route, navigation }) {
                 <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={publishing} />
               </CollapsibleSection>
             </>
+          )}
+
+          {!isRecipePost && (
+            <CollapsibleSection title="Feita com uma receita? (opcional)" summary={recipeLink?.title} defaultOpen={!!recipeLink}>
+              <RecipeLinkField value={recipeLink} onChange={setRecipeLink} disabled={publishing} />
+            </CollapsibleSection>
           )}
 
           <CollapsibleSection title={isRecipePost ? 'Esta receita atende a... (opcional)' : 'Esta refeição atende a... (opcional)'} summary={markedLabel(diets.length)} style={isRecipePost ? { marginTop: SPACING.md } : undefined}>
