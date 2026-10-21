@@ -10,7 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { FONTS } from '../theme';
 
-export default function CollapsibleSection({ title, summary, defaultOpen = true, children, style }) {
+export default function CollapsibleSection({ title, summary, defaultOpen = true, children, style, headerStyle }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [open, setOpen] = useState(defaultOpen);
@@ -18,7 +18,7 @@ export default function CollapsibleSection({ title, summary, defaultOpen = true,
   return (
     <View style={[styles.wrap, style]}>
       <TouchableOpacity
-        style={styles.header}
+        style={[styles.header, headerStyle]}
         onPress={() => setOpen(o => !o)}
         activeOpacity={0.7}
         accessibilityRole="button"

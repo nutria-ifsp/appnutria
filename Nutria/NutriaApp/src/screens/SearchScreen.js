@@ -16,6 +16,7 @@ import { supabase } from '../../supabase';
 import { useFollows } from '../hooks/useFollows';
 import { MEAL_TYPES } from '../utils/mealTypes';
 import { DIETS } from '../utils/diets';
+import CollapsibleSection from '../components/CollapsibleSection';
 import { FONTS, SPACING, RADIUS } from '../theme';
 
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
@@ -93,13 +94,13 @@ function RecentQueryRow({ text, onPress, onDelete }) {
   );
 }
 
-// ── Abas Pessoas | Hashtags ───────────────────────────────────────────────────
+// ── Abas Pessoas | Posts ───────────────────────────────────────────────────
 function SearchTabs({ value, onChange }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.tabs}>
-      {[{ key: 'people', label: 'Pessoas' }, { key: 'tags', label: 'Hashtags' }].map(t => (
+      {[{ key: 'people', label: 'Pessoas' }, { key: 'posts', label: 'Posts' }].map(t => (
         <TouchableOpacity
           key={t.key}
           style={[styles.tab, value === t.key && styles.tabActive]}
@@ -113,11 +114,33 @@ function SearchTabs({ value, onChange }) {
   );
 }
 
-// ── Aba Hashtags: busca por hashtag; sem texto, explora por refeição e mostra as mais usadas
-function HashtagSearch({ query, onOpenTag, onOpenMeal, onOpenDiet }) {
+// Sem acento e em minúsculas: "refeicao" acha "Refeição", "gluten" acha "Sem glúten"
+const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+// Linha de atalho (filtro sugerido, "buscar nas descrições", explorar...)
+function SearchRow({ icon, iconColor, label, onPress, right }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const term = query.replace(/^#+/, '').trim().toLowerCase();
+  return (
+    <TouchableOpacity style={styles.recentRow} onPress={onPress} activeOpacity={0.8}>
+      <View style={styles.recentQueryIcon}>
+        <Ionicons name={icon} size={17} color={iconColor ?? colors.primary} />
+      </View>
+      <Text style={[styles.recentUsername, { flex: 1 }]} numberOfLines={1}>{label}</Text>
+      {right ?? <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} />}
+    </TouchableOpacity>
+  );
+}
+
+// ── Aba Posts: sem texto, explora por refeição e dieta (seções que abrem e fecham) e mostra as
+// hashtags em alta. Com texto: sugere os filtros que combinam (refeição, dieta), busca nas
+// descrições dos posts e lista as hashtags que começam com o texto.
+function PostSearch({ query, onOpenTag, onOpenMeal, onOpenDiet, onOpenText }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const raw = query.trim();
+  const isTag = raw.startsWith('#');
+  const term = raw.replace(/^#+/, '').trim().toLowerCase();
   const [tags,    setTags]    = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -133,28 +156,49 @@ function HashtagSearch({ query, onOpenTag, onOpenMeal, onOpenDiet }) {
     return () => { alive = false; clearTimeout(timer); };
   }, [term]);
 
-  const header = term ? null : (
+  // Filtros existentes que combinam com o que foi digitado (não vale para #hashtag)
+  const matchTerm = norm(term);
+  const suggestedMeals = useMemo(
+    () => (!isTag && matchTerm.length >= 2 ? MEAL_TYPES.filter(m => norm(m.label).includes(matchTerm)) : []),
+    [isTag, matchTerm],
+  );
+  const suggestedDiets = useMemo(
+    () => (!isTag && matchTerm.length >= 2 ? DIETS.filter(d => norm(d.badge).includes(matchTerm) || norm(d.label).includes(matchTerm)) : []),
+    [isTag, matchTerm],
+  );
+
+  const header = term ? (
     <View>
-      <Text style={styles.recentTitle}>Explorar por refeição</Text>
-      {MEAL_TYPES.map(m => (
-        <TouchableOpacity key={m.key} style={styles.recentRow} onPress={() => onOpenMeal(m.key)} activeOpacity={0.8}>
-          <View style={styles.recentQueryIcon}>
-            <Ionicons name={m.icon} size={17} color={colors.primary} />
-          </View>
-          <Text style={[styles.recentUsername, { flex: 1 }]}>{m.label}</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} />
-        </TouchableOpacity>
+      {!isTag && (
+        <SearchRow
+          icon="search"
+          label={`Buscar "${raw}" nas descrições`}
+          onPress={() => onOpenText(raw)}
+        />
+      )}
+      {(suggestedMeals.length > 0 || suggestedDiets.length > 0) && (
+        <Text style={[styles.recentTitle, { paddingTop: SPACING.md }]}>Filtros sugeridos</Text>
+      )}
+      {suggestedMeals.map(m => (
+        <SearchRow key={m.key} icon={m.icon} label={`Refeição: ${m.label}`} onPress={() => onOpenMeal(m.key)} />
       ))}
-      <Text style={[styles.recentTitle, { paddingTop: SPACING.md }]}>Explorar por dieta</Text>
-      {DIETS.map(d => (
-        <TouchableOpacity key={d.key} style={styles.recentRow} onPress={() => onOpenDiet(d.key)} activeOpacity={0.8}>
-          <View style={styles.recentQueryIcon}>
-            <Ionicons name={d.icon} size={17} color={d.color} />
-          </View>
-          <Text style={[styles.recentUsername, { flex: 1 }]}>{d.badge}</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} />
-        </TouchableOpacity>
+      {suggestedDiets.map(d => (
+        <SearchRow key={d.key} icon={d.icon} iconColor={d.color} label={`Dieta: ${d.badge}`} onPress={() => onOpenDiet(d.key)} />
       ))}
+      {tags.length > 0 && <Text style={[styles.recentTitle, { paddingTop: SPACING.md }]}>Hashtags</Text>}
+    </View>
+  ) : (
+    <View>
+      <CollapsibleSection title="Explorar por refeição" headerStyle={{ paddingHorizontal: SPACING.md }}>
+        {MEAL_TYPES.map(m => (
+          <SearchRow key={m.key} icon={m.icon} label={m.label} onPress={() => onOpenMeal(m.key)} />
+        ))}
+      </CollapsibleSection>
+      <CollapsibleSection title="Explorar por dieta" headerStyle={{ paddingHorizontal: SPACING.md }}>
+        {DIETS.map(d => (
+          <SearchRow key={d.key} icon={d.icon} iconColor={d.color} label={d.badge} onPress={() => onOpenDiet(d.key)} />
+        ))}
+      </CollapsibleSection>
       <Text style={[styles.recentTitle, { paddingTop: SPACING.md }]}>Hashtags em alta</Text>
     </View>
   );
@@ -167,17 +211,16 @@ function HashtagSearch({ query, onOpenTag, onOpenMeal, onOpenDiet }) {
       showsVerticalScrollIndicator={false}
       ListHeaderComponent={header}
       renderItem={({ item }) => (
-        <TouchableOpacity style={styles.recentRow} onPress={() => onOpenTag(item.tag)} activeOpacity={0.8}>
-          <View style={styles.recentQueryIcon}>
-            <Ionicons name="pricetag-outline" size={16} color={colors.primary} />
-          </View>
-          <Text style={[styles.recentUsername, { flex: 1 }]}>#{item.tag}</Text>
-          <Text style={styles.tagCount}>{item.count} {item.count === 1 ? 'post' : 'posts'}</Text>
-        </TouchableOpacity>
+        <SearchRow
+          icon="pricetag-outline"
+          label={`#${item.tag}`}
+          onPress={() => onOpenTag(item.tag)}
+          right={<Text style={styles.tagCount}>{item.count} {item.count === 1 ? 'post' : 'posts'}</Text>}
+        />
       )}
       ListEmptyComponent={loading
         ? <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
-        : (
+        : (term && !isTag) ? null : (
           <View style={styles.centerContent}>
             <Text style={[styles.emptyText, { marginTop: 24 }]}>
               {term
@@ -202,7 +245,7 @@ export default function SearchScreen({ navigation }) {
   const [followingSet, setFollowingSet] = useState(new Set());
   const [recentItems,  setRecentItems]  = useState([]);
   const [searching,    setSearching]    = useState(false);
-  const [tab,          setTab]          = useState('people');   // 'people' | 'tags'
+  const [tab,          setTab]          = useState('people');   // 'people' | 'posts'
 
   const debounceTimer      = useRef(null);
   // Refs para evitar stale closures dentro do debounce e do handler de limpeza
@@ -341,6 +384,18 @@ export default function SearchScreen({ navigation }) {
     await toggleFollow(targetId, wasFollowing);
   }, [followingSet, toggleFollow]);
 
+  // Enter na aba Posts: #hashtag abre a hashtag; qualquer outro texto busca nas descrições
+  const handleSubmitPosts = useCallback(() => {
+    const raw = query.trim();
+    if (!raw) return;
+    if (raw.startsWith('#')) {
+      const tag = raw.replace(/^#+/, '').trim().toLowerCase();
+      if (tag) navigation.push('FilteredPosts', { tag });
+      return;
+    }
+    navigation.push('FilteredPosts', { text: raw });
+  }, [query, navigation]);
+
   // Trocar de aba limpa o texto (a busca de pessoas e a de hashtags são independentes)
   const handleTabChange = useCallback((next) => {
     if (next === tab) return;
@@ -399,7 +454,7 @@ export default function SearchScreen({ navigation }) {
         <Ionicons name="search-outline" size={18} color={colors.textSubtitle} style={{ marginRight: 8 }} />
         <TextInput
           style={styles.searchInput}
-          placeholder={tab === 'people' ? 'Buscar por @usuário...' : 'Buscar por #hashtag...'}
+          placeholder={tab === 'people' ? 'Buscar por @usuário...' : 'Buscar posts...'}
           placeholderTextColor={colors.textSubtitle}
           value={query}
           onChangeText={tab === 'people' ? handleQueryChange : setQuery}
@@ -407,6 +462,7 @@ export default function SearchScreen({ navigation }) {
           autoCorrect={false}
           autoFocus
           returnKeyType="search"
+          onSubmitEditing={tab === 'posts' ? handleSubmitPosts : undefined}
         />
         {query.length > 0 && (
           <TouchableOpacity onPress={() => (tab === 'people' ? handleQueryChange('') : setQuery(''))}>
@@ -416,12 +472,13 @@ export default function SearchScreen({ navigation }) {
       </View>
 
       {/* Conteúdo */}
-      {tab === 'tags' ? (
-        <HashtagSearch
+      {tab === 'posts' ? (
+        <PostSearch
           query={query}
           onOpenTag={(tag) => navigation.push('FilteredPosts', { tag })}
           onOpenMeal={(mealType) => navigation.push('FilteredPosts', { mealType })}
           onOpenDiet={(diet) => navigation.push('FilteredPosts', { diet })}
+          onOpenText={(text) => navigation.push('FilteredPosts', { text })}
         />
       ) : loading || searching ? (
         <View style={styles.centerContent}>
