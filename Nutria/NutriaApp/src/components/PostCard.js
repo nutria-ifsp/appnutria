@@ -34,6 +34,7 @@ import LikesListModal from './LikesListModal';
 import ReactionPicker from './ReactionPicker';
 import { getReaction, topReactions, totalReactions } from '../utils/reactions';
 import { useCountVisibility } from '../hooks/useCountVisibility';
+import { useNoNumbers } from '../hooks/useNoNumbers';
 import MentionSuggestions, { useMentionSuggestions } from './MentionSuggestions';
 
 const DEFAULT_AVATAR    = require('../../assets/images/avatar-default.png');
@@ -386,6 +387,7 @@ export default function PostCard({
   // Ocultar contagens: some o número de curtidas/comentários (para mim, ou se o autor
   // escondeu os dele para os outros). Quem curtiu e quem comentou continua visível.
   const { isHidden } = useCountVisibility();
+  const noNumbers = useNoNumbers();
   const hideCounts = isHidden(post.profiles);
   const [listMode, setListMode] = useState(null);   // null | 'likes' | 'reactions'
 
@@ -883,9 +885,11 @@ export default function PostCard({
                 source={streak > 0 ? STREAK_BADGE : STREAK_BADGE_GRAY}
                 style={[styles.streakImg, streak === 0 && styles.streakImgInactive]}
               />
-              <Text style={[styles.streakNumber, streak === 0 && styles.streakNumberGray]}>
-                {streak}
-              </Text>
+              {!noNumbers && (
+                <Text style={[styles.streakNumber, streak === 0 && styles.streakNumberGray]}>
+                  {streak}
+                </Text>
+              )}
             </View>
           )}
           <View>

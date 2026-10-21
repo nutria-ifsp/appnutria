@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import PlateIndicator from './PlateIndicator';
 import { goalProgress } from '../utils/weeklyGoals';
+import { useNoNumbers } from '../hooks/useNoNumbers';
 import { FONTS, SPACING } from '../theme';
 
 // Verde do cartão concluído: um pouco mais escuro que o verde dos vegetais, para o texto
@@ -23,6 +24,7 @@ const DONE_GREEN = '#379A51';
 // onChange: mostra "Trocar meta" (aba Metas). Sem nenhum dos três, o cartão aparece sem botões.
 export default function WeeklyPlateGoal({ goalKey, posts, encouraged, onDismiss, onSeeGoals, onChange }) {
   const { colors } = useTheme();
+  const noNumbers = useNoNumbers();
   const progress = useMemo(() => goalProgress(goalKey, { posts, encouraged }), [goalKey, posts, encouraged]);
   const { goal } = progress;
   const slots = goal.items;
@@ -56,7 +58,7 @@ export default function WeeklyPlateGoal({ goalKey, posts, encouraged, onDismiss,
               <Ionicons name="checkmark-circle" size={16} color={DONE_GREEN} />
               <Text style={styles.badgeText}>Concluída!</Text>
             </View>
-          ) : (
+          ) : noNumbers ? null : (
             <Text style={styles.count}>{progress.reached.length} de {progress.total} {goal.unit}</Text>
           )}
 

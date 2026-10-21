@@ -19,6 +19,7 @@ import { useFollows } from '../../hooks/useFollows';
 import { useStreakValidation } from '../../hooks/useStreakValidation';
 import { useAdmin } from '../../hooks/useAdmin';
 import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility';
+import { useNoNumbers } from '../../hooks/useNoNumbers';
 import StreakLostPopup from '../../components/StreakLostPopup';
 import SavedPostsGrid from '../../components/SavedPostsGrid';
 import WeeklyPlateGoal from '../../components/WeeklyPlateGoal';
@@ -101,6 +102,7 @@ function StatColumn({ count, label, onPress }) {
 // ── StreakBadge ───────────────────────────────────────────────────────────────
 function StreakBadge({ streak }) {
   const { colors } = useTheme();
+  const noNumbers = useNoNumbers();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const active = streak > 0;
   return (
@@ -108,8 +110,8 @@ function StreakBadge({ streak }) {
       <Ionicons name="flame" size={14} color={active ? colors.primary : '#BBBBBB'} />
       <Text style={[styles.streakText, !active && styles.streakTextInactive]}>
         {active
-          ? `${streak} ${streak === 1 ? 'dia' : 'dias'} em sequência`
-          : 'Nenhuma sequência ativa — poste hoje!'}
+          ? (noNumbers ? 'Em sequência' : `${streak} ${streak === 1 ? 'dia' : 'dias'} em sequência`)
+          : (noNumbers ? 'Poste uma refeição quando quiser' : 'Nenhuma sequência ativa — poste hoje!')}
       </Text>
     </View>
   );
@@ -320,6 +322,7 @@ export default function ProfileTab({ navigation }) {
   const { validateStreak, showStreakPopup, dismissStreakPopup } = useStreakValidation();
   const { isAdmin } = useAdmin();
   const { viewerHides } = useCountVisibility();
+  const noNumbers = useNoNumbers();
 
   const [userPosts,    setUserPosts]    = useState([]);
   const [followCounts, setFollowCounts] = useState({ followers: 0, following: 0 });
@@ -575,7 +578,7 @@ export default function ProfileTab({ navigation }) {
             </View>
           </TouchableOpacity>
           <View style={styles.statsRow}>
-            <StatColumn count={userPosts.length} label="Posts" />
+            <StatColumn count={noNumbers ? HIDDEN_COUNT : userPosts.length} label="Posts" />
             <StatColumn
               count={viewerHides ? HIDDEN_COUNT : followCounts.followers}
               label="Seguidores"
@@ -598,7 +601,7 @@ export default function ProfileTab({ navigation }) {
           <Text style={styles.goalText}>
             <Text style={styles.goalLabel}>Objetivo: </Text>{goalLabel}
           </Text>
-          {profile?.calorie_target > 0 && (
+          {!noNumbers && profile?.calorie_target > 0 && (
             <Text style={styles.calorieText}>
               Meta: <Text style={styles.calorieValue}>{profile.calorie_target} kcal/dia</Text>
             </Text>

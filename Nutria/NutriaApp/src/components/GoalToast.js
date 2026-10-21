@@ -14,6 +14,7 @@ import { fetchEncouraged, getGoalType } from '../utils/weeklyGoals';
 import { onInteraction } from '../utils/goalEvents';
 import { navigateFromNotification } from '../navigation/navigationRef';
 import { FONTS } from '../theme';
+import { useNoNumbers } from '../hooks/useNoNumbers';
 
 const GOAL = 'encourage';
 const SHOW_MS = 3200;
@@ -23,6 +24,7 @@ export default function GoalToast() {
   const { profile, session } = useUser();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const noNumbers = useNoNumbers();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const uid = session?.user?.id;
   const active = (profile?.weekly_goal ?? 'variety') === GOAL;
@@ -92,7 +94,7 @@ export default function GoalToast() {
             {done ? 'Meta da semana concluída! 🎉' : 'Meta da semana · Incentivar'}
           </Text>
           <Text style={[styles.sub, done && styles.onGreenSoft]} numberOfLines={1}>
-            {done ? goal.doneText : `${toast.count} de ${total} posts incentivados`}
+            {done ? goal.doneText : (noNumbers ? 'Mais um post incentivado' : `${toast.count} de ${total} posts incentivados`)}
           </Text>
         </View>
         <View style={styles.dots}>

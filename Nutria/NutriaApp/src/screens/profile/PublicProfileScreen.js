@@ -17,6 +17,7 @@ import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useFollows } from '../../hooks/useFollows';
 import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility';
+import { useNoNumbers } from '../../hooks/useNoNumbers';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { FONTS, SPACING, RADIUS } from '../../theme';
@@ -68,6 +69,7 @@ export default function PublicProfileScreen({ route, navigation }) {
   const { userId: targetId } = route.params;
   const { session } = useUser();
   const { isHidden } = useCountVisibility();
+  const noNumbers = useNoNumbers();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const gridStyles = useMemo(() => makeGridStyles(colors), [colors]);
@@ -216,7 +218,7 @@ export default function PublicProfileScreen({ route, navigation }) {
           ) : null}
           <Text style={styles.username}>@{targetProfile.username}</Text>
           {targetProfile.streak > 0 && (
-            <Text style={styles.streak}>🔥 {targetProfile.streak} dias em sequência</Text>
+            <Text style={styles.streak}>🔥 {noNumbers ? 'Em sequência' : `${targetProfile.streak} dias em sequência`}</Text>
           )}
           {targetProfile.goal && (
             <Text style={styles.goal}>

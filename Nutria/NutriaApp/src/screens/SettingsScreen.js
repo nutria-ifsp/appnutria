@@ -122,6 +122,19 @@ export default function SettingsScreen({ navigation }) {
     );
   };
 
+  // Recursos de apoio: o app não substitui acompanhamento profissional
+  const handleHelp = () => {
+    Alert.alert(
+      'Você não está sozinha(o)',
+      'Se a relação com a comida, com o corpo ou com os números está te fazendo mal, converse com alguém de confiança e procure um profissional de saúde (médico, nutricionista ou psicólogo).\n\nO CVV oferece apoio emocional gratuito, 24 horas por dia, pelo telefone 188 ou pelo site cvv.org.br.',
+      [
+        { text: 'Fechar', style: 'cancel' },
+        { text: 'Ligar para o 188', onPress: () => handleOpenLink('tel:188') },
+        { text: 'Abrir cvv.org.br', onPress: () => handleOpenLink('https://www.cvv.org.br') },
+      ]
+    );
+  };
+
   const handleOpenLink = (url) => {
     Linking.openURL(url).catch(() => {
       Alert.alert('Não foi possível abrir o link', 'Tente novamente mais tarde.');
@@ -168,6 +181,24 @@ export default function SettingsScreen({ navigation }) {
             label="Modo escuro"
             value={isDark}
             onValueChange={toggleTheme}
+            isLast
+          />
+        </View>
+
+        {/* ── Bem-estar ─────────────────────────────────────────────── */}
+        <SectionLabel label="BEM-ESTAR" />
+        <View style={styles.card}>
+          <SettingsSwitchRow
+            icon="leaf-outline"
+            label="Modo sem números"
+            hint="Esconde para você calorias, dias de sequência, contagens de curtidas, comentários e seguidores, e os números de progresso das metas. O app continua funcionando normalmente."
+            value={!!profile?.no_numbers_mode}
+            onValueChange={(v) => updateProfile({ no_numbers_mode: v })}
+          />
+          <SettingsRow
+            icon="heart-circle-outline"
+            label="Preciso de ajuda"
+            onPress={handleHelp}
             isLast
           />
         </View>

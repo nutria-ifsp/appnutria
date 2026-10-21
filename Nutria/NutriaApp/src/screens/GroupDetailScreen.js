@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
+import { useNoNumbers } from '../hooks/useNoNumbers';
 import { supabase } from '../../supabase';
 import PostCard from '../components/PostCard';
 import { fetchPostComments, insertComment } from '../utils/comments';
@@ -70,6 +71,7 @@ function SegmentedControl({ active, onChange }) {
 // ── RankingItem ───────────────────────────────────────────────────────────────
 function RankingItem({ item, position, isCurrentUser }) {
   const streak     = item.profiles?.streak ?? 0;
+  const noNumbers  = useNoNumbers();
   const isTop3     = position <= 3;
   const medalColors = ['#FFD700', '#C0C0C0', '#CD7F32'];
 
@@ -110,9 +112,11 @@ function RankingItem({ item, position, isCurrentUser }) {
           source={streak > 0 ? STREAK_BADGE : STREAK_BADGE_GRAY}
           style={rankStyles.streakImg}
         />
-        <Text style={[rankStyles.streakNum, streak === 0 && rankStyles.streakNumGray]}>
-          {streak}
-        </Text>
+        {!noNumbers && (
+          <Text style={[rankStyles.streakNum, streak === 0 && rankStyles.streakNumGray]}>
+            {streak}
+          </Text>
+        )}
       </View>
     </View>
   );
