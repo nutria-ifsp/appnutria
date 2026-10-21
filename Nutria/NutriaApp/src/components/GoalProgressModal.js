@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import PlateIndicator, { sliceGeometry } from './PlateIndicator';
 import { FONTS } from '../theme';
+import { useNoNumbers } from '../hooks/useNoNumbers';
 
 const PLATE = 150;
 const DONE_GREEN = '#379A51';
@@ -26,6 +27,7 @@ export default function GoalProgressModal({ data, onClose, onSeeRecipe }) {
 
 function ModalContent({ data, onClose, onSeeRecipe }) {
   const { colors } = useTheme();
+  const noNumbers = useNoNumbers();
   const styles = useMemo(() => makeStyles(colors, data.done), [colors, data.done]);
   const { before, after, newKeys, done, alreadyDone, items } = data;
 
@@ -83,7 +85,7 @@ function ModalContent({ data, onClose, onSeeRecipe }) {
             </Animated.View>
           )}
           <Text style={styles.title}>{title}</Text>
-          <Text style={styles.count}>{after.length} de {items.length} {data.unit}</Text>
+          {!noNumbers && <Text style={styles.count}>{after.length} de {items.length} {data.unit}</Text>}
 
           <View style={styles.body}>
             <View style={{ width: PLATE, height: PLATE }}>

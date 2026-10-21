@@ -212,3 +212,9 @@ Rode `migrations/0016_weekly_goal_results.sql` no SQL Editor: cria `weekly_goal_
 concluída, com RLS: cada pessoa lê e grava só as próprias). O app registra a conclusão quando a pessoa abre a tela
 Metas com a meta da semana fechada. Não há Edge Function nova. **Rode a migration antes** de abrir o app novo,
 senão a estante fica vazia e o registro da semana falha (a tela continua funcionando).
+
+## Modo sem números
+
+Em Configurações > Bem-estar, "Modo sem números" esconde para a própria pessoa as calorias (meta calórica no perfil), os dias de sequência (no perfil, nos posts e nos rankings dos grupos), as contagens de curtidas, comentários e seguidores (o mesmo efeito de "Ocultar contagens") e os números de progresso das metas ("3 de 5"). É só exibição: o app continua calculando e salvando tudo, e nada muda para os outros. "Preciso de ajuda" mostra o apoio do CVV (188) e orienta a procurar um profissional de saúde.
+
+Rode `migrations/0017_no_numbers_mode.sql` no SQL Editor: adiciona `profiles.no_numbers_mode`. Não há Edge Function nova.

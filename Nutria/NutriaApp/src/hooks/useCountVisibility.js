@@ -24,7 +24,8 @@ export function isCountHidden({ viewerHides, ownerHides, isOwner }) {
 export function useCountVisibility() {
   const { profile, session } = useUser();
   const viewerId    = session?.user?.id;
-  const viewerHides = !!profile?.hide_counts;
+  // "Modo sem números" esconde as contagens também, sem precisar ligar "Ocultar contagens"
+  const viewerHides = !!profile?.hide_counts || !!profile?.no_numbers_mode;
 
   // owner: { id, hide_my_counts } — o autor do post/comentário ou o dono do perfil
   const isHidden = useCallback((owner) => isCountHidden({

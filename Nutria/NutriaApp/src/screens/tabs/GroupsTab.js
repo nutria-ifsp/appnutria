@@ -20,6 +20,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../../context/UserContext';
+import { useNoNumbers } from '../../hooks/useNoNumbers';
 import { useTheme } from '../../context/ThemeContext';
 import { supabase } from '../../../supabase';
 import PostCard from '../../components/PostCard';
@@ -203,6 +204,7 @@ function GroupSelectorSheet({ visible, groups, activeGroupId, onSelect, onClose,
 function RankingItem({ item, position, isCurrentUser, isAdmin, onRemove }) {
   const { colors } = useTheme();
   const rankS = useMemo(() => makeRankStyles(colors), [colors]);
+  const noNumbers   = useNoNumbers();
   const streak      = item.profiles?.streak ?? 0;
   const isTop3      = position <= 3;
   const medalColors = ['#FFD700', '#C0C0C0', '#CD7F32'];
@@ -232,7 +234,7 @@ function RankingItem({ item, position, isCurrentUser, isAdmin, onRemove }) {
       </View>
       <View style={rankS.streakWrap}>
         <Image source={streak > 0 ? STREAK_BADGE : STREAK_BADGE_GRAY} style={rankS.streakImg} />
-        <Text style={[rankS.streakNum, streak === 0 && rankS.streakGray]}>{streak}</Text>
+        {!noNumbers && <Text style={[rankS.streakNum, streak === 0 && rankS.streakGray]}>{streak}</Text>}
       </View>
       {isAdmin && !isCurrentUser && (
         <TouchableOpacity

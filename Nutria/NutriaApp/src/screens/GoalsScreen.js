@@ -11,6 +11,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
+import { useNoNumbers } from '../hooks/useNoNumbers';
 import { supabase } from '../../supabase';
 import WeeklyPlateGoal from '../components/WeeklyPlateGoal';
 import GoalPickerModal from '../components/GoalPickerModal';
@@ -25,6 +26,7 @@ import { FONTS, SPACING } from '../theme';
 export default function GoalsScreen({ navigation }) {
   const { profile, session, updateProfile } = useUser();
   const { colors } = useTheme();
+  const noNumbers = useNoNumbers();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const userId = session?.user?.id;
   const goalKey = profile?.weekly_goal ?? DEFAULT_GOAL;
@@ -123,7 +125,7 @@ export default function GoalsScreen({ navigation }) {
             <RecipePlate recipe={recipe} revealed={revealed} size={132} />
             <View style={styles.recipeSide}>
               <Text style={styles.recipeName}>{recipe.name}</Text>
-              <Text style={styles.recipeCount}>{revealed} de {INGREDIENT_SLOTS} ingredientes no prato</Text>
+              {!noNumbers && <Text style={styles.recipeCount}>{revealed} de {INGREDIENT_SLOTS} ingredientes no prato</Text>}
               <Text style={styles.recipeHint}>
                 {progress.done
                   ? 'Receita conquistada! Toque para ver o modo de preparo.'
