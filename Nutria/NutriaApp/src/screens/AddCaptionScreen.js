@@ -73,7 +73,7 @@ function StreakChip({ streak }) {
 }
 
 export default function AddCaptionScreen({ route, navigation }) {
-  const { photoUris: initialUris, photoUri } = route.params;
+  const { photoUris: initialUris, photoUri, postType: initialPostType } = route.params;
   const { session, profile } = useUser();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -89,7 +89,7 @@ export default function AddCaptionScreen({ route, navigation }) {
   const [foodGroups, setFoodGroups] = useState([]);
   const [diets, setDiets] = useState([]);   // dietas que a refeição atende (declarado pela pessoa)
   // Tipo do post: refeição (padrão) ou receita (título, ingredientes e modo de preparo)
-  const [postType, setPostType] = useState('meal');
+  const [postType, setPostType] = useState(initialPostType === 'recipe' ? 'recipe' : 'meal');
   const [recipeDraft, setRecipeDraft] = useState(emptyRecipeDraft);
   const isRecipePost = postType === 'recipe';
   const suggestions = useMentionSuggestions(caption);
