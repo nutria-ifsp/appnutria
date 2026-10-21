@@ -37,7 +37,7 @@ const GridItem = React.memo(function GridItem({ post, onPress }) {
   );
 });
 
-function EmptyState({ loading, error, tag, diet, onRetry }) {
+function EmptyState({ loading, error, tag, diet, text, onRetry }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   if (loading) {
@@ -58,14 +58,14 @@ function EmptyState({ loading, error, tag, diet, onRetry }) {
       <Ionicons name="images-outline" size={52} color={colors.textSubtitle} />
       <Text style={styles.emptyTitle}>Nenhum post por aqui</Text>
       <Text style={styles.emptySubtitle}>
-        {tag ? 'Ninguém usou essa hashtag ainda (neste tipo de refeição).' : (diet ? 'Ainda não há posts marcados com essa dieta.' : 'Ainda não há posts desse tipo de refeição.')}
+        {text ? 'Nenhum post tem essa palavra na descrição.' : tag ? 'Ninguém usou essa hashtag ainda (neste tipo de refeição).' : (diet ? 'Ainda não há posts marcados com essa dieta.' : 'Ainda não há posts desse tipo de refeição.')}
       </Text>
     </View>
   );
 }
 
 export default function FilteredPostsScreen({ route, navigation }) {
-  const { tag = null, mealType: initialMeal = null, diet = null } = route.params ?? {};
+  const { tag = null, mealType: initialMeal = null, diet = null, text = null } = route.params ?? {};
   const { profile } = useUser();
   // "Compatível com a minha dieta": só posts marcados com todas as dietas do perfil
   const myDiets = useMemo(() => normalizeDiets(profile?.diets), [profile?.diets]);
@@ -98,9 +98,14 @@ export default function FilteredPostsScreen({ route, navigation }) {
     if (tag)  query = query.eq('post_hashtags.tag', tag);
     if (meal) query = query.eq('meal_type', meal);
     if (diet) query = query.contains('diets', [diet]);
+    if (text) {
+      // palavra na descrição (legenda) ou no título de uma receita; tira o que quebraria o filtro
+      const t = text.replace(/[,()%*\\]/g, ' ').trim();
+      if (t) query = query.or(`caption.ilike.%${t}%,recipe->>title.ilike.%${t}%`);
+    }
     if (myDietsKey) query = query.contains('diets', myDietsKey.split(','));
     return query;
-  }, [tag, meal, diet, myDietsKey]);
+  }, [tag, meal, diet, text, myDietsKey]);
 
   const loadFirst = useCallback(async () => {
     const request = ++requestRef.current;
@@ -151,7 +156,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
   const keyExtractor = useCallback((item) => String(item.id), []);
 
   const dietInfo = getDiet(diet);
-  const title = tag ? `#${tag}` : (dietInfo ? dietInfo.badge : (getMealType(meal)?.label ?? 'Refeições'));
+  const title = tag ? `#${tag}` : (text ? `"${text}"` : (dietInfo ? dietInfo.badge : (getMealType(meal)?.label ?? 'Refeições')));
   const subtitle = total == null
     ? null
     : `${total} ${total === 1 ? 'post' : 'posts'}`;
@@ -182,7 +187,7 @@ export default function FilteredPostsScreen({ route, navigation }) {
         columnWrapperStyle={styles.column}
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
-        ListEmptyComponent={<EmptyState loading={loading} error={error} tag={tag} diet={diet} onRetry={loadFirst} />}
+        ListEmptyComponent={<EmptyState loading={loading} error={error} tag={tag} diet={diet} text={text} onRetry={loadFirst} />}
         ListFooterComponent={loadingMore
           ? <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: 16 }} />
           : <View style={{ height: 24 }} />}
