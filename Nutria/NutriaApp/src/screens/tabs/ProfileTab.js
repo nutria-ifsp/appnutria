@@ -49,6 +49,11 @@ function PostGridItem({ post, onPress }) {
       activeOpacity={0.85}
     >
       <Image source={{ uri: post.image_url }} style={gridStyles.img} resizeMode="cover" />
+      {post.post_type === 'recipe' && (
+        <View style={gridStyles.recipeBadge}>
+          <Ionicons name="book" size={12} color="#FFFFFF" />
+        </View>
+      )}
     </TouchableOpacity>
   );
 }
@@ -454,7 +459,7 @@ export default function ProfileTab({ navigation }) {
     setPostsLoading(true);
     const { data } = await supabase
       .from('posts')
-      .select('id, image_url, likes_count, created_at, food_groups, meal_type')
+      .select('id, image_url, likes_count, created_at, food_groups, meal_type, post_type')
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
     setUserPosts(data ?? []);
@@ -731,6 +736,7 @@ const makeGridStyles = (colors) => StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP },
   item: { width: GRID_ITEM_SIZE, height: GRID_ITEM_SIZE },
   img:  { width: '100%', height: '100%', backgroundColor: colors.lightGray },
+  recipeBadge: { position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },
 });
 
 const makeDrawerStyles = (colors) => StyleSheet.create({

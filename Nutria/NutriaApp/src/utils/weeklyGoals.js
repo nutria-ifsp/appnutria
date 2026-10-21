@@ -89,7 +89,8 @@ const dayOf = (iso) => {
 export function reachedKeys(goalKey, { posts = [], encouraged = 0 } = {}, now = new Date()) {
   const goal = getGoalType(goalKey);
   const from = startOfWeek(now).getTime();
-  const week = posts.filter(p => p?.created_at && new Date(p.created_at).getTime() >= from);
+  // Receitas não contam: a meta semanal vale só para refeições
+  const week = posts.filter(p => p?.created_at && p.post_type !== 'recipe' && new Date(p.created_at).getTime() >= from);
   const keys = goal.items.map(i => i.key);
 
   switch (goal.key) {

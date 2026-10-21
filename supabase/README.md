@@ -226,3 +226,14 @@ Etapa opcional do onboarding e tela "Perfil alimentar" (Configurações e menu d
 Rode `migrations/0018_diet_profile.sql` no SQL Editor: `profiles.diets`, `posts.diets` (com validação e índice) e `profile_health`. Não há Edge Function nova. **Rode a migration antes** de abrir o app novo, senão as consultas de posts falham (coluna `diets` inexistente).
 
 LGPD: dietas de saúde (hipertensão, diabetes) e alergias são dados pessoais sensíveis. Devem entrar no consentimento e na exportação/exclusão de dados (issue de LGPD); a pessoa já consegue apagar tudo em "Perfil alimentar".
+
+## Tipos de post (refeição e receita)
+
+Ao criar um post, a pessoa escolhe "Refeição" (padrão) ou "Receita". A receita tem título, tempo, porções, ingredientes e modo de preparo (um item por linha), além das fotos, da legenda, das dietas e das hashtags. O post de receita mostra o selo "Receita" e um bloco com "Ver receita"; no perfil, a miniatura ganha um ícone de livro. Tipo de refeição, grupos alimentares e meta semanal valem só para refeições.
+
+1. Faça o deploy da Edge Function `send-push-notification` (Verify JWT desligado): ela passa a ignorar receitas na meta semanal.
+2. Rode `migrations/0019_post_types.sql` no SQL Editor: `posts.post_type` ('meal' por padrão, então os posts atuais continuam refeições), `posts.recipe` (jsonb, validado pela função `is_valid_recipe`) e um índice por tipo e data (usado pelas issues do feed e da busca).
+
+**Rode a migration antes** de abrir o app novo, senão os feeds falham ao carregar (colunas `post_type` e `recipe` inexistentes).
+
+Observação: o trigger de ofensiva do banco conta qualquer post inserido, então publicar uma receita também conta para a ofensiva do dia.

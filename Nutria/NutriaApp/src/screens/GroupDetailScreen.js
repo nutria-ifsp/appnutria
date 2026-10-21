@@ -253,7 +253,7 @@ export default function GroupDetailScreen({ route, navigation }) {
 
     const { data } = await supabase
       .from('posts')
-      .select('id, image_url, image_urls, meal_type, food_groups, diets, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
+      .select('id, image_url, image_urls, meal_type, food_groups, diets, post_type, recipe, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
       .in('user_id', memberIds)
       .order('created_at', { ascending: false })
       .limit(30);
