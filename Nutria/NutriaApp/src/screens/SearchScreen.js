@@ -454,7 +454,7 @@ export default function SearchScreen({ navigation }) {
         <Ionicons name="search-outline" size={18} color={colors.textSubtitle} style={{ marginRight: 8 }} />
         <TextInput
           style={styles.searchInput}
-          placeholder={tab === 'people' ? 'Buscar por @usuário...' : 'Buscar posts...'}
+          placeholder={tab === 'people' ? 'Buscar por @usuário...' : 'Buscar posts, hashtags...'}
           placeholderTextColor={colors.textSubtitle}
           value={query}
           onChangeText={tab === 'people' ? handleQueryChange : setQuery}
