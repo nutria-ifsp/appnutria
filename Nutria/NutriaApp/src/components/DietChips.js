@@ -43,7 +43,9 @@ export default function DietChips({ value, onChange, suggested, profile = false,
             accessibilityState={{ checked: active }}
             accessibilityLabel={profile ? d.label : d.badge}
           >
-            <Ionicons name={active ? 'checkmark' : d.icon} size={14} color={active ? '#FFF' : d.color} />
+            <View style={styles.iconBox}>
+              <Ionicons name={active ? 'checkmark' : d.icon} size={14} color={active ? '#FFF' : d.color} />
+            </View>
             <Text style={[styles.label, active && styles.labelActive]}>{profile ? d.label : d.badge}</Text>
           </TouchableOpacity>
         );
@@ -55,6 +57,7 @@ export default function DietChips({ value, onChange, suggested, profile = false,
 const makeStyles = (colors) => StyleSheet.create({
   wrap:        { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip:        { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 18, backgroundColor: colors.lightGray, borderWidth: 1.5, borderColor: 'transparent' },
+  iconBox:     { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
   label:       { fontFamily: FONTS.medium, fontSize: 13, color: colors.textSubtitle },
   labelActive: { color: '#FFF' },
 });

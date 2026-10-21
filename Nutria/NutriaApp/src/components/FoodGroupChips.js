@@ -37,9 +37,11 @@ export default function FoodGroupChips({ value, onChange, disabled, style }) {
             accessibilityState={{ checked: active }}
             accessibilityLabel={g.label}
           >
-            {active
-              ? <Ionicons name="checkmark" size={14} color="#FFF" />
-              : <View style={[styles.dot, { backgroundColor: g.color }]} />}
+            <View style={styles.iconBox}>
+              {active
+                ? <Ionicons name="checkmark" size={14} color="#FFF" />
+                : <View style={[styles.dot, { backgroundColor: g.color }]} />}
+            </View>
             <Text style={[styles.label, active && styles.labelActive]}>{g.label}</Text>
           </TouchableOpacity>
         );
@@ -51,6 +53,7 @@ export default function FoodGroupChips({ value, onChange, disabled, style }) {
 const makeStyles = (colors) => StyleSheet.create({
   wrap:        { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip:        { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 18, backgroundColor: colors.lightGray, borderWidth: 1, borderColor: 'transparent' },
+  iconBox:     { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
   dot:         { width: 10, height: 10, borderRadius: 5 },
   label:       { fontFamily: FONTS.medium, fontSize: 13, color: colors.textSubtitle },
   labelActive: { color: '#FFF' },
