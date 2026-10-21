@@ -59,11 +59,11 @@ function EmptyFollowingFeed() {
   );
 }
 
-// Abas "Geral | Seguindo" no topo do feed
+// Abas "Feed | Seguindo" no topo do feed
 function FeedScopeTabs({ value, onChange }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const tabs = [{ key: 'all', label: 'Geral' }, { key: 'following', label: 'Seguindo' }];
+  const tabs = [{ key: 'all', label: 'Feed' }, { key: 'following', label: 'Seguindo' }];
   return (
     <View style={styles.scopeTabs}>
       {tabs.map((t) => {
@@ -125,7 +125,7 @@ export default function FeedTab({ navigation, feedRef }) {
 
   const { validateStreak, showStreakPopup, dismissStreakPopup } = useStreakValidation();
 
-  // Abas do feed: Geral (todos) ou Seguindo; a última escolha fica guardada
+  // Abas do feed: Feed (todos) ou Seguindo; a última escolha fica guardada
   const [scope, setScope] = useState('all');
   const scopeKey = `@nutria/feed-scope:${userId}`;
   useEffect(() => {

@@ -11,7 +11,7 @@ import { likeOptimistic, reactOptimistic, withUserState } from '../utils/reactio
 
 const PAGE_SIZE = 10;
 
-// scope: 'all' (Geral, todos os posts) ou 'following' (só quem a pessoa segue, mais os posts dela)
+// scope: 'all' (Feed, todos os posts) ou 'following' (só quem a pessoa segue, mais os posts dela)
 export function useFeed(currentUserId, scope = 'all') {
   const following = scope === 'following';
   // Quem a pessoa segue (+ ela mesma): carregado ao abrir a aba Seguindo e reaproveitado na paginação
