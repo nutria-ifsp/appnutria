@@ -189,12 +189,12 @@ function PostSearch({ query, onOpenTag, onOpenMeal, onOpenDiet, onOpenText }) {
     </View>
   ) : (
     <View>
-      <CollapsibleSection title="Explorar por refeição" headerStyle={{ paddingHorizontal: SPACING.md }}>
+      <CollapsibleSection title="Explorar por refeição" defaultOpen={false} headerStyle={{ paddingHorizontal: SPACING.md }}>
         {MEAL_TYPES.map(m => (
           <SearchRow key={m.key} icon={m.icon} label={m.label} onPress={() => onOpenMeal(m.key)} />
         ))}
       </CollapsibleSection>
-      <CollapsibleSection title="Explorar por dieta" headerStyle={{ paddingHorizontal: SPACING.md }}>
+      <CollapsibleSection title="Explorar por dieta" defaultOpen={false} headerStyle={{ paddingHorizontal: SPACING.md }}>
         {DIETS.map(d => (
           <SearchRow key={d.key} icon={d.icon} iconColor={d.color} label={d.badge} onPress={() => onOpenDiet(d.key)} />
         ))}
