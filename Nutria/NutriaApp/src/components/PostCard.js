@@ -4,7 +4,7 @@
 
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import {
-  View, Text, Image, TouchableOpacity,
+  View, Text, Image, TouchableOpacity, ScrollView,
   StyleSheet, TextInput, ActivityIndicator,
   Alert, Modal, Pressable, Animated, Share,
   KeyboardAvoidingView, Platform, FlatList, useWindowDimensions,
@@ -29,6 +29,7 @@ import FoodGroupChips from './FoodGroupChips';
 import PlateSummary from './PlateSummary';
 import DietChips from './DietChips';
 import DietBadges from './DietBadges';
+import CollapsibleSection, { markedLabel } from './CollapsibleSection';
 import { normalizeDiets } from '../utils/diets';
 import { normalizeGroups } from '../utils/foodGroups';
 import { emitPostUpdated } from '../utils/postEvents';
@@ -301,9 +302,17 @@ function EditCaptionModal({ visible, initialCaption, initialMealType, initialFoo
             />
             <MentionSuggestions items={suggestions} onSelect={(item) => setText(prev => applySuggestion(prev, item))} />
 
-            <MealTypeChips value={mealType} onChange={setMealType} disabled={submitting} contentStyle={{ marginTop: 8 }} />
-            <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={submitting} style={{ marginTop: 10 }} />
-            <DietChips value={diets} onChange={setDiets} disabled={submitting} style={{ marginTop: 10 }} />
+            <ScrollView style={{ maxHeight: 280 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <CollapsibleSection title="Tipo de refeição" summary={getMealType(mealType)?.label} defaultOpen={false}>
+                <MealTypeChips value={mealType} onChange={setMealType} disabled={submitting} />
+              </CollapsibleSection>
+              <CollapsibleSection title="Grupos alimentares" summary={markedLabel(foodGroups.length)} defaultOpen={false}>
+                <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={submitting} />
+              </CollapsibleSection>
+              <CollapsibleSection title="Esta refeição atende a..." summary={markedLabel(diets.length)} defaultOpen={false}>
+                <DietChips value={diets} onChange={setDiets} disabled={submitting} />
+              </CollapsibleSection>
+            </ScrollView>
 
             <View style={reportStyles.actions}>
               <TouchableOpacity style={reportStyles.cancelBtn} onPress={onClose} disabled={submitting}>

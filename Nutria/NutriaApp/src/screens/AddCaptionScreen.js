@@ -20,11 +20,12 @@ import { startOfWeek } from '../utils/foodGroups';
 import { buildGoalProgress, DEFAULT_GOAL } from '../utils/weeklyGoals';
 import { MAX_POST_PHOTOS } from '../utils/postImages';
 import { applySuggestion } from '../utils/mentions';
-import { suggestMealType } from '../utils/mealTypes';
+import { suggestMealType, getMealType } from '../utils/mealTypes';
 import MentionSuggestions, { useMentionSuggestions } from '../components/MentionSuggestions';
 import MealTypeChips from '../components/MealTypeChips';
 import FoodGroupChips from '../components/FoodGroupChips';
 import DietChips from '../components/DietChips';
+import CollapsibleSection, { markedLabel } from '../components/CollapsibleSection';
 import { FONTS, SPACING } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
@@ -238,15 +239,18 @@ export default function AddCaptionScreen({ route, navigation }) {
           </ScrollView>
           <Text style={styles.photoCount}>{photos.length}/{MAX_POST_PHOTOS} fotos</Text>
 
-          <Text style={styles.sectionLabel}>Tipo de refeição</Text>
-          <MealTypeChips value={mealType} onChange={setMealType} disabled={publishing} />
+          <CollapsibleSection title="Tipo de refeição" summary={getMealType(mealType)?.label} style={{ marginTop: SPACING.md }}>
+            <MealTypeChips value={mealType} onChange={setMealType} disabled={publishing} />
+          </CollapsibleSection>
 
-          <Text style={styles.sectionLabel}>O que tem no seu prato? (opcional)</Text>
-          <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={publishing} />
+          <CollapsibleSection title="O que tem no seu prato? (opcional)" summary={markedLabel(foodGroups.length)}>
+            <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={publishing} />
+          </CollapsibleSection>
 
-          <Text style={styles.sectionLabel}>Esta refeição atende a... (opcional)</Text>
-          <DietChips value={diets} onChange={setDiets} suggested={profile?.diets} disabled={publishing} />
-          {profile?.diets?.length > 0 && <Text style={styles.photoCount}>Contorno colorido: dietas do seu perfil. Você marca o que a refeição realmente atende.</Text>}
+          <CollapsibleSection title="Esta refeição atende a... (opcional)" summary={markedLabel(diets.length)}>
+            <DietChips value={diets} onChange={setDiets} suggested={profile?.diets} disabled={publishing} />
+            {profile?.diets?.length > 0 && <Text style={styles.photoCount}>Contorno colorido: dietas do seu perfil. Você marca o que a refeição realmente atende.</Text>}
+          </CollapsibleSection>
 
           <TextInput
             style={styles.captionInput}
