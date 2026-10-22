@@ -12,11 +12,16 @@ import {
 } from 'react-native';
 import { FONTS } from '../theme';
 import { useTheme } from '../context/ThemeContext';
+import { useNoNumbers } from '../hooks/useNoNumbers';
 
 const STREAK_BADGE_GRAY = require('../../assets/images/streak-badge-gray.png');
+const STREAK_BADGE = require('../../assets/images/streak-badge.png');
 
-export default function StreakLostPopup({ visible, onDismiss }) {
+// kind: 'lost' (sequência perdida) ou 'freeze' (um congelamento salvou a sequência)
+export default function StreakLostPopup({ visible, onDismiss, kind = 'lost', freezesLeft = 0 }) {
   const { colors } = useTheme();
+  const noNumbers = useNoNumbers();
+  const freeze = kind === 'freeze';
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const scaleAnim   = useRef(new Animated.Value(0.75)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
@@ -72,17 +77,19 @@ export default function StreakLostPopup({ visible, onDismiss }) {
 
             {/* Badge cinza grande e centralizado */}
             <View style={styles.badgeContainer}>
-              <Image source={STREAK_BADGE_GRAY} style={styles.badgeImg} resizeMode="contain" />
-              <Text style={styles.badgeZero}>0</Text>
+              <Image source={freeze ? STREAK_BADGE : STREAK_BADGE_GRAY} style={[styles.badgeImg, freeze && { opacity: 1 }]} resizeMode="contain" />
+              {freeze ? <Text style={styles.badgeSnow}>❄️</Text> : <Text style={styles.badgeZero}>0</Text>}
             </View>
 
-            <Text style={styles.title}>Sequência perdida</Text>
+            <Text style={styles.title}>{freeze ? 'Congelamento usado ❄️' : 'Sequência perdida'}</Text>
             <Text style={styles.message}>
-              Volte hoje para começar uma nova sequência!
+              {freeze
+                ? `Você ficou um dia sem postar, mas um congelamento protegeu a sua sequência.${noNumbers ? '' : ` Restam ${freezesLeft} ${freezesLeft === 1 ? 'congelamento' : 'congelamentos'}.`}`
+                : 'Volte hoje para começar uma nova sequência!'}
             </Text>
 
             <TouchableOpacity style={styles.btn} onPress={handleDismiss} activeOpacity={0.85}>
-              <Text style={styles.btnText}>Começar de novo hoje</Text>
+              <Text style={styles.btnText}>{freeze ? 'Continuar' : 'Começar de novo hoje'}</Text>
             </TouchableOpacity>
 
           </TouchableOpacity>
@@ -137,6 +144,8 @@ const makeStyles = (colors) => StyleSheet.create({
     marginTop: -5,
     marginLeft: 4,
   },
+
+  badgeSnow: { fontSize: 38, marginTop: -5 },
 
   title: {
     fontFamily: FONTS.bold,

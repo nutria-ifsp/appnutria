@@ -15,6 +15,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useFeed } from '../../hooks/useFeed';
 import PostCard from '../../components/PostCard';
 import StreakLostPopup from '../../components/StreakLostPopup';
+import StreakMilestonePopup from '../../components/StreakMilestonePopup';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FONTS, SPACING } from '../../theme';
 
@@ -123,7 +124,7 @@ export default function FeedTab({ navigation, feedRef }) {
   navigationRef.current = navigation;
   const route = useRoute();
 
-  const { validateStreak, showStreakPopup, dismissStreakPopup } = useStreakValidation();
+  const { validateStreak, showStreakPopup, popupKind, freezesLeft, dismissStreakPopup, milestone, dismissMilestone } = useStreakValidation();
 
   // Abas do feed: Feed (todos) ou Seguindo; a última escolha fica guardada
   const [scope, setScope] = useState('all');
@@ -259,7 +260,8 @@ export default function FeedTab({ navigation, feedRef }) {
       </KeyboardAvoidingView>
 
       {/* Popup de streak perdida — fora da FlatList, dentro do View raiz */}
-      <StreakLostPopup visible={showStreakPopup} onDismiss={dismissStreakPopup} />
+      <StreakLostPopup visible={showStreakPopup} kind={popupKind} freezesLeft={freezesLeft} onDismiss={dismissStreakPopup} />
+      <StreakMilestonePopup milestone={milestone} onDismiss={dismissMilestone} />
 
     </View>
   );

@@ -97,6 +97,12 @@ async function handleNotificationTap(data) {
     case 'goals':
       navigateFromNotification('MainApp', { screen: 'Goals' });
       break;
+    case 'streak_milestone':
+      navigateFromNotification('MainApp', {
+        screen: 'TabsRoot',
+        params: { switchTab: 'profile', switchNonce: Date.now(), profileSection: 'progress', profileNonce: Date.now() },
+      });
+      break;
     case 'meal_reminder':
       navigateFromNotification('MainApp', { screen: 'AddMeal', params: { mealType: data.mealType } });
       break;
