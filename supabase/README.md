@@ -290,3 +290,14 @@ Regras no banco (trigger `check_cheer`, migration 0026): não dá para torcer po
 2. Rode `migrations/0026_cheers.sql` no SQL Editor.
 
 **Rode a migration antes** de abrir o app novo: sem a tabela `cheers`, enviar a torcida falha e a seção "Torcidas recebidas" fica vazia.
+
+## Bloquear usuários
+
+"Bloquear" fica no menu de um post de outra pessoa e no menu (três pontinhos) do perfil dela. Ao bloquear, o follow some nos dois sentidos e as duas pessoas deixam de ver o conteúdo uma da outra: posts, perfil, comentários, curtidas, reações, notificações, mensagens e participação nos rankings de grupo (e na busca e no feed, que leem as mesmas tabelas). Quem foi bloqueado não consegue comentar, curtir, reagir, seguir nem mandar torcida. O bloqueio é **silencioso**: ninguém recebe aviso, e a pessoa bloqueada não consegue ver que existe um bloqueio. Configurações > Usuários bloqueados lista quem foi bloqueado e permite desbloquear (desbloquear não refaz o follow).
+
+Como funciona: a tabela `blocks` (cada pessoa só lê os bloqueios que fez), a função `block_user` (bloqueia e desfaz os follows), políticas **restritivas** de leitura em `posts`, `profiles`, `comments`, `likes`, `post_reactions`, `notifications`, `group_messages` e `group_members` (valem em cima das políticas que já existem, nos dois sentidos) e triggers que recusam interações de quem foi bloqueado. Pessoas admin continuam vendo tudo, para a moderação. A Edge Function `send-push-notification` também não envia aviso entre pessoas bloqueadas. A migration confere antes se essas tabelas têm RLS ligado e para com um aviso se alguma não tiver.
+
+1. Faça o deploy da Edge Function `send-push-notification` (Verify JWT desligado).
+2. Rode `migrations/0027_block_users.sql` no SQL Editor.
+
+**Rode a migration antes** de abrir o app novo, senão bloquear falha (função `block_user` inexistente).

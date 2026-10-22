@@ -165,6 +165,11 @@ export default function SettingsScreen({ navigation }) {
             onValueChange={(v) => updateProfile({ hide_my_counts: v })}
           />
           <SettingsRow
+            icon="ban-outline"
+            label="Usuários bloqueados"
+            onPress={() => navigation.navigate('BlockedUsers')}
+          />
+          <SettingsRow
             icon="shield-checkmark-outline"
             label="Privacidade e dados"
             onPress={() => navigation.navigate('PrivacyData')}
