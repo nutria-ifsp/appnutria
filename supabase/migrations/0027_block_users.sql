@@ -16,9 +16,89 @@
 --   * get_blocked_users(): lista de bloqueados para a tela "Usuários bloqueados" (o perfil de quem foi
 --     bloqueado fica oculto pelas políticas, então a lista vem por esta função).
 --
--- As políticas restritivas só funcionam em tabelas com RLS ligado: a migration confere e para com um
--- aviso claro se alguma estiver com RLS desligado (não liga por conta própria para não travar o app).
+-- ATENÇÃO — RLS de posts e profiles: estas duas tabelas estavam com o RLS DESLIGADO (qualquer pessoa com
+-- a chave pública do app podia ler e, em tese, alterar ou apagar posts e perfis de qualquer conta). Esta
+-- migration LIGA o RLS nelas, com políticas que mantêm o comportamento atual do app:
+--   * posts: quem está logado lê todos; cada pessoa cria, edita e apaga só os próprios (as políticas de
+--     apagar, inclusive a de admin, já existiam) — e as funções do banco que mexem em posts de outras
+--     pessoas (curtidas, reações) rodam como dono;
+--   * profiles: quem está logado lê todos; cada pessoa edita só o próprio (política que já existia). As
+--     colunas que só o servidor decide (ofensiva, congelamentos, aceite dos termos) ficam protegidas contra
+--     edição direta pelo app.
+-- As políticas restritivas do bloqueio só funcionam com o RLS ligado: por isso ele é ligado primeiro.
+--
+-- Para desfazer só o RLS (se algo no app quebrar), rode:
+--   alter table public.posts disable row level security;
+--   alter table public.profiles disable row level security;
 
+-- ── RLS de posts e profiles ───────────────────────────────────────────────
+-- Funções do banco que o app chama (ou que rodam em cadastro) e mexem em linhas de outras pessoas
+-- precisam rodar como dono, senão o RLS as bloquearia
+do $$
+declare
+  r record;
+begin
+  for r in
+    select p.oid::regprocedure as fn
+    from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('increment_likes', 'decrement_likes', 'handle_new_user')
+  loop
+    execute format('alter function %s security definer set search_path = public', r.fn);
+  end loop;
+end $$;
+
+alter table public.posts enable row level security;
+
+drop policy if exists "posts_select_authenticated" on public.posts;
+create policy "posts_select_authenticated" on public.posts
+  for select to authenticated using (true);
+
+drop policy if exists "posts_insert_own" on public.posts;
+create policy "posts_insert_own" on public.posts
+  for insert to authenticated with check (auth.uid() = user_id);
+
+drop policy if exists "posts_update_own" on public.posts;
+create policy "posts_update_own" on public.posts
+  for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "profiles_select_authenticated" on public.profiles;
+create policy "profiles_select_authenticated" on public.profiles
+  for select to authenticated using (true);
+
+drop policy if exists "profiles_insert_own" on public.profiles;
+create policy "profiles_insert_own" on public.profiles
+  for insert to authenticated with check (auth.uid() = id);
+
+-- Colunas que só o servidor decide: pedidos vindos do app (papéis authenticated/anon) não as alteram;
+-- funções do banco (que rodam como dono) continuam alterando
+create or replace function public.protect_profile_server_columns()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    new.streak := old.streak;
+    new.last_streak_update := old.last_streak_update;
+    new.longest_streak := old.longest_streak;
+    new.streak_freezes := old.streak_freezes;
+    new.freezes_week := old.freezes_week;
+    new.terms_version := old.terms_version;
+    new.terms_accepted_at := old.terms_accepted_at;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_protect_server_columns on public.profiles;
+create trigger profiles_protect_server_columns
+  before update on public.profiles
+  for each row execute function public.protect_profile_server_columns();
+
+-- Confere que as tabelas das políticas restritivas do bloqueio estão com RLS ligado
 do $$
 declare
   v_missing text;
