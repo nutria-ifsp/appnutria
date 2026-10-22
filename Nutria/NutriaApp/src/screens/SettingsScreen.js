@@ -114,13 +114,7 @@ export default function SettingsScreen({ navigation }) {
     ]);
   };
 
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      'Excluir conta',
-      'A exclusão de conta ainda não está disponível no app. Entre em contato com o suporte para solicitar a remoção dos seus dados.',
-      [{ text: 'Entendi', style: 'default' }]
-    );
-  };
+  const handleDeleteAccount = () => navigation.navigate('DeleteAccount');
 
   // Recursos de apoio: o app não substitui acompanhamento profissional
   const handleHelp = () => {
