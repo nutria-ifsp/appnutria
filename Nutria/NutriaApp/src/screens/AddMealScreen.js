@@ -62,6 +62,8 @@ export default function AddMealScreen({ navigation, route }) {
   const [processing, setProcessing] = useState(false);
   // "Fiz esta receita": a refeição já sai ligada à receita (route.params.recipeLink)
   const recipeLink = route.params?.recipeLink ?? null;
+  // Aberto por um lembrete de refeição: o tipo já vem escolhido
+  const mealType = route.params?.mealType ?? null;
   const [postType,   setPostType]   = useState('meal');   // Refeição | Receita: segue para a tela de legenda
 
   // Reveal circular saindo do canto superior esquerdo (origem do botão +)
@@ -89,13 +91,13 @@ export default function AddMealScreen({ navigation, route }) {
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.4 });
       const cropped = await cropSquareAndCompress(photo.uri, photo.width, photo.height);
-      navigation.navigate('AddCaption', { photoUris: [cropped], postType, recipeLink });
+      navigation.navigate('AddCaption', { photoUris: [cropped], postType, recipeLink, mealType });
     } catch (err) {
       Alert.alert('Erro', 'Não foi possível capturar a foto.');
     } finally {
       setProcessing(false);
     }
-  }, [processing, navigation, postType, recipeLink]);
+  }, [processing, navigation, postType, recipeLink, mealType]);
 
   // ── Galeria (até MAX_POST_PHOTOS fotos) → compressão → tela de legenda ────
   // Seleção múltipla não permite recorte (allowsEditing) — o PostCard já
@@ -115,14 +117,14 @@ export default function AddMealScreen({ navigation, route }) {
         const compressed = await Promise.all(
           result.assets.slice(0, MAX_POST_PHOTOS).map(a => compressImage(a.uri))
         );
-        navigation.navigate('AddCaption', { photoUris: compressed, postType, recipeLink });
+        navigation.navigate('AddCaption', { photoUris: compressed, postType, recipeLink, mealType });
       } catch {
         Alert.alert('Erro', 'Não foi possível processar a imagem.');
       } finally {
         setProcessing(false);
       }
     }
-  }, [navigation, postType, recipeLink]);
+  }, [navigation, postType, recipeLink, mealType]);
 
   // ── Sem permissão ─────────────────────────────────────────────────────────
   if (!permission?.granted) {
