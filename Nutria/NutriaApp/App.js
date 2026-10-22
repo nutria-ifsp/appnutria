@@ -16,6 +16,8 @@ import { navigationRef } from './src/navigation/navigationRef';
 import { usePushNotifications } from './src/hooks/usePushNotifications';
 import { useMealReminders } from './src/hooks/useMealReminders';
 import { useTimezoneSync } from './src/hooks/useTimezoneSync';
+import TermsGateScreen from './src/screens/TermsGateScreen';
+import { TERMS_VERSION } from './src/utils/terms';
 
 import Onboarding1Screen  from './src/screens/Onboarding1Screen';
 import Onboarding2Screen  from './src/screens/Onboarding2Screen';
@@ -108,7 +110,9 @@ function AppNavigator() {
 
   const isLoggedIn        = !!session;
   const hasCompletedSetup = isLoggedIn && profile?.calorie_target > 0;
-  const needsOnboarding   = isLoggedIn && !hasCompletedSetup;
+  // Aceite dos Termos (LGPD): quem já tem conta aceita na próxima abertura e sempre que a versão muda
+  const needsTerms        = isLoggedIn && !!profile && profile.terms_version !== TERMS_VERSION;
+  const needsOnboarding   = isLoggedIn && !hasCompletedSetup && !needsTerms;
 
   const navTheme = {
     dark: isDark,
@@ -138,6 +142,11 @@ function AppNavigator() {
           </>
         )}
 
+        {needsTerms && (
+          // ── Aceite dos Termos de Uso e da Política de Privacidade ──────
+          <Stack.Screen name="TermsGate" component={TermsGateScreen} />
+        )}
+
         {needsOnboarding && (
           // ── Grupo 2: Logado, onboarding pendente (apenas novos usuários) ─
           <>
@@ -149,7 +158,7 @@ function AppNavigator() {
           </>
         )}
 
-        {hasCompletedSetup && (
+        {hasCompletedSetup && !needsTerms && (
           // ── Grupo 3: Usuário completo → Feed direto ────────────────────
           <Stack.Screen name="MainApp" component={MainAppScreen} />
         )}

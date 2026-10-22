@@ -265,3 +265,15 @@ Configurações > Excluir conta abre um fluxo em duas etapas: a pessoa vê o que
 
 1. Implante as Edge Functions `delete-account` (pode ficar com **Verify JWT ligado**, pois quem chama é uma pessoa logada) e `cleanup-post-images` (**Verify JWT desligado**, chamada pelo banco).
 2. Rode `migrations/0024_delete_account.sql` no SQL Editor.
+
+## LGPD: aceite dos termos e exportação de dados
+
+- **Aceite:** o cadastro tem o checkbox obrigatório "Li e aceito os Termos de Uso e a Política de Privacidade" (link para o PDF). A versão e a data do aceite ficam em `profiles.terms_version` e `terms_accepted_at` (a data é do servidor, pela função `accept_terms`). Quem já tem conta vê a tela de aceite na próxima abertura, e de novo sempre que `TERMS_VERSION` (em `src/utils/terms.js`) mudar: **ao atualizar o PDF, aumente a versão**. O documento é o PDF em `TERMS_URL`; o texto deve ser revisado por quem responde juridicamente pelo projeto e citar os serviços de terceiros (Supabase, Expo e, quando houver, analytics e relatório de erros).
+- **Privacidade e dados** (Configurações): quais dados são guardados, serviços de terceiros, direitos, exportação, contato de privacidade e atalho para excluir a conta. O contato (`PRIVACY_CONTACT_EMAIL` em `src/utils/terms.js`) é provisório: troque pelo e-mail real.
+- **Exportar meus dados:** a Edge Function `export-my-data` junta (com a service role, sempre filtrando pelo id de quem pediu) perfil, dados de saúde, posts, comentários, curtidas, reações, salvos, seguidores e seguindo (só nomes de usuário), grupos e mensagens, metas, ofensiva, notificações, despensa, análises de refeição e denúncias feitas. O app grava o JSON num arquivo e abre o compartilhamento do celular. As fotos vão como links.
+- **Analytics:** o app ainda não usa; quando a issue de analytics existir, o interruptor entra em "Privacidade e dados".
+
+1. Implante a Edge Function `export-my-data` (pode ficar com **Verify JWT ligado**).
+2. Rode `migrations/0025_lgpd_terms.sql` no SQL Editor.
+
+**Rode a migration antes** de abrir o app novo: sem a função `accept_terms`, a pessoa não consegue aceitar e fica na tela de aceite.

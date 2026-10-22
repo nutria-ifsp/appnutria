@@ -203,7 +203,7 @@ export default function SettingsScreen({ navigation }) {
         </View>
 
         {/* ── Privacidade ───────────────────────────────────────────── */}
-        <SectionLabel label="PRIVACIDADE" />
+        <SectionLabel label="PRIVACIDADE E DADOS" />
         <View style={styles.card}>
           <SettingsSwitchRow
             icon="eye-off-outline"
@@ -218,6 +218,11 @@ export default function SettingsScreen({ navigation }) {
             hint="Os outros não veem os números de curtidas e comentários dos seus posts, nem os seus seguidores."
             value={!!profile?.hide_my_counts}
             onValueChange={(v) => updateProfile({ hide_my_counts: v })}
+          />
+          <SettingsRow
+            icon="shield-checkmark-outline"
+            label="Privacidade e dados"
+            onPress={() => navigation.navigate('PrivacyData')}
             isLast
           />
         </View>
