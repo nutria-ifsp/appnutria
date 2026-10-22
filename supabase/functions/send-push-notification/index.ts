@@ -73,6 +73,9 @@ Deno.serve(async (req) => {
     const messages = [];
     let saved = 0;
     for (const job of jobs) {
+      // Bloqueio (em qualquer sentido): nem aviso, nem notificação
+      if (await isBlocked(job.recipientId, job.notification.actorId)) continue;
+
       const recipient = await getRecipient(job.recipientId, job.prefKey);
       if (!recipient) continue;
 
@@ -104,6 +107,17 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: String(err) }), { status: 500 });
   }
 });
+
+// Existe bloqueio entre as duas pessoas (migration 0027)?
+async function isBlocked(a: string, b: string): Promise<boolean> {
+  if (!a || !b || a === b) return false;
+  const { data } = await supabase
+    .from("blocks")
+    .select("blocker_id")
+    .or(`and(blocker_id.eq.${a},blocked_id.eq.${b}),and(blocker_id.eq.${b},blocked_id.eq.${a})`)
+    .limit(1);
+  return !!data && data.length > 0;
+}
 
 // ── Busca token + preferência do destinatário ──────────────────────────────────
 // Retorna null se o perfil não existe ou se o tipo está desligado nas preferências.

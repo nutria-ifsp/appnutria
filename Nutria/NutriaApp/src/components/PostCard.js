@@ -18,6 +18,7 @@ import { FONTS } from '../theme';
 import { useTheme } from '../context/ThemeContext';
 import { useSavedPosts } from '../context/SavedPostsContext';
 import { supabase } from '../../supabase';
+import { blockUser, blockConfirmText } from '../utils/blocks';
 import { getPostShareUrl } from '../utils/shareLinks';
 import { getPostImages } from '../utils/postImages';
 import { useNavigation } from '@react-navigation/native';
@@ -404,6 +405,7 @@ export default function PostCard({
   const pendingCommentLikes = useRef(new Set());
   const [loadingComments, setLoadingComments] = useState(false);
   const [menuVisible,     setMenuVisible]     = useState(false);
+  const [blockedLocal,    setBlockedLocal]    = useState(false);   // autor bloqueado: o post some da lista
   const [menuPos,         setMenuPos]         = useState({ top: 0, right: 0 });
   const [showHeart,       setShowHeart]       = useState(false);
   const [lottieKey,       setLottieKey]       = useState(0);
@@ -456,7 +458,7 @@ export default function PostCard({
   useEffect(() => { setEditedMealType(undefined); }, [post.meal_type]);
 
   // Todos os usos do PostCard ocupam a largura inteira da tela.
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const images = useMemo(() => getPostImages(post), [post.image_url, post.image_urls]);
   const isCarousel = images.length > 1;
 
@@ -706,6 +708,23 @@ export default function PostCard({
     }
   }, [post.id, editSubmitting]);
 
+  // ── Bloquear o autor (silencioso: ele não é avisado) ───────────────────────
+  const handleBlockAuthor = useCallback(() => {
+    setMenuVisible(false);
+    Alert.alert(`Bloquear @${author?.username ?? 'usuário'}?`, blockConfirmText, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Bloquear',
+        style: 'destructive',
+        onPress: async () => {
+          const { ok } = await blockUser(authorId);
+          if (ok) setBlockedLocal(true);
+          else Alert.alert('Não foi possível bloquear', 'Tente novamente em instantes.');
+        },
+      },
+    ]);
+  }, [author?.username, authorId]);
+
   // ── Denunciar post ────────────────────────────────────────────────────────
   const handleOpenReport = useCallback(() => {
     setMenuVisible(false);
@@ -913,6 +932,8 @@ export default function PostCard({
     </View>
   );
 
+  if (blockedLocal) return null;
+
   return (
     <View ref={rootRef} collapsable={false} style={[styles.card, isZooming && styles.cardZooming]}>
 
@@ -977,7 +998,11 @@ export default function PostCard({
               ref={menuBtnRef}
               onPress={() => {
                 menuBtnRef.current?.measure((fx, fy, w, h, px, py) => {
-                  setMenuPos({ top: py + h + 4, right: 12 });
+                  // O menu tem até 2 opções (~120px); a barra de navegação ocupa o rodapé: sem espaço, abre para cima
+                  const MENU_HEIGHT = 120;
+                  const NAV_BAR = 110;
+                  const below = py + h + 4;
+                  setMenuPos({ top: below + MENU_HEIGHT > screenHeight - NAV_BAR ? Math.max(8, py - MENU_HEIGHT - 4) : below, right: 12 });
                   setMenuVisible(true);
                 });
               }}
@@ -1008,10 +1033,16 @@ export default function PostCard({
                       </TouchableOpacity>
                     </>
                   ) : (
-                    <TouchableOpacity style={styles.postMenuItem} onPress={handleOpenReport}>
-                      <Ionicons name="flag-outline" size={16} color={colors.textStrong} />
-                      <Text style={[styles.postMenuItemText, { color: colors.textStrong }]}>Denunciar post</Text>
-                    </TouchableOpacity>
+                    <>
+                      <TouchableOpacity style={styles.postMenuItem} onPress={handleOpenReport}>
+                        <Ionicons name="flag-outline" size={16} color={colors.textStrong} />
+                        <Text style={[styles.postMenuItemText, { color: colors.textStrong }]}>Denunciar post</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.postMenuItem} onPress={handleBlockAuthor}>
+                        <Ionicons name="ban-outline" size={16} color={colors.danger} />
+                        <Text style={styles.postMenuItemText}>Bloquear @{author?.username ?? 'usuário'}</Text>
+                      </TouchableOpacity>
+                    </>
                   )}
                 </View>
               </Pressable>

@@ -9,7 +9,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, Image, TouchableOpacity, StyleSheet,
-  ScrollView, ActivityIndicator, Dimensions, FlatList,
+  ScrollView, ActivityIndicator, Dimensions, FlatList, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +20,7 @@ import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility
 import { useNoNumbers } from '../../hooks/useNoNumbers';
 import DietBadges from '../../components/DietBadges';
 import CheerModal from '../../components/CheerModal';
+import { blockUser, blockConfirmText } from '../../utils/blocks';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { FONTS, SPACING, RADIUS } from '../../theme';
@@ -31,7 +32,7 @@ const GRID_ITEM_SIZE = Math.floor((SCREEN_WIDTH - GRID_GAP * 2) / 3);
 
 // ── Componentes auxiliares (fora da função principal — regra permanente) ───────
 
-function HeaderBar({ onBack, username }) {
+function HeaderBar({ onBack, username, onMenu }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
@@ -40,7 +41,9 @@ function HeaderBar({ onBack, username }) {
         <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
       </TouchableOpacity>
       <Text style={styles.headerTitle}>@{username}</Text>
-      <View style={{ width: 24 }} />
+      <TouchableOpacity onPress={onMenu} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel="Mais opções">
+        <Ionicons name="ellipsis-horizontal" size={22} color={colors.textStrong} />
+      </TouchableOpacity>
     </View>
   );
 }
@@ -86,6 +89,29 @@ export default function PublicProfileScreen({ route, navigation }) {
   const [loadingProfile,setLoadingProfile] = useState(true);
   const [followLoading, setFollowLoading]  = useState(false);
   const [cheerOpen,     setCheerOpen]      = useState(false);   // "Torcer": incentivo rápido
+
+  // ── Menu do perfil: bloquear (silencioso: a pessoa não é avisada) ────────────
+  const handleMenu = () => {
+    Alert.alert(`@${targetProfile?.username ?? ''}`, undefined, [
+      {
+        text: 'Bloquear',
+        style: 'destructive',
+        onPress: () => Alert.alert(`Bloquear @${targetProfile?.username ?? 'usuário'}?`, blockConfirmText, [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Bloquear',
+            style: 'destructive',
+            onPress: async () => {
+              const { ok } = await blockUser(targetId);
+              if (ok) navigation.goBack();
+              else Alert.alert('Não foi possível bloquear', 'Tente novamente em instantes.');
+            },
+          },
+        ]),
+      },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  };
 
   // ── Redireciona se for o próprio usuário ──────────────────────────────────
   useEffect(() => {
@@ -180,6 +206,7 @@ export default function PublicProfileScreen({ route, navigation }) {
       <HeaderBar
         onBack={() => navigation.goBack()}
         username={targetProfile.username}
+        onMenu={handleMenu}
       />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
