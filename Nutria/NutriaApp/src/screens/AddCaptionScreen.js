@@ -16,35 +16,25 @@ import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
+import { startOfWeek } from '../utils/foodGroups';
+import { buildGoalProgress, DEFAULT_GOAL } from '../utils/weeklyGoals';
 import { MAX_POST_PHOTOS } from '../utils/postImages';
-import { applyMention } from '../utils/mentions';
+import { applySuggestion } from '../utils/mentions';
+import { suggestMealType, getMealType } from '../utils/mealTypes';
 import MentionSuggestions, { useMentionSuggestions } from '../components/MentionSuggestions';
+import MealTypeChips from '../components/MealTypeChips';
+import FoodGroupChips from '../components/FoodGroupChips';
+import DietChips from '../components/DietChips';
+import CollapsibleSection, { markedLabel } from '../components/CollapsibleSection';
+import PostTypeSwitch from '../components/PostTypeSwitch';
+import RecipeLinkField from '../components/RecipeLinkField';
+import RecipeFields from '../components/RecipeFields';
+import { emptyRecipeDraft, validateRecipeDraft, recipePayload } from '../utils/postTypes';
+import { uriToBytes } from '../utils/uploads';
+import { rescheduleMealReminders } from '../utils/mealReminders';
 import { FONTS, SPACING } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
-
-// Upload via XHR+FileReader (único método confiável no Hermes)
-function uriToBytes(uri) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.onload = () => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64 = reader.result.split(',')[1];
-        const binary = atob(base64);
-        const arr = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) arr[i] = binary.charCodeAt(i);
-        resolve(arr);
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(xhr.response);
-    };
-    xhr.onerror = reject;
-    xhr.open('GET', uri);
-    xhr.responseType = 'blob';
-    xhr.send();
-  });
-}
 
 // ── StreakChip — raio + "Ofensiva" ───────────────────────────────────────────
 function StreakChip({ streak }) {
@@ -63,7 +53,7 @@ function StreakChip({ streak }) {
 }
 
 export default function AddCaptionScreen({ route, navigation }) {
-  const { photoUris: initialUris, photoUri } = route.params;
+  const { photoUris: initialUris, photoUri, postType: initialPostType, recipeLink: initialRecipeLink, mealType: initialMealType } = route.params;
   const { session, profile } = useUser();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -73,7 +63,18 @@ export default function AddCaptionScreen({ route, navigation }) {
   const [caption,    setCaption]    = useState('');
   const [publishing, setPublishing] = useState(false);
   const [progress,   setProgress]   = useState('');
-  const mentionUsers = useMentionSuggestions(caption);
+  // Tipo de refeição: opcional, já vem sugerido pelo horário (tocar de novo limpa)
+  const [mealType, setMealType] = useState(() => initialMealType ?? suggestMealType());
+  // Grupos alimentares do prato: opcional, vários podem ser marcados
+  const [foodGroups, setFoodGroups] = useState([]);
+  const [diets, setDiets] = useState([]);   // dietas que a refeição atende (declarado pela pessoa)
+  // Tipo do post: refeição (padrão) ou receita (título, ingredientes e modo de preparo)
+  const [postType, setPostType] = useState(initialPostType === 'recipe' ? 'recipe' : 'meal');
+  const [recipeDraft, setRecipeDraft] = useState(emptyRecipeDraft);
+  const isRecipePost = postType === 'recipe';
+  // Refeição feita com uma receita (opcional): { id, title, author }
+  const [recipeLink, setRecipeLink] = useState(initialRecipeLink ?? null);
+  const suggestions = useMentionSuggestions(caption);
 
   const addPhotos = useCallback((uris) => {
     setPhotos(prev => [...prev, ...uris.filter(u => !prev.includes(u))].slice(0, MAX_POST_PHOTOS));
@@ -111,6 +112,10 @@ export default function AddCaptionScreen({ route, navigation }) {
 
   const handlePublish = useCallback(async () => {
     if (publishing || photos.length === 0) return;
+    if (isRecipePost) {
+      const problem = validateRecipeDraft(recipeDraft);
+      if (problem) { Alert.alert('Receita incompleta', problem); return; }
+    }
     setPublishing(true);
     const uploadedPaths = [];
     try {
@@ -126,6 +131,16 @@ export default function AddCaptionScreen({ route, navigation }) {
         urls.push(supabase.storage.from('posts').getPublicUrl(filePath).data.publicUrl);
       }
 
+      // Posts da semana, para mostrar o progresso da meta depois (nunca bloqueia a publicação)
+      let weekPosts = [];
+      if (!isRecipePost) {
+        try {
+          const { data } = await supabase.from('posts').select('created_at, food_groups, meal_type, post_type')
+            .eq('user_id', userId).gte('created_at', startOfWeek().toISOString());
+          weekPosts = data ?? [];
+        } catch { /* sem o modal, só isso */ }
+      }
+
       // image_url = capa (grids, denúncias); image_urls só em posts com 2+ fotos,
       // assim posts de uma foto seguem funcionando mesmo sem a migration 0003.
       // O banco atualiza o streak automaticamente via trigger no INSERT.
@@ -134,10 +149,20 @@ export default function AddCaptionScreen({ route, navigation }) {
         image_url: urls[0],
         ...(urls.length > 1 ? { image_urls: urls } : {}),
         caption: caption.trim() || null,
+        post_type: postType,
+        // refeição: tipo e grupos (vazio vira nulo); receita: os dados da receita
+        ...(isRecipePost
+          ? { recipe: recipePayload(recipeDraft), meal_type: null, food_groups: null }
+          : { meal_type: mealType, food_groups: foodGroups.length ? foodGroups : null }),
+        diets: diets.length ? diets : null,
+        ...(!isRecipePost && recipeLink?.id ? { recipe_post_id: recipeLink.id } : {}),
       });
       if (insertErr) throw insertErr;
+      rescheduleMealReminders(userId);   // a refeição de hoje já foi registrada
 
-      navigation.navigate('TabsRoot', { refresh: Date.now() });
+      // Receitas não entram na meta semanal
+      const goalProgress = isRecipePost ? null : buildGoalProgress(profile?.weekly_goal ?? DEFAULT_GOAL, weekPosts, { food_groups: foodGroups, meal_type: mealType });
+      navigation.navigate('TabsRoot', { refresh: Date.now(), ...(goalProgress ? { goalProgress } : {}) });
     } catch (err) {
       // Não deixa fotos órfãs no Storage se o post não chegou a ser criado
       if (uploadedPaths.length > 0) {
@@ -148,7 +173,7 @@ export default function AddCaptionScreen({ route, navigation }) {
       setPublishing(false);
       setProgress('');
     }
-  }, [photos, caption, publishing, userId, navigation]);
+  }, [photos, caption, mealType, foodGroups, diets, postType, recipeDraft, recipeLink, isRecipePost, publishing, userId, navigation, profile?.weekly_goal]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -177,6 +202,8 @@ export default function AddCaptionScreen({ route, navigation }) {
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <PostTypeSwitch value={postType} onChange={setPostType} disabled={publishing} />
+
           {/* Fotos do post — a primeira é a capa */}
           <ScrollView
             horizontal
@@ -212,17 +239,41 @@ export default function AddCaptionScreen({ route, navigation }) {
           </ScrollView>
           <Text style={styles.photoCount}>{photos.length}/{MAX_POST_PHOTOS} fotos</Text>
 
+          {isRecipePost ? (
+            <RecipeFields value={recipeDraft} onChange={setRecipeDraft} disabled={publishing} style={{ marginBottom: 4 }} />
+          ) : (
+            <>
+              <CollapsibleSection title="Tipo de refeição" summary={getMealType(mealType)?.label} style={{ marginTop: SPACING.md }}>
+                <MealTypeChips value={mealType} onChange={setMealType} disabled={publishing} />
+              </CollapsibleSection>
+
+              <CollapsibleSection title="O que tem no seu prato? (opcional)" summary={markedLabel(foodGroups.length)}>
+                <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={publishing} />
+              </CollapsibleSection>
+            </>
+          )}
+
+          {!isRecipePost && (
+            <CollapsibleSection title="Feita com uma receita? (opcional)" summary={recipeLink?.title} defaultOpen={!!recipeLink}>
+              <RecipeLinkField value={recipeLink} onChange={setRecipeLink} disabled={publishing} />
+            </CollapsibleSection>
+          )}
+
+          <CollapsibleSection title={isRecipePost ? 'Esta receita atende a... (opcional)' : 'Esta refeição atende a... (opcional)'} summary={markedLabel(diets.length)} style={isRecipePost ? { marginTop: SPACING.md } : undefined}>
+            <DietChips value={diets} onChange={setDiets} suggested={profile?.diets} disabled={publishing} />
+            {profile?.diets?.length > 0 && <Text style={styles.photoCount}>Contorno colorido: dietas do seu perfil. Você marca o que a refeição realmente atende.</Text>}
+          </CollapsibleSection>
+
           <TextInput
             style={styles.captionInput}
             value={caption}
             onChangeText={setCaption}
-            placeholder="Escreva uma legenda..."
+            placeholder={isRecipePost ? 'Conte algo sobre a receita... (opcional)' : 'Escreva uma legenda...'}
             placeholderTextColor={colors.textSubtitle}
             multiline
             maxLength={300}
-            autoFocus
           />
-          <MentionSuggestions users={mentionUsers} onSelect={(u) => setCaption(prev => applyMention(prev, u))} />
+          <MentionSuggestions items={suggestions} onSelect={(item) => setCaption(prev => applySuggestion(prev, item))} />
 
           <View style={styles.divider} />
 
@@ -230,7 +281,9 @@ export default function AddCaptionScreen({ route, navigation }) {
           <StreakChip streak={profile?.streak} />
 
           <Text style={styles.hint}>
-            Sua refeição será compartilhada no feed e alimentará sua ofensiva diária.
+            {isRecipePost
+              ? 'Sua receita será compartilhada no feed.'
+              : 'Sua refeição será compartilhada no feed e alimentará sua ofensiva diária.'}
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -254,6 +307,7 @@ const makeStyles = (colors) => StyleSheet.create({
   removeBtn:   { position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.background },
   addTile:     { width: 90, height: 90, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.textSubtitle, alignItems: 'center', justifyContent: 'center' },
   photoCount:  { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 8 },
+  sectionLabel:{ fontFamily: FONTS.medium, fontSize: 13, color: colors.textStrong, marginTop: SPACING.md, marginBottom: 6 },
 
   captionInput:{ fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, minHeight: 90, textAlignVertical: 'top', paddingTop: 4, marginTop: SPACING.md },
 

@@ -17,13 +17,17 @@ import { supabase } from '../../supabase';
 import { navigateFromNotification } from '../navigation/navigationRef';
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    // Lembrete de refeição com o app aberto não faz sentido: a pessoa já está aqui
+    const quiet = notification.request.content.data?.type === 'meal_reminder';
+    return {
+      shouldShowAlert: !quiet,
+      shouldShowBanner: !quiet,
+      shouldShowList: !quiet,
+      shouldPlaySound: !quiet,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 async function registerForPushToken() {
@@ -71,7 +75,12 @@ async function handleNotificationTap(data) {
 
   switch (data.type) {
     case 'post':
-      navigateFromNotification('MainApp', { screen: 'PostDetail', params: { postId: data.postId } });
+      // commentId (comentário, resposta, menção e curtida em comentário): abre os
+      // comentários do post e rola até ele
+      navigateFromNotification('MainApp', {
+        screen: 'PostDetail',
+        params: { postId: data.postId, commentId: data.commentId },
+      });
       break;
     case 'profile':
       navigateFromNotification('MainApp', { screen: 'PublicProfile', params: { userId: data.userId } });
@@ -85,6 +94,18 @@ async function handleNotificationTap(data) {
       navigateFromNotification('MainApp', { screen: 'GroupChat', params: { group: group ?? { id: data.groupId } } });
       break;
     }
+    case 'goals':
+      navigateFromNotification('MainApp', { screen: 'Goals' });
+      break;
+    case 'streak_milestone':
+      navigateFromNotification('MainApp', {
+        screen: 'TabsRoot',
+        params: { switchTab: 'profile', switchNonce: Date.now(), profileSection: 'progress', profileNonce: Date.now() },
+      });
+      break;
+    case 'meal_reminder':
+      navigateFromNotification('MainApp', { screen: 'AddMeal', params: { mealType: data.mealType } });
+      break;
     case 'streak':
     default:
       navigateFromNotification('MainApp', { screen: 'TabsRoot' });

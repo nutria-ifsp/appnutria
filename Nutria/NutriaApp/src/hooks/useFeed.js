@@ -6,10 +6,22 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { supabase } from '../../supabase';
+import { fetchPostComments, insertComment } from '../utils/comments';
+import { likeOptimistic, reactOptimistic, withUserState } from '../utils/reactions';
 
 const PAGE_SIZE = 10;
 
-export function useFeed(currentUserId) {
+// scope: 'all' (Feed, todos os posts) ou 'following' (só quem a pessoa segue, mais os posts dela)
+export function useFeed(currentUserId, scope = 'all') {
+  const following = scope === 'following';
+  // Quem a pessoa segue (+ ela mesma): carregado ao abrir a aba Seguindo e reaproveitado na paginação
+  const followIdsRef = useRef(null);
+  const loadFollowIds = useCallback(async () => {
+    const { data } = await supabase.from('follows').select('following_id').eq('follower_id', currentUserId);
+    const ids = [currentUserId, ...(data ?? []).map(r => r.following_id)];
+    followIdsRef.current = ids;
+    return ids;
+  }, [currentUserId]);
   const [posts,       setPosts]       = useState([]);
   const [loading,     setLoading]     = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -41,14 +53,16 @@ export function useFeed(currentUserId) {
     setPage(0);
     setHasMore(true);
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('posts')
         .select(`
-          id, image_url, image_urls, caption, likes_count, created_at,
-          profiles ( id, username, avatar_url, streak )
+          id, image_url, image_urls, meal_type, food_groups, diets, post_type, recipe, recipe_post_id, recipe_removed, caption, likes_count, reactions, created_at,
+          profiles ( id, username, avatar_url, streak, hide_my_counts )
         `)
         .order('created_at', { ascending: false })
         .range(0, PAGE_SIZE - 1);
+      if (following) query = query.in('user_id', await loadFollowIds());
+      const { data, error } = await query;
 
       if (error) throw error;
 
@@ -62,7 +76,7 @@ export function useFeed(currentUserId) {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [currentUserId]);
+  }, [currentUserId, following, loadFollowIds]);
 
   // ── Realtime: novos posts aparecem no topo / posts excluídos somem ─────────
   useEffect(() => {
@@ -76,10 +90,12 @@ export function useFeed(currentUserId) {
       .on('postgres_changes', {
         event: 'INSERT', schema: 'public', table: 'posts',
       }, async (payload) => {
+        // Na aba Seguindo, só entram posts de quem a pessoa segue
+        if (following && !(followIdsRef.current ?? []).includes(payload.new.user_id)) return;
         // Busca o post completo com profile e streak
         const { data } = await supabase
           .from('posts')
-          .select('id, image_url, image_urls, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak )')
+          .select('id, image_url, image_urls, meal_type, food_groups, diets, post_type, recipe, recipe_post_id, recipe_removed, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
           .eq('id', payload.new.id)
           .single();
         if (!data) return;
@@ -101,7 +117,7 @@ export function useFeed(currentUserId) {
 
     feedPostsChannel.current = channel;
     return () => supabase.removeChannel(channel);
-  }, [currentUserId]);
+  }, [currentUserId, following]);
 
   // ── Carrega mais posts (scroll infinito) ──────────────────────────────────
   const fetchMore = useCallback(async () => {
@@ -109,14 +125,16 @@ export function useFeed(currentUserId) {
     setLoadingMore(true);
     try {
       const from = page * PAGE_SIZE;
-      const { data, error } = await supabase
+      let query = supabase
         .from('posts')
         .select(`
-          id, image_url, image_urls, caption, likes_count, created_at,
-          profiles ( id, username, avatar_url, streak )
+          id, image_url, image_urls, meal_type, food_groups, diets, post_type, recipe, recipe_post_id, recipe_removed, caption, likes_count, reactions, created_at,
+          profiles ( id, username, avatar_url, streak, hide_my_counts )
         `)
         .order('created_at', { ascending: false })
         .range(from, from + PAGE_SIZE - 1);
+      if (following) query = query.in('user_id', followIdsRef.current ?? await loadFollowIds());
+      const { data, error } = await query;
 
       if (error) throw error;
 
@@ -137,36 +155,23 @@ export function useFeed(currentUserId) {
     } finally {
       setLoadingMore(false);
     }
-  }, [page, loadingMore, hasMore, currentUserId]);
+  }, [page, loadingMore, hasMore, currentUserId, following, loadFollowIds]);
 
   // ── Like / Unlike com atualização otimista ────────────────────────────────
-  const toggleLike = useCallback(async (postId) => {
+  const updatePost = useCallback((postId, fn) => {
+    setPosts(list => list.map(p => (p.id === postId ? fn(p) : p)));
+  }, []);
+
+  const toggleLike = useCallback((postId) => {
     const post = posts.find(p => p.id === postId);
-    if (!post) return;
+    if (post) likeOptimistic(post, currentUserId, fn => updatePost(postId, fn));
+  }, [posts, currentUserId, updatePost]);
 
-    const wasLiked = post.userLiked;
-    const newCount = wasLiked ? post.likes_count - 1 : post.likes_count + 1;
-
-    setPosts(prev => prev.map(p =>
-      p.id === postId ? { ...p, userLiked: !wasLiked, likes_count: newCount } : p
-    ));
-
-    try {
-      if (wasLiked) {
-        await supabase.from('likes').delete()
-          .eq('post_id', postId).eq('user_id', currentUserId);
-        await supabase.rpc('decrement_likes', { post_id: postId });
-      } else {
-        await supabase.from('likes').insert({ post_id: postId, user_id: currentUserId });
-        await supabase.rpc('increment_likes', { post_id: postId });
-      }
-    } catch (err) {
-      console.warn('useFeed.toggleLike:', err.message);
-      setPosts(prev => prev.map(p =>
-        p.id === postId ? { ...p, userLiked: wasLiked, likes_count: post.likes_count } : p
-      ));
-    }
-  }, [posts, currentUserId]);
+  // Reação com significado (💪 😋 🌱), separada da curtida
+  const react = useCallback((postId, picked) => {
+    const post = posts.find(p => p.id === postId);
+    if (post) reactOptimistic(post, picked, currentUserId, fn => updatePost(postId, fn));
+  }, [posts, currentUserId, updatePost]);
 
   // ── BUG 2 CORRIGIDO: Comentários com Supabase Realtime ────────────────────
   //
@@ -186,16 +191,7 @@ export function useFeed(currentUserId) {
   //   O canal é nomeado `comments:${postId}` e fica na ref realtimeChannels
   //   para evitar múltiplas subscrições no mesmo post.
 
-  const fetchComments = useCallback(async (postId) => {
-    const { data, error } = await supabase
-      .from('comments')
-      .select('id, content, created_at, profiles ( username, avatar_url )')
-      .eq('post_id', postId)
-      .order('created_at', { ascending: true });
-
-    if (error) { console.warn('useFeed.fetchComments:', error.message); return []; }
-    return data ?? [];
-  }, []);
+  const fetchComments = useCallback((postId) => fetchPostComments(postId), []);
 
   const subscribeToComments = useCallback((postId, onNewComment) => {
     const channelKey = `comments:${postId}`;
@@ -218,13 +214,14 @@ export function useFeed(currentUserId) {
           // Buscamos o perfil do autor separadamente para ter username/avatar.
           const { data: profileData } = await supabase
             .from('profiles')
-            .select('username, avatar_url')
+            .select('id, username, avatar_url, hide_my_counts')
             .eq('id', payload.new.user_id)
             .single();
 
+          // payload.new já traz parent_id e reply_to_user_id (respostas)
           const enriched = {
             ...payload.new,
-            profiles: profileData ?? { username: 'usuário', avatar_url: null },
+            profiles: profileData ?? { id: payload.new.user_id, username: 'usuário', avatar_url: null },
           };
 
           // Só notifica se o comentário for de outro usuário
@@ -248,16 +245,11 @@ export function useFeed(currentUserId) {
     }
   }, []);
 
-  const addComment = useCallback(async (postId, content) => {
-    const { data, error } = await supabase
-      .from('comments')
-      .insert({ post_id: postId, user_id: currentUserId, content: content.trim() })
-      .select('id, content, created_at, profiles ( username, avatar_url )')
-      .single();
-
-    if (error) { console.warn('useFeed.addComment:', error.message); return null; }
-    return data;
-  }, [currentUserId]);
+  // reply: { parentId, replyToUserId } quando for uma resposta a outro comentário
+  const addComment = useCallback(
+    (postId, content, reply) => insertComment({ postId, userId: currentUserId, content, reply }),
+    [currentUserId]
+  );
 
   // ── Adiciona novo post ao topo sem duplicar no próximo refresh ────────────
   const prependPost = useCallback((newPost) => {
@@ -272,6 +264,7 @@ export function useFeed(currentUserId) {
     posts, setPosts, loading, loadingMore, hasMore,
     fetchPosts, fetchMore,
     toggleLike,
+    react,
     fetchComments,
     subscribeToComments,
     unsubscribeFromComments,
@@ -314,15 +307,5 @@ async function enrichWithCorrectedStreaks(posts) {
 
 // ── Helper: anota userLiked em cada post ──────────────────────────────────────
 async function enrichWithUserLikes(posts, userId) {
-  if (!userId || posts.length === 0) return posts.map(p => ({ ...p, userLiked: false }));
-
-  const ids = posts.map(p => p.id);
-  const { data } = await supabase
-    .from('likes')
-    .select('post_id')
-    .eq('user_id', userId)
-    .in('post_id', ids);
-
-  const likedSet = new Set((data ?? []).map(l => l.post_id));
-  return posts.map(p => ({ ...p, userLiked: likedSet.has(p.id) }));
+  return withUserState(posts, userId);
 }

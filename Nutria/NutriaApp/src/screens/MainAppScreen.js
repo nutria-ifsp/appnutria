@@ -6,7 +6,7 @@
 // não no FeedTab. Isso evita toda a cadeia de props e garante
 // que o botão + funcione independente de qual aba está ativa.
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useWindowDimensions, PanResponder } from 'react-native';
 import {
   View, Text, TouchableOpacity, StyleSheet, Platform,
@@ -16,6 +16,15 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
+import GoalProgressModal from '../components/GoalProgressModal';
+import GoalsScreen from './GoalsScreen';
+import MealRemindersScreen from './MealRemindersScreen';
+import DeleteAccountScreen from './DeleteAccountScreen';
+import PrivacyDataScreen from './PrivacyDataScreen';
+import NotificationSettingsScreen from './NotificationSettingsScreen';
+import BlockedUsersScreen from './BlockedUsersScreen';
+import DietProfileScreen from './DietProfileScreen';
+import GoalToast from '../components/GoalToast';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -39,6 +48,7 @@ import ResetPasswordScreen  from './ResetPasswordScreen';
 import ReportsCenterScreen  from './ReportsCenterScreen';
 import SettingsScreen       from './SettingsScreen';
 import NotificationsScreen  from './NotificationsScreen';
+import FilteredPostsScreen  from './FilteredPostsScreen';
 import { useUser }         from '../context/UserContext';
 import { useTheme }        from '../context/ThemeContext';
 import { useNotifications } from '../context/NotificationsContext';
@@ -226,7 +236,7 @@ function NewPostSheet({ visible, onClose, onPublished }) {
       const { data: newPost, error: insertErr } = await supabase
         .from('posts')
         .insert({ user_id: userId, image_url: urlData.publicUrl, caption: caption.trim() || null, likes_count: 0 })
-        .select(`id, image_url, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak )`)
+        .select(`id, image_url, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )`)
         .single();
       if (insertErr) throw insertErr;
 
@@ -362,7 +372,16 @@ function TabsRoot({ route }) {
 
   useEffect(() => {
     if (route.params?.switchTab) goToTab(route.params.switchTab);
-  }, [route.params?.switchTab]);
+  }, [route.params?.switchTab, route.params?.switchNonce]);
+
+  // Progresso da meta da semana logo depois de publicar (vem do AddCaptionScreen)
+  const [goalModal, setGoalModal] = useState(null);
+  useEffect(() => {
+    const gp = route.params?.goalProgress;
+    if (!gp) return;
+    setGoalModal(gp);
+    navigation.setParams({ goalProgress: undefined });
+  }, [route.params?.goalProgress, navigation]);
 
   // ── Clique na navbar: troca de conteúdo instantânea + animação só da bubble
   const goToTab = (tabKey) => {
@@ -376,18 +395,45 @@ function TabsRoot({ route }) {
       return;
     }
 
-    setActiveTab(tabKey);
     // Marca como programático para o onScroll ignorar durante a troca
     isProgrammatic.current = true;
-    // Conteúdo troca SEM animação de slide
+    // 1º) o conteúdo troca NA HORA (sem animação de slide). A ordem de rolar tem que sair
+    //     antes de qualquer atualização de estado: o setActiveTab abaixo dispara um render
+    //     e, em celulares mais lentos, a fila do JS demorava a entregar a rolagem ao
+    //     nativo — a tela só mudava quando a bolha terminava de chegar.
     scrollRef.current?.scrollTo({ x: idx * SCREEN_WIDTH, animated: false });
-    // Navbar anima suavemente até o índice alvo
+    // 2º) a bolha da navbar anima até a aba (animação nativa, independe do JS)
     Animated.timing(navPosition, {
       toValue: idx,
       duration: 280,
       useNativeDriver: true,
     }).start(() => { isProgrammatic.current = false; });
+    // 3º) por último, o estado React (ícone preenchido da aba ativa)
+    setActiveTab(tabKey);
   };
+
+  // goToTab estável para as abas: as telas recebem sempre a mesma função, então a troca de
+  // aba não as re-renderiza (a ref guarda a versão mais recente, com activeTab atual).
+  const goToTabRef = useRef(goToTab);
+  goToTabRef.current = goToTab;
+  const goToTabStable = useCallback((tabKey) => goToTabRef.current(tabKey), []);
+
+  // As quatro páginas ficam memorizadas: mudar activeTab re-renderiza só a navbar, não o
+  // Feed, os Grupos, as Sugestões e o Perfil (o render pesado deles atrasava a troca).
+  const pages = useMemo(() => [
+    <View key="feed" style={{ width: SCREEN_WIDTH, flex: 1 }}>
+      <FeedTab navigation={navigation} feedRef={feedRef} />
+    </View>,
+    <View key="groups" style={{ width: SCREEN_WIDTH, flex: 1 }}>
+      <GroupsTab navigation={navigation} groupsRef={groupsRef} goToTab={goToTabStable} />
+    </View>,
+    <View key="suggestions" style={{ width: SCREEN_WIDTH, flex: 1 }}>
+      <SuggestionsTab />
+    </View>,
+    <View key="profile" style={{ width: SCREEN_WIDTH, flex: 1 }}>
+      <ProfileTab navigation={navigation} />
+    </View>,
+  ], [SCREEN_WIDTH, navigation, goToTabStable]);
 
   const handlePublished = (newPost) => {
     goToTab('feed');
@@ -437,6 +483,11 @@ function TabsRoot({ route }) {
   return (
     <View style={[styles.safeArea, { paddingTop: insets.top }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+      <GoalProgressModal
+        data={goalModal}
+        onClose={() => setGoalModal(null)}
+        onSeeAchievement={() => { setGoalModal(null); navigation.navigate('Goals'); }}
+      />
       <View style={styles.container}>
 
         {/* Header superior: + | logo | busca */}
@@ -462,18 +513,7 @@ function TabsRoot({ route }) {
               keyboardShouldPersistTaps="handled"
               style={{ flex: 1 }}
             >
-              <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-                <FeedTab navigation={navigation} feedRef={feedRef} />
-              </View>
-              <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-                <GroupsTab navigation={navigation} groupsRef={groupsRef} goToTab={goToTab} />
-              </View>
-              <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-                <SuggestionsTab />
-              </View>
-              <View style={{ width: SCREEN_WIDTH, flex: 1 }}>
-                <ProfileTab navigation={navigation} />
-              </View>
+              {pages}
             </ScrollView>
           </View>
         </View>
@@ -494,6 +534,7 @@ function TabsRoot({ route }) {
 // ── MainAppScreen ─────────────────────────────────────────────────────────────
 export default function MainAppScreen() {
   return (
+    <View style={{ flex: 1 }}>
     <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       <Stack.Screen name="TabsRoot"      component={TabsRoot} />
       <Stack.Screen name="PublicProfile" component={PublicProfileScreen} />
@@ -509,6 +550,14 @@ export default function MainAppScreen() {
       <Stack.Screen name="ReportsCenter"   component={ReportsCenterScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Settings"        component={SettingsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Notifications"   component={NotificationsScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="Goals"           component={GoalsScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="BlockedUsers"      component={BlockedUsersScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="PrivacyData"      component={PrivacyDataScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="DeleteAccount"    component={DeleteAccountScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="MealReminders"   component={MealRemindersScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="DietProfile"     component={DietProfileScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="FilteredPosts"   component={FilteredPostsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ForgotPassword"  component={ForgotPasswordScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="ResetPassword"   component={ResetPasswordScreen}  options={{ animation: 'slide_from_right' }} />
       <Stack.Screen
@@ -522,6 +571,9 @@ export default function MainAppScreen() {
         }}
       />
     </Stack.Navigator>
+    {/* Aviso discreto do avanço da meta "Incentivar", por cima de qualquer tela */}
+    <GoalToast />
+    </View>
   );
 }
 

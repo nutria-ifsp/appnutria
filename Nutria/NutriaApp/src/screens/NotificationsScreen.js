@@ -17,6 +17,8 @@ import { useTheme } from '../context/ThemeContext';
 import { useNotifications } from '../context/NotificationsContext';
 import { supabase } from '../../supabase';
 import { FONTS, SPACING } from '../theme';
+import { getReaction } from '../utils/reactions';
+import { getGoalType } from '../utils/weeklyGoals';
 
 const DEFAULT_AVATAR = require('../../assets/images/avatar-default.png');
 
@@ -27,10 +29,20 @@ const alertUnavailable = () =>
 function describe(n) {
   switch (n.type) {
     case 'like':          return 'curtiu seu post';
+    case 'recipe_made':   return 'fez sua receita';
+    case 'reaction': {
+      // content guarda o tipo da reação
+      const r = getReaction(n.content);
+      return r ? `reagiu com ${r.emoji} ao seu post` : 'reagiu ao seu post';
+    }
     case 'comment_like':  return 'curtiu seu comentário';
     case 'comment':       return 'comentou no seu post';
+    case 'reply':         return 'respondeu seu comentário';
     case 'mention':       return n.comment_id ? 'mencionou você em um comentário' : 'mencionou você em um post';
     case 'follow':        return 'começou a seguir você';
+    case 'goal_completed': return getGoalType(n.content).doneText;   // content = qual meta fechou
+    case 'cheer':         return 'mandou uma torcida pra você';   // content = texto da torcida
+    case 'streak_milestone': return `Você chegou a ${n.content} dias de ofensiva! 🔥`;   // content = dias do marco
     case 'group_message': return `enviou uma mensagem em ${n.group?.name ?? 'um grupo'}`;
     default:              return 'interagiu com você';
   }
@@ -41,7 +53,12 @@ function badgeFor(type, colors) {
   switch (type) {
     case 'like':
     case 'comment_like':  return { name: 'heart',        color: colors.danger };
+    case 'reaction':      return { name: 'happy',        color: colors.primary };
+    case 'recipe_made':   return { name: 'book',         color: colors.primary };
+    case 'cheer':         return { name: 'heart',        color: colors.primary };
+    case 'streak_milestone': return { name: 'flame',     color: colors.primary };
     case 'comment':       return { name: 'chatbubble',   color: colors.primary };
+    case 'reply':         return { name: 'arrow-undo',   color: colors.primary };
     case 'mention':       return { name: 'at',           color: colors.primary };
     case 'follow':        return { name: 'person-add',   color: colors.secondary };
     case 'group_message': return { name: 'people',       color: colors.primary };
@@ -66,6 +83,7 @@ const NotificationRow = React.memo(function NotificationRow({ item, onPress, onD
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const badge = badgeFor(item.type, colors);
+  const isGoal = item.type === 'goal_completed';
 
   return (
     <TouchableOpacity
@@ -73,19 +91,29 @@ const NotificationRow = React.memo(function NotificationRow({ item, onPress, onD
       onPress={() => onPress(item)}
       activeOpacity={0.7}
     >
-      <View style={styles.avatarWrap}>
-        <Image
-          source={item.actor?.avatar_url ? { uri: item.actor.avatar_url } : DEFAULT_AVATAR}
-          style={styles.avatar}
-        />
-        <View style={styles.typeBadge}>
-          <Ionicons name={badge.name} size={11} color={badge.color} />
+      {isGoal ? (
+        <View style={[styles.avatar, styles.goalIcon]}>
+          <Ionicons name="trophy" size={22} color="#FFFFFF" />
         </View>
-      </View>
+      ) : (
+        <View style={styles.avatarWrap}>
+          <Image
+            source={item.actor?.avatar_url ? { uri: item.actor.avatar_url } : DEFAULT_AVATAR}
+            style={styles.avatar}
+          />
+          <View style={styles.typeBadge}>
+            <Ionicons name={badge.name} size={11} color={badge.color} />
+          </View>
+        </View>
+      )}
 
       <View style={styles.body}>
         <Text style={styles.text} numberOfLines={2}>
-          <Text style={styles.username}>@{item.actor?.username ?? 'alguém'}</Text>
+          {isGoal ? (
+            <Text style={styles.username}>Meta da semana concluída!</Text>
+          ) : (
+            <Text style={styles.username}>@{item.actor?.username ?? 'alguém'}</Text>
+          )}
           {' '}{describe(item)}
         </Text>
         {showsSnippet(item) && (
@@ -154,7 +182,17 @@ export default function NotificationsScreen({ navigation }) {
   const handlePress = useCallback(async (n) => {
     markRead(n.id);
 
-    if (n.type === 'follow') {
+    if (n.type === 'goal_completed') {
+      navigation.navigate('Goals');
+      return;
+    }
+
+    if (n.type === 'streak_milestone') {
+      navigation.navigate('TabsRoot', { switchTab: 'profile', switchNonce: Date.now(), profileSection: 'progress', profileNonce: Date.now() });
+      return;
+    }
+
+    if (n.type === 'follow' || n.type === 'cheer') {
       if (n.actor?.id) navigation.navigate('PublicProfile', { userId: n.actor.id });
       else alertUnavailable();
       return;
@@ -170,7 +208,9 @@ export default function NotificationsScreen({ navigation }) {
     // like / comment_like / comment / mention → post (pode ter sido excluído)
     if (n.post_id == null) { alertUnavailable(); return; }
     const { data: post } = await supabase.from('posts').select('id').eq('id', n.post_id).maybeSingle();
-    if (post) navigation.navigate('PostDetail', { postId: n.post_id });
+    // Com comment_id (comentário, resposta, menção ou curtida em comentário), o post
+    // abre com os comentários abertos e rola até ele. push: sempre uma tela nova.
+    if (post) navigation.push('PostDetail', { postId: n.post_id, commentId: n.comment_id ?? undefined });
     else alertUnavailable();
   }, [markRead, navigation]);
 
@@ -251,6 +291,7 @@ const makeStyles = (colors) => StyleSheet.create({
   row:           { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACING.md, paddingVertical: 12 },
   rowUnread:     { backgroundColor: colors.primary + '14' },
   avatarWrap:    { width: 46, height: 46 },
+  goalIcon:      { alignItems: 'center', justifyContent: 'center', backgroundColor: '#379A51' },
   avatar:        { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.lightGray },
   typeBadge:     { position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
   body:          { flex: 1 },

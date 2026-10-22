@@ -9,13 +9,18 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, Image, TouchableOpacity, StyleSheet,
-  ScrollView, ActivityIndicator, Dimensions, FlatList,
+  ScrollView, ActivityIndicator, Dimensions, FlatList, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useFollows } from '../../hooks/useFollows';
+import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility';
+import { useNoNumbers } from '../../hooks/useNoNumbers';
+import DietBadges from '../../components/DietBadges';
+import CheerModal from '../../components/CheerModal';
+import { blockUser, blockConfirmText } from '../../utils/blocks';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { FONTS, SPACING, RADIUS } from '../../theme';
@@ -27,7 +32,7 @@ const GRID_ITEM_SIZE = Math.floor((SCREEN_WIDTH - GRID_GAP * 2) / 3);
 
 // ── Componentes auxiliares (fora da função principal — regra permanente) ───────
 
-function HeaderBar({ onBack, username }) {
+function HeaderBar({ onBack, username, onMenu }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
@@ -36,7 +41,9 @@ function HeaderBar({ onBack, username }) {
         <Ionicons name="arrow-back" size={24} color={colors.textStrong} />
       </TouchableOpacity>
       <Text style={styles.headerTitle}>@{username}</Text>
-      <View style={{ width: 24 }} />
+      <TouchableOpacity onPress={onMenu} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel="Mais opções">
+        <Ionicons name="ellipsis-horizontal" size={22} color={colors.textStrong} />
+      </TouchableOpacity>
     </View>
   );
 }
@@ -66,6 +73,8 @@ function PostGridItem({ post, onPress }) {
 export default function PublicProfileScreen({ route, navigation }) {
   const { userId: targetId } = route.params;
   const { session } = useUser();
+  const { isHidden } = useCountVisibility();
+  const noNumbers = useNoNumbers();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const gridStyles = useMemo(() => makeGridStyles(colors), [colors]);
@@ -79,6 +88,30 @@ export default function PublicProfileScreen({ route, navigation }) {
   const [isFollowing,   setIsFollowing]    = useState(false);
   const [loadingProfile,setLoadingProfile] = useState(true);
   const [followLoading, setFollowLoading]  = useState(false);
+  const [cheerOpen,     setCheerOpen]      = useState(false);   // "Torcer": incentivo rápido
+
+  // ── Menu do perfil: bloquear (silencioso: a pessoa não é avisada) ────────────
+  const handleMenu = () => {
+    Alert.alert(`@${targetProfile?.username ?? ''}`, undefined, [
+      {
+        text: 'Bloquear',
+        style: 'destructive',
+        onPress: () => Alert.alert(`Bloquear @${targetProfile?.username ?? 'usuário'}?`, blockConfirmText, [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Bloquear',
+            style: 'destructive',
+            onPress: async () => {
+              const { ok } = await blockUser(targetId);
+              if (ok) navigation.goBack();
+              else Alert.alert('Não foi possível bloquear', 'Tente novamente em instantes.');
+            },
+          },
+        ]),
+      },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  };
 
   // ── Redireciona se for o próprio usuário ──────────────────────────────────
   useEffect(() => {
@@ -99,7 +132,7 @@ export default function PublicProfileScreen({ route, navigation }) {
   const loadProfile = async () => {
     const { data } = await supabase
       .from('profiles')
-      .select('id, username, avatar_url, goal, streak, calorie_target, last_streak_update, full_name')
+      .select('id, username, avatar_url, goal, streak, calorie_target, last_streak_update, full_name, hide_my_counts, diets')
       .eq('id', targetId)
       .single();
 
@@ -173,6 +206,7 @@ export default function PublicProfileScreen({ route, navigation }) {
       <HeaderBar
         onBack={() => navigation.goBack()}
         username={targetProfile.username}
+        onMenu={handleMenu}
       />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
@@ -187,7 +221,7 @@ export default function PublicProfileScreen({ route, navigation }) {
           <View style={styles.statsRow}>
             <StatColumn count={posts.length} label="Posts" />
             <StatColumn
-              count={followCounts.followers}
+              count={isHidden(targetProfile) ? HIDDEN_COUNT : followCounts.followers}
               label="Seguidores"
               onPress={() => navigation.navigate('FollowList', {
                 userId: targetId,
@@ -196,7 +230,7 @@ export default function PublicProfileScreen({ route, navigation }) {
               })}
             />
             <StatColumn
-              count={followCounts.following}
+              count={isHidden(targetProfile) ? HIDDEN_COUNT : followCounts.following}
               label="Seguindo"
               onPress={() => navigation.navigate('FollowList', {
                 userId: targetId,
@@ -213,8 +247,9 @@ export default function PublicProfileScreen({ route, navigation }) {
             <Text style={styles.fullName}>{targetProfile.full_name}</Text>
           ) : null}
           <Text style={styles.username}>@{targetProfile.username}</Text>
+          <DietBadges diets={targetProfile.diets} profile style={{ marginTop: 6 }} />
           {targetProfile.streak > 0 && (
-            <Text style={styles.streak}>🔥 {targetProfile.streak} dias em sequência</Text>
+            <Text style={styles.streak}>🔥 {noNumbers ? 'Em sequência' : `${targetProfile.streak} dias em sequência`}</Text>
           )}
           {targetProfile.goal && (
             <Text style={styles.goal}>
@@ -238,6 +273,12 @@ export default function PublicProfileScreen({ route, navigation }) {
                 </Text>
             }
           </TouchableOpacity>
+          {isFollowing && (
+            <TouchableOpacity style={styles.cheerBtn} onPress={() => setCheerOpen(true)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Torcer por esta pessoa">
+              <Ionicons name="heart-outline" size={16} color={colors.primary} />
+              <Text style={styles.cheerBtnText}>Torcer</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* ── Grid de posts ─────────────────────────────────────────── */}
@@ -257,6 +298,12 @@ export default function PublicProfileScreen({ route, navigation }) {
         />
 
       </ScrollView>
+
+      <CheerModal
+        recipient={cheerOpen && targetProfile ? { id: targetId, username: targetProfile.username } : null}
+        senderId={currentUserId}
+        onClose={() => setCheerOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -282,8 +329,10 @@ const makeStyles = (colors) => StyleSheet.create({
   streak:             { fontFamily: FONTS.medium, fontSize: 13, color: colors.primary, marginTop: 2 },
   goal:               { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginTop: 2 },
 
-  followBtnContainer: { paddingHorizontal: SPACING.md, marginBottom: SPACING.md },
-  followBtn:          { backgroundColor: colors.primary, paddingVertical: 9, borderRadius: RADIUS.sm, alignItems: 'center' },
+  followBtnContainer: { flexDirection: 'row', gap: 8, paddingHorizontal: SPACING.md, marginBottom: SPACING.md },
+  cheerBtn:           { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 9, paddingHorizontal: 16, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: colors.primary },
+  cheerBtnText:       { fontFamily: FONTS.bold, fontSize: 14, color: colors.primary },
+  followBtn:          { flex: 1, backgroundColor: colors.primary, paddingVertical: 9, borderRadius: RADIUS.sm, alignItems: 'center' },
   followBtnActive:    { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.lightGray },
   followBtnText:      { fontFamily: FONTS.bold, fontSize: 14, color: '#FFF' },
   followBtnTextActive:{ color: colors.textStrong },

@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
 import { MAX_POST_PHOTOS } from '../utils/postImages';
+import PostTypeSwitch from '../components/PostTypeSwitch';
 import { FONTS, SPACING, RADIUS } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
@@ -50,7 +51,7 @@ function StreakChip({ streak }) {
 }
 
 // ── AddMealScreen ─────────────────────────────────────────────────────────────
-export default function AddMealScreen({ navigation }) {
+export default function AddMealScreen({ navigation, route }) {
   const { session, profile } = useUser();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -59,6 +60,11 @@ export default function AddMealScreen({ navigation }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [facing,     setFacing]     = useState('back');
   const [processing, setProcessing] = useState(false);
+  // "Fiz esta receita": a refeição já sai ligada à receita (route.params.recipeLink)
+  const recipeLink = route.params?.recipeLink ?? null;
+  // Aberto por um lembrete de refeição: o tipo já vem escolhido
+  const mealType = route.params?.mealType ?? null;
+  const [postType,   setPostType]   = useState('meal');   // Refeição | Receita: segue para a tela de legenda
 
   // Reveal circular saindo do canto superior esquerdo (origem do botão +)
   const revealAnim = useRef(new Animated.Value(0)).current;
@@ -85,13 +91,13 @@ export default function AddMealScreen({ navigation }) {
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.4 });
       const cropped = await cropSquareAndCompress(photo.uri, photo.width, photo.height);
-      navigation.navigate('AddCaption', { photoUris: [cropped] });
+      navigation.navigate('AddCaption', { photoUris: [cropped], postType, recipeLink, mealType });
     } catch (err) {
       Alert.alert('Erro', 'Não foi possível capturar a foto.');
     } finally {
       setProcessing(false);
     }
-  }, [processing, navigation]);
+  }, [processing, navigation, postType, recipeLink, mealType]);
 
   // ── Galeria (até MAX_POST_PHOTOS fotos) → compressão → tela de legenda ────
   // Seleção múltipla não permite recorte (allowsEditing) — o PostCard já
@@ -111,14 +117,14 @@ export default function AddMealScreen({ navigation }) {
         const compressed = await Promise.all(
           result.assets.slice(0, MAX_POST_PHOTOS).map(a => compressImage(a.uri))
         );
-        navigation.navigate('AddCaption', { photoUris: compressed });
+        navigation.navigate('AddCaption', { photoUris: compressed, postType, recipeLink, mealType });
       } catch {
         Alert.alert('Erro', 'Não foi possível processar a imagem.');
       } finally {
         setProcessing(false);
       }
     }
-  }, [navigation]);
+  }, [navigation, postType, recipeLink, mealType]);
 
   // ── Sem permissão ─────────────────────────────────────────────────────────
   if (!permission?.granted) {
@@ -181,6 +187,7 @@ export default function AddMealScreen({ navigation }) {
 
         {/* Controles inferiores */}
         <SafeAreaView style={styles.overlayBottom} edges={['bottom']}>
+          <PostTypeSwitch value={postType} onChange={setPostType} onCamera disabled={processing} />
           <View style={styles.controlsRow}>
             {/* Galeria */}
             <TouchableOpacity style={styles.sideBtn} onPress={handleGallery}>

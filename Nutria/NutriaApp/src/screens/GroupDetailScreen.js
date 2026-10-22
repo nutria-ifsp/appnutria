@@ -9,10 +9,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import CheerModal from '../components/CheerModal';
 import { useUser } from '../context/UserContext';
+import { useNoNumbers } from '../hooks/useNoNumbers';
 import { supabase } from '../../supabase';
 import PostCard from '../components/PostCard';
+import { fetchPostComments, insertComment } from '../utils/comments';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
+import { likeOptimistic, reactOptimistic, withUserState } from '../utils/reactions';
 
 const DEFAULT_GROUP     = require('../../assets/images/avatar-default.png');
 const DEFAULT_AVATAR    = require('../../assets/images/avatar-default.png');
@@ -66,8 +70,9 @@ function SegmentedControl({ active, onChange }) {
 }
 
 // ── RankingItem ───────────────────────────────────────────────────────────────
-function RankingItem({ item, position, isCurrentUser }) {
+function RankingItem({ item, position, isCurrentUser, onCheer }) {
   const streak     = item.profiles?.streak ?? 0;
+  const noNumbers  = useNoNumbers();
   const isTop3     = position <= 3;
   const medalColors = ['#FFD700', '#C0C0C0', '#CD7F32'];
 
@@ -103,14 +108,22 @@ function RankingItem({ item, position, isCurrentUser }) {
           : null}
       </View>
 
+      {!isCurrentUser && onCheer && (
+        <TouchableOpacity onPress={() => onCheer(item)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel={`Torcer por ${item.profiles?.username ?? 'esta pessoa'}`}>
+          <Ionicons name="heart-outline" size={22} color={COLORS.primary} />
+        </TouchableOpacity>
+      )}
+
       <View style={rankStyles.streakWrap}>
         <Image
           source={streak > 0 ? STREAK_BADGE : STREAK_BADGE_GRAY}
           style={rankStyles.streakImg}
         />
-        <Text style={[rankStyles.streakNum, streak === 0 && rankStyles.streakNumGray]}>
-          {streak}
-        </Text>
+        {!noNumbers && (
+          <Text style={[rankStyles.streakNum, streak === 0 && rankStyles.streakNumGray]}>
+            {streak}
+          </Text>
+        )}
       </View>
     </View>
   );
@@ -192,6 +205,10 @@ export default function GroupDetailScreen({ route, navigation }) {
   const [rankSearch,     setRankSearch]     = useState('');
   const [showAll,        setShowAll]        = useState(false);
   const [transferModal,  setTransferModal]  = useState(false);
+  const [cheerTarget,    setCheerTarget]    = useState(null);   // { id, username }: "Torcer" por um membro
+  const handleCheer = useCallback((member) => {
+    setCheerTarget({ id: member.user_id, username: member.profiles?.username ?? '' });
+  }, []);
 
   useEffect(() => {
     fetchMembership();
@@ -247,16 +264,13 @@ export default function GroupDetailScreen({ route, navigation }) {
 
     const { data } = await supabase
       .from('posts')
-      .select('id, image_url, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak )')
+      .select('id, image_url, image_urls, meal_type, food_groups, diets, post_type, recipe, recipe_post_id, recipe_removed, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
       .in('user_id', memberIds)
       .order('created_at', { ascending: false })
       .limit(30);
 
     const postIds = (data ?? []).map(p => p.id);
-    const { data: likes } = await supabase
-      .from('likes').select('post_id').eq('user_id', userId).in('post_id', postIds);
-    const likedSet = new Set((likes ?? []).map(l => l.post_id));
-    setPosts((data ?? []).map(p => ({ ...p, userLiked: likedSet.has(p.id) })));
+    setPosts(await withUserState(data ?? [], userId));
     setLoadFeed(false);
   }, [group.id, userId]);
 
@@ -294,38 +308,27 @@ export default function GroupDetailScreen({ route, navigation }) {
   }, [members, userEntry, showAll, rankSearch, userId]);
 
   // ── Like otimista ─────────────────────────────────────────────────────────
-  const handleLike = useCallback(async (postId) => {
-    setPosts(prev => prev.map(p => {
-      if (p.id !== postId) return p;
-      const wasLiked = p.userLiked;
-      return { ...p, userLiked: !wasLiked, likes_count: wasLiked ? p.likes_count - 1 : p.likes_count + 1 };
-    }));
-    const post = posts.find(p => p.id === postId);
-    if (post?.userLiked) {
-      await supabase.from('likes').delete().eq('post_id', postId).eq('user_id', userId);
-      await supabase.rpc('decrement_likes', { post_id: postId });
-    } else {
-      await supabase.from('likes').insert({ post_id: postId, user_id: userId });
-      await supabase.rpc('increment_likes', { post_id: postId });
-    }
-  }, [posts, userId]);
-
-  const fetchComments = useCallback(async (postId) => {
-    const { data } = await supabase
-      .from('comments')
-      .select('id, content, created_at, profiles ( id, username, avatar_url )')
-      .eq('post_id', postId).order('created_at', { ascending: true });
-    return data ?? [];
+  const updatePost = useCallback((postId, fn) => {
+    setPosts(list => list.map(p => (p.id === postId ? fn(p) : p)));
   }, []);
 
-  const addComment = useCallback(async (postId, content) => {
-    const { data } = await supabase
-      .from('comments')
-      .insert({ post_id: postId, user_id: userId, content: content.trim() })
-      .select('id, content, created_at, profiles ( id, username, avatar_url )')
-      .single();
-    return data;
-  }, [userId]);
+  const handleLike = useCallback((postId) => {
+    const post = posts.find(p => p.id === postId);
+    if (post) likeOptimistic(post, userId, fn => updatePost(postId, fn));
+  }, [posts, userId, updatePost]);
+
+  // Reação com significado (💪 😋 🌱), separada da curtida
+  const handleReact = useCallback((postId, picked) => {
+    const post = posts.find(p => p.id === postId);
+    if (post) reactOptimistic(post, picked, userId, fn => updatePost(postId, fn));
+  }, [posts, userId, updatePost]);
+
+  const fetchComments = useCallback((postId) => fetchPostComments(postId), []);
+
+  const addComment = useCallback(
+    (postId, content, reply) => insertComment({ postId, userId, content, reply }),
+    [userId]
+  );
 
   // ── Entrar no grupo ───────────────────────────────────────────────────────
   const handleJoin = async () => {
@@ -450,13 +453,14 @@ export default function GroupDetailScreen({ route, navigation }) {
       post={item}
       currentUserId={userId}
       onLike={handleLike}
+      onReact={handleReact}
       onAddComment={addComment}
       onFetchComments={fetchComments}
       flatListRef={flatListRef}
       postIndex={index}
       onProfilePress={handleProfilePress}
     />
-  ), [userId, handleLike, addComment, fetchComments, handleProfilePress]);
+  ), [userId, handleLike, handleReact, addComment, fetchComments, handleProfilePress]);
 
   // ── Ranking view ──────────────────────────────────────────────────────────
   const renderRanking = () => {
@@ -491,6 +495,7 @@ export default function GroupDetailScreen({ route, navigation }) {
                 item={item}
                 position={realPosition}
                 isCurrentUser={item.user_id === userId}
+                onCheer={membership === 'approved' ? handleCheer : undefined}
               />
             );
           }}
@@ -594,6 +599,7 @@ export default function GroupDetailScreen({ route, navigation }) {
       }
 
       {/* Modal de transferência de admin */}
+      <CheerModal recipient={cheerTarget} senderId={userId} onClose={() => setCheerTarget(null)} />
       <TransferAdminModal
         visible={transferModal}
         members={members}

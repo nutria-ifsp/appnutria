@@ -96,10 +96,14 @@ export default function WelcomeScreen({ navigation, route }) {
         {/* HTML: <button class="btn btn-primary" id="welcomeStartBtn">Começar</button> */}
         <TouchableOpacity
           style={[styles.btn, styles.btnPrimary]}
-          onPress={() => navigation.navigate('ProfilePic', {
-            calorieTarget: route.params?.calorieTarget,
-            tdee: route.params?.tdee,
-            goal: route.params?.goal,
+          onPress={() => navigation.navigate('DietProfile', {
+            onboarding: true,
+            // etapa opcional do perfil alimentar; depois segue para a foto com os mesmos dados
+            next: {
+              calorieTarget: route.params?.calorieTarget,
+              tdee: route.params?.tdee,
+              goal: route.params?.goal,
+            },
           })}
           activeOpacity={0.8}
         >

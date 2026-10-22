@@ -2,7 +2,7 @@
 //
 // ⚠️  REGRA PERMANENTE — nenhum componente auxiliar declarado dentro desta função.
 
-import React, { useEffect, useRef, useImperativeHandle, useCallback, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useImperativeHandle, useCallback, useMemo } from 'react';
 import {
   View, Text, FlatList, StyleSheet, ActivityIndicator,
   KeyboardAvoidingView, Platform, Image, TouchableOpacity, PanResponder,
@@ -15,6 +15,8 @@ import { useTheme } from '../../context/ThemeContext';
 import { useFeed } from '../../hooks/useFeed';
 import PostCard from '../../components/PostCard';
 import StreakLostPopup from '../../components/StreakLostPopup';
+import StreakMilestonePopup from '../../components/StreakMilestonePopup';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FONTS, SPACING } from '../../theme';
 
 // ── Componentes auxiliares — FORA do FeedTab (regra permanente) ───────────────
@@ -44,11 +46,51 @@ function EmptyFeed() {
   );
 }
 
+function EmptyFollowingFeed() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  return (
+    <View style={styles.emptyContainer}>
+      <Text style={styles.emptyEmoji}>👥</Text>
+      <Text style={styles.emptyTitle}>Nada por aqui ainda</Text>
+      <Text style={styles.emptySubtitle}>
+        Siga pessoas para ver os posts delas nesta aba. Você acha gente nova na busca.
+      </Text>
+    </View>
+  );
+}
+
+// Abas "Feed | Seguindo" no topo do feed
+function FeedScopeTabs({ value, onChange }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const tabs = [{ key: 'all', label: 'Feed' }, { key: 'following', label: 'Seguindo' }];
+  return (
+    <View style={styles.scopeTabs}>
+      {tabs.map((t) => {
+        const active = value === t.key;
+        return (
+          <TouchableOpacity
+            key={t.key}
+            style={[styles.scopeTab, active && styles.scopeTabActive]}
+            onPress={() => onChange(t.key)}
+            activeOpacity={0.8}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+          >
+            <Text style={[styles.scopeText, active && styles.scopeTextActive]}>{t.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
 // ── FeedPostCard — wrapper que repassa onProfilePress ─────────────────────────
 function FeedPostCard({
   post, index, flatListRef,
   currentUserId, currentUserAvatar,
-  onLike, onAddComment, onFetchComments,
+  onLike, onReact, onAddComment, onFetchComments,
   onSubscribeToComments, onUnsubscribeFromComments,
   onProfilePress, onDeletePost,
 }) {
@@ -58,6 +100,7 @@ function FeedPostCard({
       currentUserId={currentUserId}
       currentUserAvatar={currentUserAvatar}
       onLike={onLike}
+      onReact={onReact}
       onAddComment={onAddComment}
       onFetchComments={onFetchComments}
       onSubscribeToComments={onSubscribeToComments}
@@ -81,14 +124,26 @@ export default function FeedTab({ navigation, feedRef }) {
   navigationRef.current = navigation;
   const route = useRoute();
 
-  const { validateStreak, showStreakPopup, dismissStreakPopup } = useStreakValidation();
+  const { validateStreak, showStreakPopup, popupKind, freezesLeft, cheers, dismissStreakPopup, milestone, dismissMilestone } = useStreakValidation();
+
+  // Abas do feed: Feed (todos) ou Seguindo; a última escolha fica guardada
+  const [scope, setScope] = useState('all');
+  const scopeKey = `@nutria/feed-scope:${userId}`;
+  useEffect(() => {
+    if (!userId) return;
+    AsyncStorage.getItem(scopeKey).then((v) => { if (v === 'all' || v === 'following') setScope(v); }).catch(() => {});
+  }, [scopeKey, userId]);
+  const handleScope = useCallback((next) => {
+    setScope(next);
+    AsyncStorage.setItem(scopeKey, next).catch(() => {});
+  }, [scopeKey]);
 
   const {
     posts, setPosts, loading, loadingMore,
-    fetchPosts, fetchMore, toggleLike,
+    fetchPosts, fetchMore, toggleLike, react,
     fetchComments, addComment, prependPost,
     subscribeToComments, unsubscribeFromComments,
-  } = useFeed(userId);
+  } = useFeed(userId, scope);
 
   useImperativeHandle(feedRef, () => ({
     prependPost,
@@ -158,6 +213,7 @@ export default function FeedTab({ navigation, feedRef }) {
       currentUserId={userId}
       currentUserAvatar={profile?.avatar_url}
       onLike={toggleLike}
+      onReact={react}
       onAddComment={addComment}
       onFetchComments={fetchComments}
       onSubscribeToComments={subscribeToComments}
@@ -173,6 +229,8 @@ export default function FeedTab({ navigation, feedRef }) {
     <View style={styles.container} {...panResponder.panHandlers}>
 
       {/* ── Feed ────────────────────────────────────────────────────────── */}
+      <FeedScopeTabs value={scope} onChange={handleScope} />
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -192,7 +250,7 @@ export default function FeedTab({ navigation, feedRef }) {
             onEndReachedThreshold={0.4}
             onRefresh={fetchPosts}
             refreshing={loading}
-            ListEmptyComponent={EmptyFeed}
+            ListEmptyComponent={scope === 'following' ? EmptyFollowingFeed : EmptyFeed}
             ListFooterComponent={<ListFooter loadingMore={loadingMore} />}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -202,7 +260,8 @@ export default function FeedTab({ navigation, feedRef }) {
       </KeyboardAvoidingView>
 
       {/* Popup de streak perdida — fora da FlatList, dentro do View raiz */}
-      <StreakLostPopup visible={showStreakPopup} onDismiss={dismissStreakPopup} />
+      <StreakLostPopup visible={showStreakPopup} kind={popupKind} freezesLeft={freezesLeft} cheers={cheers} onDismiss={dismissStreakPopup} />
+      <StreakMilestonePopup milestone={milestone} onDismiss={dismissMilestone} />
 
     </View>
   );
@@ -210,6 +269,11 @@ export default function FeedTab({ navigation, feedRef }) {
 
 const makeStyles = (colors) => StyleSheet.create({
   container:       { flex: 1, backgroundColor: colors.background },
+  scopeTabs:       { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.lightGray, backgroundColor: colors.background },
+  scopeTab:        { flex: 1, alignItems: 'center', paddingVertical: 11, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  scopeTabActive:  { borderBottomColor: colors.primary },
+  scopeText:       { fontFamily: FONTS.medium, fontSize: 14, color: colors.textSubtitle },
+  scopeTextActive: { fontFamily: FONTS.bold, color: colors.textStrong },
   header:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lightGray, backgroundColor: colors.background },
   headerLogo:      { height: 32, width: 120 },
   centerLoader:    { flex: 1, justifyContent: 'center', alignItems: 'center' },

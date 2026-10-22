@@ -5,7 +5,7 @@
 // Exibe um post acessado pelo grid do perfil.
 // Usa PostCard diretamente — estilo 100% idêntico ao feed, sem duplicação.
 
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, StyleSheet,
   ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView,
@@ -18,7 +18,9 @@ import { useTheme } from '../../context/ThemeContext';
 import { useNavigation } from '@react-navigation/native';
 import { supabase } from '../../../supabase';
 import PostCard from '../../components/PostCard';
+import { fetchPostComments, insertComment } from '../../utils/comments';
 import { FONTS, SPACING } from '../../theme';
+import { likeOptimistic, reactOptimistic, withUserState } from '../../utils/reactions';
 
 function HeaderBar({ onBack }) {
   const { colors } = useTheme();
@@ -35,7 +37,8 @@ function HeaderBar({ onBack }) {
 }
 
 export default function PostDetailScreen({ route, navigation }) {
-  const { postId } = route.params;
+  const { postId, commentId: focusCommentId } = route.params;
+  const scrollRef = useRef(null);
   const { session, profile } = useUser();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -50,58 +53,41 @@ export default function PostDetailScreen({ route, navigation }) {
     setLoading(true);
     const { data } = await supabase
       .from('posts')
-      .select('id, image_url, image_urls, caption, likes_count, created_at, profiles ( id, username, avatar_url, streak )')
+      .select('id, image_url, image_urls, meal_type, food_groups, diets, post_type, recipe, recipe_post_id, recipe_removed, caption, likes_count, reactions, created_at, profiles ( id, username, avatar_url, streak, hide_my_counts )')
       .eq('id', postId)
       .single();
 
-    // Verifica se o usuário logado já curtiu
-    const { data: likeData } = await supabase
-      .from('likes')
-      .select('id')
-      .eq('post_id', postId)
-      .eq('user_id', currentUserId)
-      .maybeSingle();
-
-    if (data) setPost({ ...data, userLiked: !!likeData, likes_count: data.likes_count });
+    // Reação do usuário logado neste post (se houver)
+    const [withReaction] = data ? await withUserState([data], currentUserId) : [];
+    if (withReaction) setPost(withReaction);
     setLoading(false);
   };
 
   // ── Like otimista — atualiza o estado local do post ───────────────────────
-  const handleLike = useCallback(async (postId) => {
-    setPost(prev => {
-      if (!prev) return prev;
-      const wasLiked = prev.userLiked;
-      return { ...prev, userLiked: !wasLiked, likes_count: wasLiked ? prev.likes_count - 1 : prev.likes_count + 1 };
-    });
-    const wasLiked = post?.userLiked;
-    if (wasLiked) {
-      await supabase.from('likes').delete().eq('post_id', postId).eq('user_id', currentUserId);
-      await supabase.rpc('decrement_likes', { post_id: postId });
-    } else {
-      await supabase.from('likes').insert({ post_id: postId, user_id: currentUserId });
-      await supabase.rpc('increment_likes', { post_id: postId });
-    }
-  }, [post?.userLiked, currentUserId]);
+  const applyToPost = useCallback((fn) => setPost(p => (p ? fn(p) : p)), []);
+
+  const handleLike = useCallback(() => {
+    if (post) likeOptimistic(post, currentUserId, applyToPost);
+  }, [post, currentUserId, applyToPost]);
+
+  // Reação com significado (💪 😋 🌱), separada da curtida
+  const handleReact = useCallback((postId, picked) => {
+    if (post) reactOptimistic(post, picked, currentUserId, applyToPost);
+  }, [post, currentUserId, applyToPost]);
 
   // ── Busca comentários ─────────────────────────────────────────────────────
-  const fetchComments = useCallback(async (postId) => {
-    const { data } = await supabase
-      .from('comments')
-      .select('id, content, created_at, profiles ( id, username, avatar_url )')
-      .eq('post_id', postId)
-      .order('created_at', { ascending: true });
-    return data ?? [];
-  }, []);
+  const fetchComments = useCallback((postId) => fetchPostComments(postId), []);
 
-  // ── Adiciona comentário ───────────────────────────────────────────────────
-  const addComment = useCallback(async (postId, content) => {
-    const { data } = await supabase
-      .from('comments')
-      .insert({ post_id: postId, user_id: currentUserId, content: content.trim() })
-      .select('id, content, created_at, profiles ( id, username, avatar_url )')
-      .single();
-    return data;
-  }, [currentUserId]);
+  // ── Adiciona comentário (ou resposta, quando `reply` vem preenchido) ──────
+  const addComment = useCallback(
+    (postId, content, reply) => insertComment({ postId, userId: currentUserId, content, reply }),
+    [currentUserId]
+  );
+
+  // Vindo de uma notificação de comentário/resposta: rola até o comentário
+  const handleFocusCommentLayout = useCallback((y) => {
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true });
+  }, []);
 
   // ── Navega para o perfil correto (próprio ou público) ─────────────────────
   const handleProfilePress = useCallback((userId) => {
@@ -124,7 +110,20 @@ export default function PostDetailScreen({ route, navigation }) {
     );
   }
 
-  if (!post) return null;
+  // Post excluído (ou link antigo, notificação, item salvo): em vez de uma tela em
+  // branco sem saída, mostra o aviso com o botão de voltar.
+  if (!post) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+        <HeaderBar onBack={() => navigation.goBack()} />
+        <View style={styles.loader}>
+          <Ionicons name="image-outline" size={48} color={colors.textSubtitle} />
+          <Text style={styles.missingTitle}>Este post não está mais disponível</Text>
+          <Text style={styles.missingText}>Ele pode ter sido excluído pelo autor.</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
@@ -135,16 +134,20 @@ export default function PostDetailScreen({ route, navigation }) {
         <HeaderBar onBack={() => navigation.goBack()} />
 
         {/* ScrollView para o caso do post + comentários ser longo */}
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {/* Reutiliza exatamente o PostCard do feed — zero duplicação de estilo */}
           <PostCard
             post={post}
             currentUserId={currentUserId}
             currentUserAvatar={profile?.avatar_url}
             onLike={handleLike}
+            onReact={handleReact}
             onAddComment={addComment}
             onFetchComments={fetchComments}
             onProfilePress={handleProfilePress}
+            // Com commentId (notificação), abre os comentários e rola até ele
+            focusCommentId={focusCommentId}
+            onFocusCommentLayout={handleFocusCommentLayout}
             // flatListRef e postIndex não são necessários aqui (não há FlatList)
           />
         </ScrollView>
@@ -158,4 +161,6 @@ const makeStyles = (colors) => StyleSheet.create({
   loader:     { flex: 1, justifyContent: 'center', alignItems: 'center' },
   headerBar:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
   headerTitle:{ fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong },
+  missingTitle:{ fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong, marginTop: 12, textAlign: 'center' },
+  missingText: { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginTop: 4, textAlign: 'center' },
 });

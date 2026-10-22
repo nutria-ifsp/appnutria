@@ -12,11 +12,17 @@ import {
 } from 'react-native';
 import { FONTS } from '../theme';
 import { useTheme } from '../context/ThemeContext';
+import { useNoNumbers } from '../hooks/useNoNumbers';
+import { cheerText } from '../utils/cheers';
 
 const STREAK_BADGE_GRAY = require('../../assets/images/streak-badge-gray.png');
+const STREAK_BADGE = require('../../assets/images/streak-badge.png');
 
-export default function StreakLostPopup({ visible, onDismiss }) {
+// kind: 'lost' (sequência perdida) ou 'freeze' (um congelamento salvou a sequência)
+export default function StreakLostPopup({ visible, onDismiss, kind = 'lost', freezesLeft = 0, cheers = [] }) {
   const { colors } = useTheme();
+  const noNumbers = useNoNumbers();
+  const freeze = kind === 'freeze';
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const scaleAnim   = useRef(new Animated.Value(0.75)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
@@ -72,17 +78,30 @@ export default function StreakLostPopup({ visible, onDismiss }) {
 
             {/* Badge cinza grande e centralizado */}
             <View style={styles.badgeContainer}>
-              <Image source={STREAK_BADGE_GRAY} style={styles.badgeImg} resizeMode="contain" />
-              <Text style={styles.badgeZero}>0</Text>
+              <Image source={freeze ? STREAK_BADGE : STREAK_BADGE_GRAY} style={[styles.badgeImg, freeze && { opacity: 1 }]} resizeMode="contain" />
+              {freeze ? <Text style={styles.badgeSnow}>❄️</Text> : <Text style={styles.badgeZero}>0</Text>}
             </View>
 
-            <Text style={styles.title}>Sequência perdida</Text>
+            <Text style={styles.title}>{freeze ? 'Congelamento usado ❄️' : 'Sequência perdida'}</Text>
             <Text style={styles.message}>
-              Volte hoje para começar uma nova sequência!
+              {freeze
+                ? `Você ficou um dia sem postar, mas um congelamento protegeu a sua sequência.${noNumbers ? '' : ` Restam ${freezesLeft} ${freezesLeft === 1 ? 'congelamento' : 'congelamentos'}.`}`
+                : 'Volte hoje para começar uma nova sequência!'}
             </Text>
 
+            {!freeze && cheers.length > 0 && (
+              <View style={styles.cheerBox}>
+                <Text style={styles.cheerTitle}>Quem torceu por você 💚</Text>
+                {cheers.slice(0, 3).map(c => (
+                  <Text key={c.id} style={styles.cheerLine} numberOfLines={1}>
+                    @{c.sender?.username ?? 'alguém'}: {cheerText(c.message)}
+                  </Text>
+                ))}
+              </View>
+            )}
+
             <TouchableOpacity style={styles.btn} onPress={handleDismiss} activeOpacity={0.85}>
-              <Text style={styles.btnText}>Começar de novo hoje</Text>
+              <Text style={styles.btnText}>{freeze ? 'Continuar' : 'Começar de novo hoje'}</Text>
             </TouchableOpacity>
 
           </TouchableOpacity>
@@ -137,6 +156,11 @@ const makeStyles = (colors) => StyleSheet.create({
     marginTop: -5,
     marginLeft: 4,
   },
+
+  badgeSnow: { fontSize: 38, marginTop: -5 },
+  cheerBox:   { alignSelf: 'stretch', padding: 12, borderRadius: 14, backgroundColor: colors.lightGray, marginBottom: 20 },
+  cheerTitle: { fontFamily: FONTS.bold, fontSize: 13.5, color: colors.textStrong, marginBottom: 4 },
+  cheerLine:  { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 19, color: colors.textSubtitle },
 
   title: {
     fontFamily: FONTS.bold,

@@ -23,7 +23,8 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as WebBrowser from 'expo-web-browser';
+import TermsCheckbox from '../components/TermsCheckbox';
+import { acceptTerms } from '../utils/terms';
 import { useAuth } from '../hooks/useAuth';
 import { COLORS, FONTS, SPACING, RADIUS } from '../theme';
 
@@ -103,6 +104,9 @@ export default function RegisterScreen({ navigation }) {
   const [showPass, setShowPass]       = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
+  // Aceite obrigatório dos Termos de Uso e da Política de Privacidade
+  const [accepted, setAccepted]       = useState(false);
+  const [termsError, setTermsError]   = useState('');
 
   // Exibido quando o Supabase tem "Confirm email" ativado
   const [confirmationSent, setConfirmationSent] = useState(false);
@@ -131,18 +135,10 @@ export default function RegisterScreen({ navigation }) {
     return Object.values(errs).every(v => v === null);
   };
 
-  const openTerms = async () => {
-    try {
-      await WebBrowser.openBrowserAsync(
-        'https://egoceniricvxorzeqihu.supabase.co/storage/v1/object/public/public-assets/TC-PP%20NUTRIA.pdf'
-      );
-    } catch {
-      // silencioso — falha ao abrir o navegador não deve travar o cadastro
-    }
-  };
-
   const handleRegister = async () => {
-    if (!validateAll()) return;
+    const fieldsOk = validateAll();
+    if (!accepted) setTermsError('Para criar a conta, aceite os Termos de Uso e a Política de Privacidade.');
+    if (!fieldsOk || !accepted) return;
 
     const { user, needsConfirmation, error: err } = await signUpWithEmail({
       email, password,
@@ -156,6 +152,9 @@ export default function RegisterScreen({ navigation }) {
       setConfirmationSent(true);
       return;
     }
+
+    // Grava a data e a versão do aceite no perfil (se falhar, o app pede o aceite na próxima abertura)
+    acceptTerms();
 
     // Não navegamos manualmente após o cadastro.
     // O Supabase dispara onAuthStateChange → UserContext carrega o perfil →
@@ -282,6 +281,10 @@ export default function RegisterScreen({ navigation }) {
             </View>
           ) : null}
 
+          <View style={{ marginTop: SPACING.xs }}>
+            <TermsCheckbox checked={accepted} onToggle={() => { setAccepted(a => !a); setTermsError(''); }} error={termsError} />
+          </View>
+
           <View style={[styles.formGroup, { marginTop: SPACING.xs }]}>
             <TouchableOpacity
               style={[styles.btn, styles.btnPrimary, loading && styles.btnDisabled]}
@@ -295,11 +298,6 @@ export default function RegisterScreen({ navigation }) {
               }
             </TouchableOpacity>
           </View>
-
-          <Text style={styles.termsText}>
-            Ao se cadastrar, você concorda com nossos{' '}
-            <Text style={styles.termsLink} onPress={openTerms}>Termos de Uso</Text>.
-          </Text>
 
           <View style={styles.footer}>
             <Text style={styles.footerText}>Já tem uma conta? </Text>

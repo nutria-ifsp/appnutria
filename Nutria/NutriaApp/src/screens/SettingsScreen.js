@@ -7,13 +7,15 @@
 import React, { useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
-  ScrollView, Switch, Alert, Linking,
+  ScrollView, Alert, Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Constants from 'expo-constants';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
+import * as Application from 'expo-application';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
+import { SectionLabel, SettingsRow, SettingsSwitchRow } from '../components/SettingsParts';
 import { useAuth } from '../hooks/useAuth';
 import { useAdmin } from '../hooks/useAdmin';
 import { FONTS, SPACING, RADIUS } from '../theme';
@@ -32,51 +34,6 @@ function HeaderBar({ onBack }) {
   );
 }
 
-function SectionLabel({ label }) {
-  const { colors } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
-  return <Text style={styles.sectionLabel}>{label}</Text>;
-}
-
-function SettingsRow({ icon, iconColor, label, labelColor, value, onPress, isLast }) {
-  const { colors } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
-  return (
-    <TouchableOpacity
-      style={[styles.row, isLast && styles.rowLast]}
-      onPress={onPress}
-      activeOpacity={onPress ? 0.7 : 1}
-      disabled={!onPress}
-    >
-      <View style={styles.rowIcon}>
-        <Ionicons name={icon} size={19} color={iconColor ?? colors.textStrong} />
-      </View>
-      <Text style={[styles.rowLabel, labelColor && { color: labelColor }]}>{label}</Text>
-      {value ? <Text style={styles.rowValue}>{value}</Text> : null}
-      {onPress && <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} />}
-    </TouchableOpacity>
-  );
-}
-
-function SettingsSwitchRow({ icon, label, value, onValueChange, isLast }) {
-  const { colors } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
-  return (
-    <View style={[styles.row, isLast && styles.rowLast]}>
-      <View style={styles.rowIcon}>
-        <Ionicons name={icon} size={19} color={colors.textStrong} />
-      </View>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        trackColor={{ false: colors.lightGray, true: colors.primary }}
-        thumbColor="#FFFFFF"
-      />
-    </View>
-  );
-}
-
 export default function SettingsScreen({ navigation }) {
   const { colors, isDark, toggleTheme } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -84,16 +41,12 @@ export default function SettingsScreen({ navigation }) {
   const { signOut } = useAuth();
   const { isAdmin } = useAdmin();
 
-  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
-  const userEmail  = session?.user?.email ?? null;
-
-  // Preferências de notificação ficam em profiles.notification_prefs (jsonb).
-  // Sem a coluna/valor ainda salvo, assume tudo ativado por padrão.
-  const notifPrefs = profile?.notification_prefs ?? {};
-  const isNotifEnabled = (key) => notifPrefs[key] ?? true;
-  const toggleNotifPref = (key) => {
-    updateProfile({ notification_prefs: { ...notifPrefs, [key]: !isNotifEnabled(key) } });
-  };
+  // Versão (app.json) + número do build (versionCode, incrementado pelo EAS a cada
+  // build). No Expo Go o nativeBuildVersion seria o do próprio Expo Go, então fica só a versão.
+  const isExpoGo    = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+  const buildNumber = isExpoGo ? null : Application.nativeBuildVersion;
+  const appVersion  = `${Constants.expoConfig?.version ?? '1.0.0'}${buildNumber ? ` (build ${buildNumber})` : ''}`;
+  const userEmail   = session?.user?.email ?? null;
 
   const handleChangePassword = () => {
     navigation.navigate('ForgotPassword', { prefillEmail: userEmail ?? '' });
@@ -106,11 +59,18 @@ export default function SettingsScreen({ navigation }) {
     ]);
   };
 
-  const handleDeleteAccount = () => {
+  const handleDeleteAccount = () => navigation.navigate('DeleteAccount');
+
+  // Recursos de apoio: o app não substitui acompanhamento profissional
+  const handleHelp = () => {
     Alert.alert(
-      'Excluir conta',
-      'A exclusão de conta ainda não está disponível no app. Entre em contato com o suporte para solicitar a remoção dos seus dados.',
-      [{ text: 'Entendi', style: 'default' }]
+      'Você não está sozinha(o)',
+      'Se a relação com a comida, com o corpo ou com os números está te fazendo mal, converse com alguém de confiança e procure um profissional de saúde (médico, nutricionista ou psicólogo).\n\nO CVV oferece apoio emocional gratuito, 24 horas por dia, pelo telefone 188 ou pelo site cvv.org.br.',
+      [
+        { text: 'Fechar', style: 'cancel' },
+        { text: 'Ligar para o 188', onPress: () => handleOpenLink('tel:188') },
+        { text: 'Abrir cvv.org.br', onPress: () => handleOpenLink('https://www.cvv.org.br') },
+      ]
     );
   };
 
@@ -145,6 +105,11 @@ export default function SettingsScreen({ navigation }) {
             onPress={() => navigation.navigate('CaloricData', { editMode: true })}
           />
           <SettingsRow
+            icon="restaurant-outline"
+            label="Perfil alimentar"
+            onPress={() => navigation.navigate('DietProfile')}
+          />
+          <SettingsRow
             icon="key-outline"
             label="Alterar senha"
             onPress={handleChangePassword}
@@ -164,44 +129,61 @@ export default function SettingsScreen({ navigation }) {
           />
         </View>
 
+        {/* ── Bem-estar ─────────────────────────────────────────────── */}
+        <SectionLabel label="BEM-ESTAR" />
+        <View style={styles.card}>
+          <SettingsSwitchRow
+            icon="leaf-outline"
+            label="Modo sem números"
+            hint="Esconde para você calorias, dias de sequência, contagens de curtidas, comentários e seguidores, e os números de progresso das metas. O app continua funcionando normalmente."
+            value={!!profile?.no_numbers_mode}
+            onValueChange={(v) => updateProfile({ no_numbers_mode: v })}
+          />
+          <SettingsRow
+            icon="heart-circle-outline"
+            label="Preciso de ajuda"
+            onPress={handleHelp}
+            isLast
+          />
+        </View>
+
+        {/* ── Privacidade ───────────────────────────────────────────── */}
+        <SectionLabel label="PRIVACIDADE E DADOS" />
+        <View style={styles.card}>
+          <SettingsSwitchRow
+            icon="eye-off-outline"
+            label="Ocultar contagens"
+            hint="Esconde para você os números de curtidas, comentários e seguidores em todo o app. Você continua vendo quem curtiu e quem comentou."
+            value={!!profile?.hide_counts}
+            onValueChange={(v) => updateProfile({ hide_counts: v })}
+          />
+          <SettingsSwitchRow
+            icon="people-outline"
+            label="Ocultar minhas contagens"
+            hint="Os outros não veem os números de curtidas e comentários dos seus posts, nem os seus seguidores."
+            value={!!profile?.hide_my_counts}
+            onValueChange={(v) => updateProfile({ hide_my_counts: v })}
+          />
+          <SettingsRow
+            icon="ban-outline"
+            label="Usuários bloqueados"
+            onPress={() => navigation.navigate('BlockedUsers')}
+          />
+          <SettingsRow
+            icon="shield-checkmark-outline"
+            label="Privacidade e dados"
+            onPress={() => navigation.navigate('PrivacyData')}
+            isLast
+          />
+        </View>
+
         {/* ── Notificações ──────────────────────────────────────────── */}
         <SectionLabel label="NOTIFICAÇÕES" />
         <View style={styles.card}>
-          <SettingsSwitchRow
-            icon="heart-outline"
-            label="Curtidas"
-            value={isNotifEnabled('likes')}
-            onValueChange={() => toggleNotifPref('likes')}
-          />
-          <SettingsSwitchRow
-            icon="chatbubble-outline"
-            label="Comentários"
-            value={isNotifEnabled('comments')}
-            onValueChange={() => toggleNotifPref('comments')}
-          />
-          <SettingsSwitchRow
-            icon="person-add-outline"
-            label="Novos seguidores"
-            value={isNotifEnabled('follows')}
-            onValueChange={() => toggleNotifPref('follows')}
-          />
-          <SettingsSwitchRow
-            icon="at-outline"
-            label="Menções"
-            value={isNotifEnabled('mentions')}
-            onValueChange={() => toggleNotifPref('mentions')}
-          />
-          <SettingsSwitchRow
-            icon="chatbubbles-outline"
-            label="Mensagens de grupo"
-            value={isNotifEnabled('group_messages')}
-            onValueChange={() => toggleNotifPref('group_messages')}
-          />
-          <SettingsSwitchRow
-            icon="flame-outline"
-            label="Lembrete de sequência"
-            value={isNotifEnabled('streak_reminder')}
-            onValueChange={() => toggleNotifPref('streak_reminder')}
+          <SettingsRow
+            icon="notifications-outline"
+            label="Notificações"
+            onPress={() => navigation.navigate('NotificationSettings')}
             isLast
           />
         </View>
@@ -274,5 +256,9 @@ const makeStyles = (colors) => StyleSheet.create({
   rowLast:  { borderBottomWidth: 0 },
   rowIcon:  { width: 24, alignItems: 'center' },
   rowLabel: { flex: 1, fontFamily: FONTS.medium, fontSize: 14, color: colors.textStrong },
+  rowTextWrap: { flex: 1 },
+  // Dentro do contêiner em coluna o flex:1 do rótulo esticaria a linha (e o texto ficaria no topo)
+  rowLabelInWrap: { flex: 0 },
+  rowHint:  { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 2, lineHeight: 16 },
   rowValue: { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginRight: 4 },
 });
