@@ -458,7 +458,7 @@ export default function PostCard({
   useEffect(() => { setEditedMealType(undefined); }, [post.meal_type]);
 
   // Todos os usos do PostCard ocupam a largura inteira da tela.
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const images = useMemo(() => getPostImages(post), [post.image_url, post.image_urls]);
   const isCarousel = images.length > 1;
 
@@ -998,7 +998,11 @@ export default function PostCard({
               ref={menuBtnRef}
               onPress={() => {
                 menuBtnRef.current?.measure((fx, fy, w, h, px, py) => {
-                  setMenuPos({ top: py + h + 4, right: 12 });
+                  // O menu tem até 2 opções (~120px); a barra de navegação ocupa o rodapé: sem espaço, abre para cima
+                  const MENU_HEIGHT = 120;
+                  const NAV_BAR = 110;
+                  const below = py + h + 4;
+                  setMenuPos({ top: below + MENU_HEIGHT > screenHeight - NAV_BAR ? Math.max(8, py - MENU_HEIGHT - 4) : below, right: 12 });
                   setMenuVisible(true);
                 });
               }}
