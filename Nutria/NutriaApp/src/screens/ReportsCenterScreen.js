@@ -150,7 +150,7 @@ function ReportCard({ report, onViewPost, onRemovePost, onDismiss, busy }) {
           </Text>
           <Text style={styles.metaLine}>
             <Text style={styles.metaLabel}>Denunciado por: </Text>
-            {reporter?.username ?? 'usuário removido'}
+            {reporter?.username ?? report.reporter_username ?? 'conta excluída'}
           </Text>
           {captionText ? (
             <Text style={styles.descriptionText} numberOfLines={2}>
@@ -179,7 +179,7 @@ function ReportCard({ report, onViewPost, onRemovePost, onDismiss, busy }) {
             </Text>
             <Text style={styles.metaLine}>
               <Text style={styles.metaLabel}>Denunciado por: </Text>
-              {reporter?.username ?? 'usuário removido'}
+              {reporter?.username ?? report.reporter_username ?? 'conta excluída'}
             </Text>
             {report.description ? (
               <Text style={styles.descriptionText} numberOfLines={3}>
@@ -265,7 +265,7 @@ export default function ReportsCenterScreen({ navigation }) {
     const { data, error } = await supabase
       .from('reports')
       .select(`
-        id, reason, description, status, created_at, post_id,
+        id, reason, description, status, created_at, post_id, reporter_username,
         post_author_username, post_caption,
         reporter:profiles!reports_reporter_id_fkey ( id, username, avatar_url ),
         posts ( id, image_url, caption, profiles ( id, username, avatar_url ) )

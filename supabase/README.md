@@ -254,3 +254,14 @@ A aba "Progresso" do perfil mostra a ofensiva atual, o recorde, os congelamentos
 2. Rode `migrations/0023_streak_plus.sql` no SQL Editor.
 
 **Rode a migration antes** de abrir o app novo: o popup de ofensiva e a aba Progresso usam colunas e tabelas novas.
+
+## Exclusão de conta e limpeza de imagens
+
+Configurações > Excluir conta abre um fluxo em duas etapas: a pessoa vê o que será apagado, depois digita a senha (conferida no servidor) e a palavra EXCLUIR. A Edge Function `delete-account` então: passa os grupos criados pela pessoa para outro membro (ou apaga o grupo se ela era a única), recusa apagar a última pessoa admin do app, remove do Storage as imagens dela (bucket `posts`, `avatars` e fotos de grupo em `group_avatars`) e apaga o usuário da autenticação, o que apaga em cascata perfil, posts, comentários, curtidas, follows, mensagens de grupo, notificações e o resto. Depois o app encerra a sessão e volta para o login. Respostas a um comentário apagado também somem (a resposta é filha do comentário).
+
+**Denúncias:** continuam na Central de Denúncias. Quem denunciou fica com `reporter_id` nulo e o nome guardado em `reports.reporter_username` (preenchido por trigger); o autor do post já tinha o texto guardado (`post_author_username`, `post_caption`).
+
+**Imagens de posts apagados:** antes, apagar um post só removia a linha do banco e a foto ficava no Storage. Agora o trigger `posts_cleanup_images` chama a Edge Function `cleanup-post-images` a cada post apagado (pela pessoa, pela moderação ou pela exclusão da conta). A função só apaga arquivos que nenhum post existente usa. Fotos antigas que já ficaram órfãs não são removidas por isso.
+
+1. Implante as Edge Functions `delete-account` (pode ficar com **Verify JWT ligado**, pois quem chama é uma pessoa logada) e `cleanup-post-images` (**Verify JWT desligado**, chamada pelo banco).
+2. Rode `migrations/0024_delete_account.sql` no SQL Editor.
