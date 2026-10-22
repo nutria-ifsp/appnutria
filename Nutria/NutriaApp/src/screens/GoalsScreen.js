@@ -112,7 +112,13 @@ export default function GoalsScreen({ navigation }) {
         onSelect={handleSelectGoal}
         onClose={() => setPickerOpen(false)}
       />
-      <AchievementModal result={openAchievement} username={profile?.username} onClose={() => setOpenAchievement(null)} />
+      <AchievementModal
+        result={openAchievement}
+        username={profile?.username}
+        userId={userId}
+        onClose={() => setOpenAchievement(null)}
+        onPosted={() => { setOpenAchievement(null); navigation.navigate('TabsRoot', { refresh: Date.now() }); }}
+      />
     </SafeAreaView>
   );
 }

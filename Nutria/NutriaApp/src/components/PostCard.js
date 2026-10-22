@@ -431,6 +431,7 @@ export default function PostCard({
   const [editedDiets, setEditedDiets] = useState(undefined);
   // Post de receita: dados da receita (editados localmente, undefined = ainda vale o do post)
   const recipePost = post.post_type === 'recipe';
+  const achievementPost = post.post_type === 'achievement';
   const [editedRecipe, setEditedRecipe] = useState(undefined);
   // Receita ligada a esta refeição (undefined = ainda vale a do post; null = sem vínculo)
   const [editedLink, setEditedLink] = useState(undefined);
@@ -936,7 +937,13 @@ export default function PostCard({
                   <Text style={styles.mealPillText}>Receita</Text>
                 </View>
               )}
-              {meal && !recipePost && (
+              {achievementPost && (
+                <View style={styles.mealPill}>
+                  <Ionicons name="trophy-outline" size={11} color={colors.primary} />
+                  <Text style={styles.mealPillText}>Conquista</Text>
+                </View>
+              )}
+              {meal && !recipePost && !achievementPost && (
                 <TouchableOpacity
                   style={styles.mealPill}
                   onPress={() => navigation.push('FilteredPosts', { mealType: meal.key })}
@@ -989,10 +996,12 @@ export default function PostCard({
                 <View style={[styles.postMenu, { top: menuPos.top, right: menuPos.right }]}>
                   {isOwnPost ? (
                     <>
+                      {!achievementPost && (
                       <TouchableOpacity style={styles.postMenuItem} onPress={handleOpenEdit}>
                         <Ionicons name="create-outline" size={16} color={colors.textStrong} />
                         <Text style={[styles.postMenuItemText, { color: colors.textStrong }]}>Editar post</Text>
                       </TouchableOpacity>
+                      )}
                       <TouchableOpacity style={styles.postMenuItem} onPress={handleDeletePost}>
                         <Ionicons name="trash-outline" size={16} color={colors.danger} />
                         <Text style={styles.postMenuItemText}>Excluir post</Text>
@@ -1172,7 +1181,7 @@ export default function PostCard({
             onSeeMade={() => navigation.push('FilteredPosts', { recipeId: post.id, recipeTitle: recipe?.title })}
           />
         )}
-        {!recipePost && (
+        {!recipePost && !achievementPost && (
           <RecipeLinkLine
             link={recipeLink}
             removed={linkRemoved}
