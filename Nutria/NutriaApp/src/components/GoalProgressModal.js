@@ -20,12 +20,12 @@ const FIRST_POP = 550;   // ms até o primeiro grupo aparecer
 const POP_EVERY = 350;   // ms entre o início de um grupo e o do próximo (sobrepostos)
 const POP_DURATION = 260; // ms de cada pop
 
-export default function GoalProgressModal({ data, onClose, onSeeRecipe }) {
+export default function GoalProgressModal({ data, onClose, onSeeAchievement }) {
   if (!data) return null;
-  return <ModalContent key={data.nonce} data={data} onClose={onClose} onSeeRecipe={onSeeRecipe} />;
+  return <ModalContent key={data.nonce} data={data} onClose={onClose} onSeeAchievement={onSeeAchievement} />;
 }
 
-function ModalContent({ data, onClose, onSeeRecipe }) {
+function ModalContent({ data, onClose, onSeeAchievement }) {
   const { colors } = useTheme();
   const noNumbers = useNoNumbers();
   const styles = useMemo(() => makeStyles(colors, data.done), [colors, data.done]);
@@ -144,9 +144,9 @@ function ModalContent({ data, onClose, onSeeRecipe }) {
           <TouchableOpacity style={styles.button} onPress={onClose} activeOpacity={0.8} accessibilityRole="button">
             <Text style={styles.buttonText}>Continuar</Text>
           </TouchableOpacity>
-          {done && !alreadyDone && onSeeRecipe && (
-            <TouchableOpacity style={styles.recipeLink} onPress={onSeeRecipe} activeOpacity={0.7} accessibilityRole="button">
-              <Text style={styles.recipeLinkText}>Ver minha receita</Text>
+          {done && !alreadyDone && onSeeAchievement && (
+            <TouchableOpacity style={styles.achievementLink} onPress={onSeeAchievement} activeOpacity={0.7} accessibilityRole="button">
+              <Text style={styles.achievementLinkText}>Ver minha conquista</Text>
             </TouchableOpacity>
           )}
         </Animated.View>
@@ -172,7 +172,7 @@ const makeStyles = (colors, done) => StyleSheet.create({
   none:       { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginTop: 14 },
   footer:     { fontFamily: FONTS.bold, fontSize: 16, color: done ? DONE_GREEN : colors.primary, marginTop: 18, textAlign: 'center' },
   button:     { marginTop: 18, alignSelf: 'stretch', alignItems: 'center', paddingVertical: 12, borderRadius: 12, backgroundColor: done ? DONE_GREEN : colors.primary },
-  recipeLink:     { marginTop: 10, paddingVertical: 6 },
-  recipeLinkText: { fontFamily: FONTS.bold, fontSize: 14, color: DONE_GREEN },
+  achievementLink:     { marginTop: 10, paddingVertical: 6 },
+  achievementLinkText: { fontFamily: FONTS.bold, fontSize: 14, color: DONE_GREEN },
   buttonText: { fontFamily: FONTS.bold, fontSize: 15, color: '#FFFFFF' },
 });
