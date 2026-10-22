@@ -17,13 +17,17 @@ import { supabase } from '../../supabase';
 import { navigateFromNotification } from '../navigation/navigationRef';
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    // Lembrete de refeição com o app aberto não faz sentido: a pessoa já está aqui
+    const quiet = notification.request.content.data?.type === 'meal_reminder';
+    return {
+      shouldShowAlert: !quiet,
+      shouldShowBanner: !quiet,
+      shouldShowList: !quiet,
+      shouldPlaySound: !quiet,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 async function registerForPushToken() {
@@ -92,6 +96,9 @@ async function handleNotificationTap(data) {
     }
     case 'goals':
       navigateFromNotification('MainApp', { screen: 'Goals' });
+      break;
+    case 'meal_reminder':
+      navigateFromNotification('MainApp', { screen: 'AddMeal', params: { mealType: data.mealType } });
       break;
     case 'streak':
     default:

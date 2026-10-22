@@ -278,6 +278,11 @@ export default function SettingsScreen({ navigation }) {
             label="Lembrete de sequência"
             value={isNotifEnabled('streak_reminder')}
             onValueChange={() => toggleNotifPref('streak_reminder')}
+          />
+          <SettingsRow
+            icon="alarm-outline"
+            label="Lembretes de refeição"
+            onPress={() => navigation.navigate('MealReminders')}
             isLast
           />
         </View>

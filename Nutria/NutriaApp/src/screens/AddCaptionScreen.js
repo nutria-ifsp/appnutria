@@ -31,6 +31,7 @@ import RecipeLinkField from '../components/RecipeLinkField';
 import RecipeFields from '../components/RecipeFields';
 import { emptyRecipeDraft, validateRecipeDraft, recipePayload } from '../utils/postTypes';
 import { uriToBytes } from '../utils/uploads';
+import { rescheduleMealReminders } from '../utils/mealReminders';
 import { FONTS, SPACING } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
@@ -52,7 +53,7 @@ function StreakChip({ streak }) {
 }
 
 export default function AddCaptionScreen({ route, navigation }) {
-  const { photoUris: initialUris, photoUri, postType: initialPostType, recipeLink: initialRecipeLink } = route.params;
+  const { photoUris: initialUris, photoUri, postType: initialPostType, recipeLink: initialRecipeLink, mealType: initialMealType } = route.params;
   const { session, profile } = useUser();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -63,7 +64,7 @@ export default function AddCaptionScreen({ route, navigation }) {
   const [publishing, setPublishing] = useState(false);
   const [progress,   setProgress]   = useState('');
   // Tipo de refeição: opcional, já vem sugerido pelo horário (tocar de novo limpa)
-  const [mealType, setMealType] = useState(() => suggestMealType());
+  const [mealType, setMealType] = useState(() => initialMealType ?? suggestMealType());
   // Grupos alimentares do prato: opcional, vários podem ser marcados
   const [foodGroups, setFoodGroups] = useState([]);
   const [diets, setDiets] = useState([]);   // dietas que a refeição atende (declarado pela pessoa)
@@ -157,6 +158,7 @@ export default function AddCaptionScreen({ route, navigation }) {
         ...(!isRecipePost && recipeLink?.id ? { recipe_post_id: recipeLink.id } : {}),
       });
       if (insertErr) throw insertErr;
+      rescheduleMealReminders(userId);   // a refeição de hoje já foi registrada
 
       // Receitas não entram na meta semanal
       const goalProgress = isRecipePost ? null : buildGoalProgress(profile?.weekly_goal ?? DEFAULT_GOAL, weekPosts, { food_groups: foodGroups, meal_type: mealType });
