@@ -20,13 +20,22 @@ const supabase = createClient(
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
-type NotificationType = "like" | "comment_like" | "comment" | "reply" | "mention" | "follow" | "group_message" | "goal_completed" | "reaction" | "recipe_made" | "streak_milestone";
+type NotificationType = "like" | "comment_like" | "comment" | "reply" | "mention" | "follow" | "group_message" | "goal_completed" | "reaction" | "recipe_made" | "streak_milestone" | "cheer";
 
 // Texto do push por reação ("reagiu com 💪 ao seu post")
 const REACTION_LABELS: Record<string, string> = {
   boa_escolha: "com 💪",
   quero_receita: "com 😋",
   me_inspirou: "com 🌱",
+};
+
+// Textos das torcidas (as chaves são as da tabela cheers)
+const CHEER_TEXTS: Record<string, string> = {
+  bora: "Bora! 💪",
+  voce_consegue: "Você consegue! 🌟",
+  estou_com_voce: "Estou com você 💚",
+  um_dia_de_cada_vez: "Um dia de cada vez 🌱",
+  orgulho: "Tenho orgulho de você 🧡",
 };
 
 type Job = {
@@ -378,6 +387,22 @@ async function buildNotificationJobs(table: string, record: any, op: string): Pr
         data: { type: "streak_milestone" },
         // content guarda os dias do marco (o app monta o texto a partir dele)
         notification: { type: "streak_milestone", actorId: record.user_id, content: String(days) },
+      }];
+    }
+
+    // Torcida: mensagem curta de apoio (migration 0026). A preferência "cheers" desliga o aviso;
+    // quem desligou também não recebe a torcida (o banco recusa).
+    case "cheers": {
+      const actorName = await getUsername(record.sender_id);
+      const text = CHEER_TEXTS[record.message] ?? "Torcida";
+      return [{
+        recipientId: record.recipient_id,
+        prefKey: "cheers",
+        title: "Torcida 💚",
+        body: `@${actorName} mandou uma torcida pra você: ${text}`,
+        data: { type: "profile", userId: record.sender_id },
+        // content guarda o texto da torcida (o app mostra como trecho)
+        notification: { type: "cheer", actorId: record.sender_id, content: text },
       }];
     }
 

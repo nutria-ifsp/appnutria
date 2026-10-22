@@ -18,11 +18,13 @@
 import { useState, useCallback } from 'react';
 import { supabase } from '../../supabase';
 import { useUser } from '../context/UserContext';
+import { fetchReceivedCheers } from '../utils/cheers';
 
 export function useStreakValidation() {
   const { session, profile, setProfile } = useUser();
   const [popup, setPopup] = useState(null);          // { kind: 'lost' | 'freeze', freezesLeft }
   const [milestone, setMilestone] = useState(null);
+  const [cheers, setCheers] = useState([]);          // torcidas recebidas (mostradas no popup de sequência perdida)
 
   const validateStreak = useCallback(async () => {
     const userId = session?.user?.id;
@@ -57,6 +59,7 @@ export function useStreakValidation() {
       }
       if (fresh.streak_reset_pending) {
         setPopup({ kind: 'lost', freezesLeft: fresh.streak_freezes });
+        fetchReceivedCheers(userId, 3).then(setCheers).catch(() => {});
         return;
       }
 
@@ -106,6 +109,7 @@ export function useStreakValidation() {
     showStreakPopup: !!popup,
     popupKind: popup?.kind ?? 'lost',
     freezesLeft: popup?.freezesLeft ?? 0,
+    cheers,
     dismissStreakPopup,
     milestone,
     dismissMilestone,

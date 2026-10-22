@@ -41,6 +41,7 @@ function describe(n) {
     case 'mention':       return n.comment_id ? 'mencionou você em um comentário' : 'mencionou você em um post';
     case 'follow':        return 'começou a seguir você';
     case 'goal_completed': return getGoalType(n.content).doneText;   // content = qual meta fechou
+    case 'cheer':         return 'mandou uma torcida pra você';   // content = texto da torcida
     case 'streak_milestone': return `Você chegou a ${n.content} dias de ofensiva! 🔥`;   // content = dias do marco
     case 'group_message': return `enviou uma mensagem em ${n.group?.name ?? 'um grupo'}`;
     default:              return 'interagiu com você';
@@ -54,6 +55,7 @@ function badgeFor(type, colors) {
     case 'comment_like':  return { name: 'heart',        color: colors.danger };
     case 'reaction':      return { name: 'happy',        color: colors.primary };
     case 'recipe_made':   return { name: 'book',         color: colors.primary };
+    case 'cheer':         return { name: 'heart',        color: colors.primary };
     case 'streak_milestone': return { name: 'flame',     color: colors.primary };
     case 'comment':       return { name: 'chatbubble',   color: colors.primary };
     case 'reply':         return { name: 'arrow-undo',   color: colors.primary };
@@ -190,7 +192,7 @@ export default function NotificationsScreen({ navigation }) {
       return;
     }
 
-    if (n.type === 'follow') {
+    if (n.type === 'follow' || n.type === 'cheer') {
       if (n.actor?.id) navigation.navigate('PublicProfile', { userId: n.actor.id });
       else alertUnavailable();
       return;

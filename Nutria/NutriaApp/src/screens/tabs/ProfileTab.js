@@ -358,7 +358,7 @@ export default function ProfileTab({ navigation }) {
   const gridStyles = useMemo(() => makeGridStyles(colors), [colors]);
   const { signOut }           = useAuth();
   const { fetchFollowCounts } = useFollows(session?.user?.id);
-  const { validateStreak, showStreakPopup, popupKind, freezesLeft, dismissStreakPopup, milestone, dismissMilestone } = useStreakValidation();
+  const { validateStreak, showStreakPopup, popupKind, freezesLeft, cheers, dismissStreakPopup, milestone, dismissMilestone } = useStreakValidation();
   const route = useRoute();
   // Abas de cima: 'profile' (perfil, posts e salvos) ou 'progress' (ofensiva, metas e conquistas)
   const [section, setSection] = useState('profile');
@@ -734,7 +734,7 @@ export default function ProfileTab({ navigation }) {
       />
 
       {/* ── Popup de streak perdida ───────────────────────────────────────── */}
-      <StreakLostPopup visible={showStreakPopup} kind={popupKind} freezesLeft={freezesLeft} onDismiss={dismissStreakPopup} />
+      <StreakLostPopup visible={showStreakPopup} kind={popupKind} freezesLeft={freezesLeft} cheers={cheers} onDismiss={dismissStreakPopup} />
       <StreakMilestonePopup milestone={milestone} onDismiss={dismissMilestone} />
     </View>
   );

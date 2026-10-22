@@ -277,3 +277,16 @@ Configurações > Excluir conta abre um fluxo em duas etapas: a pessoa vê o que
 2. Rode `migrations/0025_lgpd_terms.sql` no SQL Editor.
 
 **Rode a migration antes** de abrir o app novo: sem a função `accept_terms`, a pessoa não consegue aceitar e fica na tela de aceite.
+
+## Torcida (incentivo rápido)
+
+No perfil de quem a pessoa segue (botão "Torcer") e na lista de membros dos grupos (coração), dá para mandar uma mensagem curta de apoio: "Bora!", "Você consegue!", "Estou com você", "Um dia de cada vez" ou "Tenho orgulho de você". Quem recebe ganha a notificação "@fulano mandou uma torcida pra você" (tipo `cheer`), vê as torcidas dos últimos dias no popup de sequência perdida e, a qualquer momento, na seção "Torcidas recebidas" da aba Progresso do perfil.
+
+Regras no banco (trigger `check_cheer`, migration 0026): não dá para torcer por si mesma; só por quem a pessoa segue ou por quem está num grupo em comum; no máximo 1 torcida por dia para a mesma pessoa e 10 por dia no total (dia no fuso de quem manda); quem desligou "Torcidas" em Configurações > Notificações (`notification_prefs.cheers = false`) não recebe a torcida nem o aviso.
+
+**Bloqueio de usuários:** o critério "pessoas bloqueadas não podem mandar torcida" depende da issue de bloqueio, que ainda não existe. O ponto de entrada está marcado em `check_cheer` (levantar `cheer_blocked`).
+
+1. Faça o deploy da Edge Function `send-push-notification` (Verify JWT desligado).
+2. Rode `migrations/0026_cheers.sql` no SQL Editor.
+
+**Rode a migration antes** de abrir o app novo: sem a tabela `cheers`, enviar a torcida falha e a seção "Torcidas recebidas" fica vazia.

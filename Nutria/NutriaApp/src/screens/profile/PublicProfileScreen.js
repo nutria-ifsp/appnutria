@@ -19,6 +19,7 @@ import { useFollows } from '../../hooks/useFollows';
 import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility';
 import { useNoNumbers } from '../../hooks/useNoNumbers';
 import DietBadges from '../../components/DietBadges';
+import CheerModal from '../../components/CheerModal';
 import { supabase } from '../../../supabase';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
 import { FONTS, SPACING, RADIUS } from '../../theme';
@@ -84,6 +85,7 @@ export default function PublicProfileScreen({ route, navigation }) {
   const [isFollowing,   setIsFollowing]    = useState(false);
   const [loadingProfile,setLoadingProfile] = useState(true);
   const [followLoading, setFollowLoading]  = useState(false);
+  const [cheerOpen,     setCheerOpen]      = useState(false);   // "Torcer": incentivo rápido
 
   // ── Redireciona se for o próprio usuário ──────────────────────────────────
   useEffect(() => {
@@ -244,6 +246,12 @@ export default function PublicProfileScreen({ route, navigation }) {
                 </Text>
             }
           </TouchableOpacity>
+          {isFollowing && (
+            <TouchableOpacity style={styles.cheerBtn} onPress={() => setCheerOpen(true)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Torcer por esta pessoa">
+              <Ionicons name="heart-outline" size={16} color={colors.primary} />
+              <Text style={styles.cheerBtnText}>Torcer</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* ── Grid de posts ─────────────────────────────────────────── */}
@@ -263,6 +271,12 @@ export default function PublicProfileScreen({ route, navigation }) {
         />
 
       </ScrollView>
+
+      <CheerModal
+        recipient={cheerOpen && targetProfile ? { id: targetId, username: targetProfile.username } : null}
+        senderId={currentUserId}
+        onClose={() => setCheerOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -288,8 +302,10 @@ const makeStyles = (colors) => StyleSheet.create({
   streak:             { fontFamily: FONTS.medium, fontSize: 13, color: colors.primary, marginTop: 2 },
   goal:               { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, marginTop: 2 },
 
-  followBtnContainer: { paddingHorizontal: SPACING.md, marginBottom: SPACING.md },
-  followBtn:          { backgroundColor: colors.primary, paddingVertical: 9, borderRadius: RADIUS.sm, alignItems: 'center' },
+  followBtnContainer: { flexDirection: 'row', gap: 8, paddingHorizontal: SPACING.md, marginBottom: SPACING.md },
+  cheerBtn:           { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 9, paddingHorizontal: 16, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: colors.primary },
+  cheerBtnText:       { fontFamily: FONTS.bold, fontSize: 14, color: colors.primary },
+  followBtn:          { flex: 1, backgroundColor: colors.primary, paddingVertical: 9, borderRadius: RADIUS.sm, alignItems: 'center' },
   followBtnActive:    { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.lightGray },
   followBtnText:      { fontFamily: FONTS.bold, fontSize: 14, color: '#FFF' },
   followBtnTextActive:{ color: colors.textStrong },
