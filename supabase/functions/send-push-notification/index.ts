@@ -20,7 +20,7 @@ const supabase = createClient(
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
-type NotificationType = "like" | "comment_like" | "comment" | "reply" | "mention" | "follow" | "group_message" | "goal_completed" | "reaction" | "recipe_made";
+type NotificationType = "like" | "comment_like" | "comment" | "reply" | "mention" | "follow" | "group_message" | "goal_completed" | "reaction" | "recipe_made" | "streak_milestone";
 
 // Texto do push por reação ("reagiu com 💪 ao seu post")
 const REACTION_LABELS: Record<string, string> = {
@@ -364,6 +364,21 @@ async function buildNotificationJobs(table: string, record: any, op: string): Pr
         });
       }
       return jobs;
+    }
+
+    // Marco de ofensiva (3, 7, 30 ou 100 dias), inserido pelo banco ao postar
+    case "streak_milestones": {
+      if (record.seen) return [];
+      const days = Number(record.milestone);
+      return [{
+        recipientId: record.user_id,
+        prefKey: "goals",
+        title: `${days} dias de ofensiva! 🔥`,
+        body: "Você alcançou uma nova conquista de ofensiva.",
+        data: { type: "streak_milestone" },
+        // content guarda os dias do marco (o app monta o texto a partir dele)
+        notification: { type: "streak_milestone", actorId: record.user_id, content: String(days) },
+      }];
     }
 
     case "follows": {

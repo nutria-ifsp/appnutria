@@ -15,6 +15,7 @@ import { SavedPostsProvider } from './src/context/SavedPostsContext';
 import { navigationRef } from './src/navigation/navigationRef';
 import { usePushNotifications } from './src/hooks/usePushNotifications';
 import { useMealReminders } from './src/hooks/useMealReminders';
+import { useTimezoneSync } from './src/hooks/useTimezoneSync';
 
 import Onboarding1Screen  from './src/screens/Onboarding1Screen';
 import Onboarding2Screen  from './src/screens/Onboarding2Screen';
@@ -66,6 +67,7 @@ function AppNavigator() {
   const hasCompletedSetupForPush = !!session && profile?.calorie_target > 0;
   usePushNotifications(hasCompletedSetupForPush ? session?.user?.id : null);
   useMealReminders(hasCompletedSetupForPush ? session?.user?.id : null);
+  useTimezoneSync(session?.user?.id, profile ? (profile.timezone ?? null) : undefined);
 
   // Spinner até fontes e perfil do Supabase estarem prontos
   if (!fontsLoaded || loading) {

@@ -11,7 +11,7 @@ import {
   Dimensions, Animated, StatusBar, PanResponder,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useRoute } from '@react-navigation/native';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../hooks/useAuth';
@@ -21,6 +21,9 @@ import { useAdmin } from '../../hooks/useAdmin';
 import { useCountVisibility, HIDDEN_COUNT } from '../../hooks/useCountVisibility';
 import { useNoNumbers } from '../../hooks/useNoNumbers';
 import StreakLostPopup from '../../components/StreakLostPopup';
+import StreakMilestonePopup from '../../components/StreakMilestonePopup';
+import StreakPanel from '../../components/StreakPanel';
+import GoalsPanel from '../../components/GoalsPanel';
 import SavedPostsGrid from '../../components/SavedPostsGrid';
 import WeeklyPlateGoal from '../../components/WeeklyPlateGoal';
 import DietBadges from '../../components/DietBadges';
@@ -111,20 +114,35 @@ function StatColumn({ count, label, onPress }) {
 }
 
 // ── StreakBadge ───────────────────────────────────────────────────────────────
-function StreakBadge({ streak }) {
+function StreakBadge({ streak, longest, freezes, onPress }) {
   const { colors } = useTheme();
   const noNumbers = useNoNumbers();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const active = streak > 0;
+  const extras = !noNumbers && active
+    ? `${longest > streak ? ` · recorde ${longest}` : ''}${freezes > 0 ? ` · ❄️ ${freezes}` : ''}`
+    : '';
   return (
-    <View style={[styles.streakRow, !active && styles.streakRowInactive]}>
+    <TouchableOpacity style={[styles.streakRow, !active && styles.streakRowInactive]} onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Ver minha ofensiva">
       <Ionicons name="flame" size={14} color={active ? colors.primary : '#BBBBBB'} />
       <Text style={[styles.streakText, !active && styles.streakTextInactive]}>
         {active
-          ? (noNumbers ? 'Em sequência' : `${streak} ${streak === 1 ? 'dia' : 'dias'} em sequência`)
+          ? (noNumbers ? 'Em sequência' : `${streak} ${streak === 1 ? 'dia' : 'dias'} em sequência${extras}`)
           : (noNumbers ? 'Poste uma refeição quando quiser' : 'Nenhuma sequência ativa — poste hoje!')}
       </Text>
-    </View>
+    </TouchableOpacity>
+  );
+}
+
+// ── Aba de cima do perfil: Perfil | Progresso ─────────────────────────────────
+function SectionTab({ label, icon, active, onPress }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  return (
+    <TouchableOpacity style={[styles.sectionTab, active && styles.sectionTabActive]} onPress={onPress} activeOpacity={0.7} accessibilityRole="tab" accessibilityState={{ selected: active }}>
+      <Ionicons name={icon} size={17} color={active ? colors.primary : colors.textSubtitle} />
+      <Text style={[styles.sectionTabText, active && { color: colors.primary }]}>{label}</Text>
+    </TouchableOpacity>
   );
 }
 
@@ -340,7 +358,13 @@ export default function ProfileTab({ navigation }) {
   const gridStyles = useMemo(() => makeGridStyles(colors), [colors]);
   const { signOut }           = useAuth();
   const { fetchFollowCounts } = useFollows(session?.user?.id);
-  const { validateStreak, showStreakPopup, dismissStreakPopup } = useStreakValidation();
+  const { validateStreak, showStreakPopup, popupKind, freezesLeft, dismissStreakPopup, milestone, dismissMilestone } = useStreakValidation();
+  const route = useRoute();
+  // Abas de cima: 'profile' (perfil, posts e salvos) ou 'progress' (ofensiva, metas e conquistas)
+  const [section, setSection] = useState('profile');
+  useEffect(() => {
+    if (route.params?.profileSection) setSection(route.params.profileSection);
+  }, [route.params?.profileNonce]);
   const { isAdmin } = useAdmin();
   const { viewerHides } = useCountVisibility();
   const noNumbers = useNoNumbers();
@@ -516,7 +540,7 @@ export default function ProfileTab({ navigation }) {
 
   const handleWeeklyGoals = () => {
     setMenuOpen(false);
-    navigation?.navigate('Goals');
+    setSection('progress');
   };
 
   const handleSettings = () => {
@@ -589,6 +613,14 @@ export default function ProfileTab({ navigation }) {
           </TouchableOpacity>
         </View>
 
+        {/* ── Abas: Perfil | Progresso ──────────────────────────────────── */}
+        <View style={styles.sectionTabs}>
+          <SectionTab label="Perfil" icon="person-outline" active={section === 'profile'} onPress={() => setSection('profile')} />
+          <SectionTab label="Progresso" icon="trophy-outline" active={section === 'progress'} onPress={() => setSection('progress')} />
+        </View>
+
+        {section === 'profile' && (
+        <>
         {/* ── Avatar + stats ────────────────────────────────────────────── */}
         <View style={styles.profileHeader}>
           <TouchableOpacity onPress={handleEditProfile} activeOpacity={0.85}>
@@ -624,7 +656,7 @@ export default function ProfileTab({ navigation }) {
             <Text style={styles.fullName}>{profile.full_name}</Text>
           ) : null}
           <DietBadges diets={profile?.diets} profile style={{ marginBottom: 6 }} />
-          <StreakBadge streak={streak} />
+          <StreakBadge streak={streak} longest={profile?.longest_streak ?? 0} freezes={profile?.streak_freezes ?? 0} onPress={() => setSection('progress')} />
           <Text style={styles.goalText}>
             <Text style={styles.goalLabel}>Objetivo: </Text>{goalLabel}
           </Text>
@@ -645,7 +677,7 @@ export default function ProfileTab({ navigation }) {
             posts={userPosts}
             encouraged={encouraged}
             onDismiss={handleCloseGoalCard}
-            onSeeGoals={() => navigation.navigate('Goals')}
+            onSeeGoals={() => setSection('progress')}
           />
         )}
 
@@ -673,6 +705,15 @@ export default function ProfileTab({ navigation }) {
             ))}
           </View>
         )}
+        </>
+        )}
+
+        {section === 'progress' && (
+          <View style={{ paddingTop: SPACING.md }}>
+            <StreakPanel />
+            <GoalsPanel onPosted={() => navigation.navigate('TabsRoot', { refresh: Date.now(), switchTab: 'feed', switchNonce: Date.now() })} />
+          </View>
+        )}
       </ScrollView>
 
       {/* ── Menu hambúrguer ───────────────────────────────────────────────── */}
@@ -693,7 +734,8 @@ export default function ProfileTab({ navigation }) {
       />
 
       {/* ── Popup de streak perdida ───────────────────────────────────────── */}
-      <StreakLostPopup visible={showStreakPopup} onDismiss={dismissStreakPopup} />
+      <StreakLostPopup visible={showStreakPopup} kind={popupKind} freezesLeft={freezesLeft} onDismiss={dismissStreakPopup} />
+      <StreakMilestonePopup milestone={milestone} onDismiss={dismissMilestone} />
     </View>
   );
 }
@@ -703,6 +745,10 @@ const makeStyles = (colors) => StyleSheet.create({
 
   topBar:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingTop: SPACING.md, paddingBottom: SPACING.xs },
   topBarTitle:  { fontFamily: FONTS.bold, fontSize: 17, color: colors.textStrong },
+  sectionTabs:  { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.lightGray, marginTop: SPACING.xs },
+  sectionTab:   { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  sectionTabActive: { borderBottomColor: colors.primary },
+  sectionTabText: { fontFamily: FONTS.bold, fontSize: 14, color: colors.textSubtitle },
 
   profileHeader:{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm, gap: SPACING.lg },
   avatar:       { width: 86, height: 86, borderRadius: 43, borderWidth: 3, borderColor: colors.primary, backgroundColor: colors.lightGray },

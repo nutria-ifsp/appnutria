@@ -41,6 +41,7 @@ function describe(n) {
     case 'mention':       return n.comment_id ? 'mencionou você em um comentário' : 'mencionou você em um post';
     case 'follow':        return 'começou a seguir você';
     case 'goal_completed': return getGoalType(n.content).doneText;   // content = qual meta fechou
+    case 'streak_milestone': return `Você chegou a ${n.content} dias de ofensiva! 🔥`;   // content = dias do marco
     case 'group_message': return `enviou uma mensagem em ${n.group?.name ?? 'um grupo'}`;
     default:              return 'interagiu com você';
   }
@@ -53,6 +54,7 @@ function badgeFor(type, colors) {
     case 'comment_like':  return { name: 'heart',        color: colors.danger };
     case 'reaction':      return { name: 'happy',        color: colors.primary };
     case 'recipe_made':   return { name: 'book',         color: colors.primary };
+    case 'streak_milestone': return { name: 'flame',     color: colors.primary };
     case 'comment':       return { name: 'chatbubble',   color: colors.primary };
     case 'reply':         return { name: 'arrow-undo',   color: colors.primary };
     case 'mention':       return { name: 'at',           color: colors.primary };
@@ -180,6 +182,11 @@ export default function NotificationsScreen({ navigation }) {
 
     if (n.type === 'goal_completed') {
       navigation.navigate('Goals');
+      return;
+    }
+
+    if (n.type === 'streak_milestone') {
+      navigation.navigate('TabsRoot', { switchTab: 'profile', switchNonce: Date.now(), profileSection: 'progress', profileNonce: Date.now() });
       return;
     }
 

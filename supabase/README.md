@@ -202,16 +202,11 @@ lanche e jantar) e `encourage` (curtir, reagir ou comentar em 5 posts de outras 
 As regras de cada meta existem em dois lugares (`src/utils/weeklyGoals.js` e a Edge Function): ao mudar uma, mude
 a outra. **Rode a migration antes** de abrir o app novo, senão trocar de meta falha.
 
-## Livro de receitas
+## Conquistas (badges) das metas
 
-A tela Metas (aberta pelo perfil ou pela notificação de meta concluída) mostra a receita da semana: o prato vai
-ganhando os ingredientes conforme a meta avança, e a receita completa (com modo de preparo) vira uma página do livro quando a
-meta fecha. A receita da semana é escolhida pelo app a partir da data da semana (lista em `src/utils/recipes.js`).
+Cada semana com a meta concluída rende uma badge (Prato variado, Constância, Dia completo ou Incentivador), guardada em `weekly_goal_results` (uma linha por semana, com RLS: cada pessoa lê e grava só as próprias). A estante fica na aba "Progresso" do perfil (e na tela Metas, aberta pela notificação de meta concluída). Tocar numa badge abre o cartão da conquista, que dá para postar no feed ou compartilhar em outro app (imagem).
 
-Rode `migrations/0016_weekly_goal_results.sql` no SQL Editor: cria `weekly_goal_results` (uma linha por semana
-concluída, com RLS: cada pessoa lê e grava só as próprias). O app registra a conclusão quando a pessoa abre a tela
-Metas com a meta da semana fechada. Não há Edge Function nova. **Rode a migration antes** de abrir o app novo,
-senão a estante fica vazia e o registro da semana falha (a tela continua funcionando).
+Rode `migrations/0016_weekly_goal_results.sql`, `0021_achievements.sql` (o app não grava mais receita) e `0022_achievement_posts.sql` (post do tipo `achievement`, que não conta para a ofensiva nem para as metas) no SQL Editor. Não há Edge Function nova.
 
 ## Modo sem números
 
@@ -246,3 +241,16 @@ Ao publicar (ou editar) uma refeição, dá para ligá-la, de forma opcional, a 
 2. Rode `migrations/0020_recipe_link.sql` no SQL Editor: `posts.recipe_post_id` (só refeições, e o alvo precisa ser uma receita, conferido por trigger), `posts.recipe_removed`, o tipo `recipe_made` em `notifications` e o gatilho do aviso ao ligar depois de publicar.
 
 **Rode a migration antes** de abrir o app novo, senão os feeds falham ao carregar (colunas novas inexistentes).
+
+## Ofensiva mais rica
+
+A aba "Progresso" do perfil mostra a ofensiva atual, o recorde, os congelamentos, o calendário do mês e os marcos de 3, 7, 30 e 100 dias (com popup e notificação). O dia da ofensiva passa a ser o dia no **fuso da pessoa** (`profiles.timezone`, enviado pelo app a partir do fuso do celular), não mais o dia em UTC.
+
+- **Congelamento:** 1 por semana, guardando até 2. Se falta exatamente 1 dia, é usado sozinho e o popup avisa; faltando 2 dias ou mais, a sequência se perde. Quem já tinha ofensiva mantém a que tem (o recorde começa no maior valor entre a atual e a maior sequência achada nos posts).
+- **Banco:** `streak_days` (um registro por dia postado ou congelado, preenchido com os posts existentes), `streak_milestones` (marcos), colunas novas em `profiles` e as funções `settle_streak` (usada por `get_corrected_streak` e pelo trigger de post).
+- **Lembrete diário** (`streak-reminder`): agora compara com o dia de cada pessoa, no fuso dela.
+
+1. Faça o deploy das Edge Functions `send-push-notification` e `streak-reminder` (Verify JWT desligado).
+2. Rode `migrations/0023_streak_plus.sql` no SQL Editor.
+
+**Rode a migration antes** de abrir o app novo: o popup de ofensiva e a aba Progresso usam colunas e tabelas novas.
