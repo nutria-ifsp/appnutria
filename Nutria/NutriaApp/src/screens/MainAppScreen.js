@@ -21,6 +21,7 @@ import GoalsScreen from './GoalsScreen';
 import MealRemindersScreen from './MealRemindersScreen';
 import DeleteAccountScreen from './DeleteAccountScreen';
 import PrivacyDataScreen from './PrivacyDataScreen';
+import NotificationSettingsScreen from './NotificationSettingsScreen';
 import DietProfileScreen from './DietProfileScreen';
 import GoalToast from '../components/GoalToast';
 import { Ionicons } from '@expo/vector-icons';
@@ -549,6 +550,7 @@ export default function MainAppScreen() {
       <Stack.Screen name="Settings"        component={SettingsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Notifications"   component={NotificationsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Goals"           component={GoalsScreen} options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="PrivacyData"      component={PrivacyDataScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="DeleteAccount"    component={DeleteAccountScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="MealReminders"   component={MealRemindersScreen} options={{ animation: 'slide_from_right' }} />
