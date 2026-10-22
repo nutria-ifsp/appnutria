@@ -605,18 +605,18 @@ export default function ProfileTab({ navigation }) {
         onScroll={handleScroll}
         scrollEventThrottle={200}
       >
+        {/* ── Abas: Perfil | Progresso ──────────────────────────────────── */}
+        <View style={styles.sectionTabs}>
+          <SectionTab label="Perfil" icon="person-outline" active={section === 'profile'} onPress={() => setSection('profile')} />
+          <SectionTab label="Progresso" icon="trophy-outline" active={section === 'progress'} onPress={() => setSection('progress')} />
+        </View>
+
         {/* ── Header com hambúrguer ─────────────────────────────────────── */}
         <View style={styles.topBar}>
           <Text style={styles.topBarTitle}>@{profile?.username ?? '...'}</Text>
           <TouchableOpacity onPress={() => setMenuOpen(true)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Ionicons name="menu-outline" size={28} color={colors.textStrong} />
           </TouchableOpacity>
-        </View>
-
-        {/* ── Abas: Perfil | Progresso ──────────────────────────────────── */}
-        <View style={styles.sectionTabs}>
-          <SectionTab label="Perfil" icon="person-outline" active={section === 'profile'} onPress={() => setSection('profile')} />
-          <SectionTab label="Progresso" icon="trophy-outline" active={section === 'progress'} onPress={() => setSection('progress')} />
         </View>
 
         {section === 'profile' && (
@@ -745,7 +745,7 @@ const makeStyles = (colors) => StyleSheet.create({
 
   topBar:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.md, paddingTop: SPACING.md, paddingBottom: SPACING.xs },
   topBarTitle:  { fontFamily: FONTS.bold, fontSize: 17, color: colors.textStrong },
-  sectionTabs:  { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.lightGray, marginTop: SPACING.xs },
+  sectionTabs:  { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.lightGray },
   sectionTab:   { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   sectionTabActive: { borderBottomColor: colors.primary },
   sectionTabText: { fontFamily: FONTS.bold, fontSize: 14, color: colors.textSubtitle },

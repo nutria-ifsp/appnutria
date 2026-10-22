@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
 import { useNoNumbers } from '../hooks/useNoNumbers';
+import CollapsibleSection from './CollapsibleSection';
 import { supabase } from '../../supabase';
 import {
   MILESTONES, MAX_FREEZES, MONTH_NAMES, WEEKDAY_INITIALS, monthCells, toDayStr,
@@ -44,11 +45,13 @@ function DayCell({ cell, kind, isToday, isFuture }) {
   return (
     <View style={styles.cell}>
       <View
+        // key: o círculo é refeito quando o tipo do dia chega (o raio da borda se perdia ao pintar o fundo depois)
+        key={kind ?? 'none'}
         style={[
           styles.dayCircle,
           post && { backgroundColor: colors.primary },
           freeze && { backgroundColor: FREEZE_BLUE },
-          isToday && { borderWidth: 2, borderColor: colors.primary },
+          isToday && { borderColor: colors.primary },
         ]}
         accessibilityLabel={`${cell.day}${post ? ', refeição postada' : freeze ? ', congelamento' : ''}${isToday ? ', hoje' : ''}`}
       >
@@ -136,8 +139,7 @@ export default function StreakPanel() {
 
   return (
     <View>
-      <Text style={styles.section}>Ofensiva</Text>
-
+      <CollapsibleSection title="Ofensiva" summary={noNumbers ? undefined : `${streak} ${streak === 1 ? 'dia' : 'dias'}`} headerStyle={styles.sectionHeader}>
       {!noNumbers && (
         <View style={styles.statsRow}>
           <Stat icon="flame" color={colors.primary} value={streak} label={streak === 1 ? 'dia seguido' : 'dias seguidos'} />
@@ -175,19 +177,21 @@ export default function StreakPanel() {
       <Text style={styles.hint}>
         Você ganha 1 congelamento por semana (guarda até {MAX_FREEZES}). Se faltar um dia, ele protege a sua sequência automaticamente.
       </Text>
+      </CollapsibleSection>
 
-      <Text style={styles.section}>Conquistas de ofensiva</Text>
+      <CollapsibleSection title="Conquistas de ofensiva" summary={noNumbers ? undefined : `${Object.keys(achieved).length} de ${MILESTONES.length}`} headerStyle={styles.sectionHeader}>
       <View style={styles.milestones}>
         {MILESTONES.map(m => (
           <MilestoneRow key={m.days} milestone={m} achievedAt={achieved[m.days]} streak={streak} noNumbers={noNumbers} />
         ))}
       </View>
+      </CollapsibleSection>
     </View>
   );
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  section:     { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong, paddingHorizontal: SPACING.md, marginTop: 8, marginBottom: 10 },
+  sectionHeader: { paddingHorizontal: SPACING.md },
   statsRow:    { flexDirection: 'row', gap: 10, paddingHorizontal: SPACING.md, marginBottom: 12 },
   stat:        { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 14, backgroundColor: colors.lightGray },
   statTop:     { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -197,10 +201,10 @@ const makeStyles = (colors) => StyleSheet.create({
   monthHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   monthTitle:  { fontFamily: FONTS.bold, fontSize: 15, color: colors.textStrong },
   weekRow:     { flexDirection: 'row', marginBottom: 4 },
-  weekday:     { width: `${100 / 7}%`, textAlign: 'center', fontFamily: FONTS.medium, fontSize: 12, color: colors.textSubtitle },
+  weekday:     { width: '14.28%', textAlign: 'center', fontFamily: FONTS.medium, fontSize: 12, color: colors.textSubtitle },
   grid:        { flexDirection: 'row', flexWrap: 'wrap' },
-  cell:        { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 3 },
-  dayCircle:   { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  cell:        { width: '14.28%', alignItems: 'center', paddingVertical: 3 },
+  dayCircle:   { width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: 'transparent', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   dayText:     { fontFamily: FONTS.regular, fontSize: 13, color: colors.textStrong },
   legend:      { flexDirection: 'row', gap: 16, marginTop: 10, paddingHorizontal: 4 },
   legendItem:  { flexDirection: 'row', alignItems: 'center', gap: 6 },

@@ -14,6 +14,7 @@ import WeeklyPlateGoal from './WeeklyPlateGoal';
 import GoalPickerModal from './GoalPickerModal';
 import AchievementsShelf from './AchievementsShelf';
 import AchievementModal from './AchievementModal';
+import CollapsibleSection from './CollapsibleSection';
 import { startOfWeek } from '../utils/foodGroups';
 import { goalProgress, fetchEncouraged, DEFAULT_GOAL } from '../utils/weeklyGoals';
 import { weekKey } from '../utils/weekKey';
@@ -88,11 +89,14 @@ export default function GoalsPanel({ onPosted }) {
 
   return (
     <View>
-      <WeeklyPlateGoal goalKey={goalKey} posts={posts} encouraged={encouraged} onChange={handleChangeGoal} />
+      <CollapsibleSection title="Metas" headerStyle={styles.sectionHeader}>
+        <WeeklyPlateGoal goalKey={goalKey} posts={posts} encouraged={encouraged} onChange={handleChangeGoal} />
+      </CollapsibleSection>
 
-      <Text style={styles.section}>Conquistas</Text>
-      <Text style={styles.sectionHint}>Cada meta semanal concluída vira uma conquista. Toque numa para compartilhar.</Text>
-      <AchievementsShelf results={results} onPick={setOpenAchievement} />
+      <CollapsibleSection title="Conquistas" summary={results.length ? `${results.length}` : undefined} headerStyle={styles.sectionHeader}>
+        <Text style={styles.sectionHint}>Cada meta semanal concluída vira uma conquista. Toque numa para compartilhar.</Text>
+        <AchievementsShelf results={results} onPick={setOpenAchievement} />
+      </CollapsibleSection>
 
       <GoalPickerModal
         visible={pickerOpen}
@@ -112,6 +116,6 @@ export default function GoalsPanel({ onPosted }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  section:     { fontFamily: FONTS.bold, fontSize: 16, color: colors.textStrong, paddingHorizontal: SPACING.md, marginTop: 16 },
-  sectionHint: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18, color: colors.textSubtitle, paddingHorizontal: SPACING.md, marginTop: 2, marginBottom: 10 },
+  sectionHeader: { paddingHorizontal: SPACING.md },
+  sectionHint: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18, color: colors.textSubtitle, paddingHorizontal: SPACING.md, marginBottom: 10 },
 });
