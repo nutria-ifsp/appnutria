@@ -30,32 +30,10 @@ import PostTypeSwitch from '../components/PostTypeSwitch';
 import RecipeLinkField from '../components/RecipeLinkField';
 import RecipeFields from '../components/RecipeFields';
 import { emptyRecipeDraft, validateRecipeDraft, recipePayload } from '../utils/postTypes';
+import { uriToBytes } from '../utils/uploads';
 import { FONTS, SPACING } from '../theme';
 
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
-
-// Upload via XHR+FileReader (único método confiável no Hermes)
-function uriToBytes(uri) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.onload = () => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64 = reader.result.split(',')[1];
-        const binary = atob(base64);
-        const arr = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) arr[i] = binary.charCodeAt(i);
-        resolve(arr);
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(xhr.response);
-    };
-    xhr.onerror = reject;
-    xhr.open('GET', uri);
-    xhr.responseType = 'blob';
-    xhr.send();
-  });
-}
 
 // ── StreakChip — raio + "Ofensiva" ───────────────────────────────────────────
 function StreakChip({ streak }) {

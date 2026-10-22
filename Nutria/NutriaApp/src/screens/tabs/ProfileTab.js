@@ -54,6 +54,11 @@ function PostGridItem({ post, onPress }) {
           <Ionicons name="book" size={12} color="#FFFFFF" />
         </View>
       )}
+      {post.post_type === 'achievement' && (
+        <View style={gridStyles.recipeBadge}>
+          <Ionicons name="trophy" size={12} color="#FFFFFF" />
+        </View>
+      )}
     </TouchableOpacity>
   );
 }

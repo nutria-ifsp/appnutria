@@ -481,7 +481,7 @@ function TabsRoot({ route }) {
       <GoalProgressModal
         data={goalModal}
         onClose={() => setGoalModal(null)}
-        onSeeRecipe={() => { setGoalModal(null); navigation.navigate('Goals'); }}
+        onSeeAchievement={() => { setGoalModal(null); navigation.navigate('Goals'); }}
       />
       <View style={styles.container}>
 
