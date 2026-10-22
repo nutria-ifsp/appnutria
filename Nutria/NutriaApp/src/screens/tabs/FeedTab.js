@@ -124,7 +124,7 @@ export default function FeedTab({ navigation, feedRef }) {
   navigationRef.current = navigation;
   const route = useRoute();
 
-  const { validateStreak, showStreakPopup, popupKind, freezesLeft, dismissStreakPopup, milestone, dismissMilestone } = useStreakValidation();
+  const { validateStreak, showStreakPopup, popupKind, freezesLeft, cheers, dismissStreakPopup, milestone, dismissMilestone } = useStreakValidation();
 
   // Abas do feed: Feed (todos) ou Seguindo; a última escolha fica guardada
   const [scope, setScope] = useState('all');
@@ -260,7 +260,7 @@ export default function FeedTab({ navigation, feedRef }) {
       </KeyboardAvoidingView>
 
       {/* Popup de streak perdida — fora da FlatList, dentro do View raiz */}
-      <StreakLostPopup visible={showStreakPopup} kind={popupKind} freezesLeft={freezesLeft} onDismiss={dismissStreakPopup} />
+      <StreakLostPopup visible={showStreakPopup} kind={popupKind} freezesLeft={freezesLeft} cheers={cheers} onDismiss={dismissStreakPopup} />
       <StreakMilestonePopup milestone={milestone} onDismiss={dismissMilestone} />
 
     </View>

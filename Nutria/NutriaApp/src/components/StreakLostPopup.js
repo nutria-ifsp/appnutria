@@ -13,12 +13,13 @@ import {
 import { FONTS } from '../theme';
 import { useTheme } from '../context/ThemeContext';
 import { useNoNumbers } from '../hooks/useNoNumbers';
+import { cheerText } from '../utils/cheers';
 
 const STREAK_BADGE_GRAY = require('../../assets/images/streak-badge-gray.png');
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
 
 // kind: 'lost' (sequência perdida) ou 'freeze' (um congelamento salvou a sequência)
-export default function StreakLostPopup({ visible, onDismiss, kind = 'lost', freezesLeft = 0 }) {
+export default function StreakLostPopup({ visible, onDismiss, kind = 'lost', freezesLeft = 0, cheers = [] }) {
   const { colors } = useTheme();
   const noNumbers = useNoNumbers();
   const freeze = kind === 'freeze';
@@ -88,6 +89,17 @@ export default function StreakLostPopup({ visible, onDismiss, kind = 'lost', fre
                 : 'Volte hoje para começar uma nova sequência!'}
             </Text>
 
+            {!freeze && cheers.length > 0 && (
+              <View style={styles.cheerBox}>
+                <Text style={styles.cheerTitle}>Quem torceu por você 💚</Text>
+                {cheers.slice(0, 3).map(c => (
+                  <Text key={c.id} style={styles.cheerLine} numberOfLines={1}>
+                    @{c.sender?.username ?? 'alguém'}: {cheerText(c.message)}
+                  </Text>
+                ))}
+              </View>
+            )}
+
             <TouchableOpacity style={styles.btn} onPress={handleDismiss} activeOpacity={0.85}>
               <Text style={styles.btnText}>{freeze ? 'Continuar' : 'Começar de novo hoje'}</Text>
             </TouchableOpacity>
@@ -146,6 +158,9 @@ const makeStyles = (colors) => StyleSheet.create({
   },
 
   badgeSnow: { fontSize: 38, marginTop: -5 },
+  cheerBox:   { alignSelf: 'stretch', padding: 12, borderRadius: 14, backgroundColor: colors.lightGray, marginBottom: 20 },
+  cheerTitle: { fontFamily: FONTS.bold, fontSize: 13.5, color: colors.textStrong, marginBottom: 4 },
+  cheerLine:  { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 19, color: colors.textSubtitle },
 
   title: {
     fontFamily: FONTS.bold,

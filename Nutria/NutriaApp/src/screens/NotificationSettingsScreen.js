@@ -78,6 +78,12 @@ export default function NotificationSettingsScreen({ navigation }) {
             onValueChange={() => toggleNotifPref('group_messages')}
           />
           <SettingsSwitchRow
+            icon="heart-circle-outline"
+            label="Torcidas"
+            value={isNotifEnabled('cheers')}
+            onValueChange={() => toggleNotifPref('cheers')}
+          />
+          <SettingsSwitchRow
             icon="flame-outline"
             label="Lembrete de sequência"
             value={isNotifEnabled('streak_reminder')}

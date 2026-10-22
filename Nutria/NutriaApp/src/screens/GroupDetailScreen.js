@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import CheerModal from '../components/CheerModal';
 import { useUser } from '../context/UserContext';
 import { useNoNumbers } from '../hooks/useNoNumbers';
 import { supabase } from '../../supabase';
@@ -69,7 +70,7 @@ function SegmentedControl({ active, onChange }) {
 }
 
 // ── RankingItem ───────────────────────────────────────────────────────────────
-function RankingItem({ item, position, isCurrentUser }) {
+function RankingItem({ item, position, isCurrentUser, onCheer }) {
   const streak     = item.profiles?.streak ?? 0;
   const noNumbers  = useNoNumbers();
   const isTop3     = position <= 3;
@@ -106,6 +107,12 @@ function RankingItem({ item, position, isCurrentUser }) {
           ? <Text style={rankStyles.handle}>@{item.profiles?.username}</Text>
           : null}
       </View>
+
+      {!isCurrentUser && onCheer && (
+        <TouchableOpacity onPress={() => onCheer(item)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel={`Torcer por ${item.profiles?.username ?? 'esta pessoa'}`}>
+          <Ionicons name="heart-outline" size={22} color={COLORS.primary} />
+        </TouchableOpacity>
+      )}
 
       <View style={rankStyles.streakWrap}>
         <Image
@@ -198,6 +205,10 @@ export default function GroupDetailScreen({ route, navigation }) {
   const [rankSearch,     setRankSearch]     = useState('');
   const [showAll,        setShowAll]        = useState(false);
   const [transferModal,  setTransferModal]  = useState(false);
+  const [cheerTarget,    setCheerTarget]    = useState(null);   // { id, username }: "Torcer" por um membro
+  const handleCheer = useCallback((member) => {
+    setCheerTarget({ id: member.user_id, username: member.profiles?.username ?? '' });
+  }, []);
 
   useEffect(() => {
     fetchMembership();
@@ -484,6 +495,7 @@ export default function GroupDetailScreen({ route, navigation }) {
                 item={item}
                 position={realPosition}
                 isCurrentUser={item.user_id === userId}
+                onCheer={membership === 'approved' ? handleCheer : undefined}
               />
             );
           }}
@@ -587,6 +599,7 @@ export default function GroupDetailScreen({ route, navigation }) {
       }
 
       {/* Modal de transferência de admin */}
+      <CheerModal recipient={cheerTarget} senderId={userId} onClose={() => setCheerTarget(null)} />
       <TransferAdminModal
         visible={transferModal}
         members={members}

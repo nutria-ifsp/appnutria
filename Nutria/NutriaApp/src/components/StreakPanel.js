@@ -18,6 +18,7 @@ import {
   MILESTONES, MAX_FREEZES, MONTH_NAMES, WEEKDAY_INITIALS, monthCells, toDayStr,
 } from '../utils/streaks';
 import { GOLD } from '../utils/achievements';
+import { fetchReceivedCheers, cheerText } from '../utils/cheers';
 import { FONTS, SPACING } from '../theme';
 
 const FREEZE_BLUE = '#8CCBF5';
@@ -101,6 +102,7 @@ export default function StreakPanel() {
   const [days, setDays] = useState({});               // 'YYYY-MM-DD' → 'post' | 'freeze'
   const [stats, setStats] = useState({ longest: profile?.longest_streak ?? 0, freezes: profile?.streak_freezes ?? 0 });
   const [achieved, setAchieved] = useState({});       // dias do marco → achieved_at
+  const [cheers, setCheers] = useState([]);           // torcidas recebidas nos últimos dias
 
   // Recorde, congelamentos e marcos
   useEffect(() => {
@@ -112,6 +114,7 @@ export default function StreakPanel() {
       ]);
       if (p.data) setStats({ longest: p.data.longest_streak ?? 0, freezes: p.data.streak_freezes ?? 0 });
       setAchieved(Object.fromEntries((ms.data ?? []).map(r => [r.milestone, r.achieved_at])));
+      setCheers(await fetchReceivedCheers(userId, 14, 10));
     })();
   }, [userId, streak]);
 
@@ -185,6 +188,24 @@ export default function StreakPanel() {
           <MilestoneRow key={m.days} milestone={m} achievedAt={achieved[m.days]} streak={streak} noNumbers={noNumbers} />
         ))}
       </View>
+      </CollapsibleSection>
+
+      <CollapsibleSection title="Torcidas recebidas" summary={cheers.length ? `${cheers.length}` : undefined} headerStyle={styles.sectionHeader}>
+        {cheers.length === 0 ? (
+          <Text style={styles.hint}>Quando alguém mandar uma torcida pra você, ela aparece aqui.</Text>
+        ) : (
+          <View style={styles.milestones}>
+            {cheers.map(c => (
+              <View key={c.id} style={styles.milestone}>
+                <Text style={styles.milestoneEmoji}>💚</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.milestoneName}>@{c.sender?.username ?? 'alguém'}</Text>
+                  <Text style={styles.milestoneSub}>{cheerText(c.message)} · {new Date(c.created_at).toLocaleDateString('pt-BR')}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
       </CollapsibleSection>
     </View>
   );
