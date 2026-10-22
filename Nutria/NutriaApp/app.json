@@ -2,7 +2,7 @@
   "expo": {
     "name": "Nutria",
     "slug": "nutria-app",
-    "version": "1.1.0",
+    "version": "1.1.0-alpha",
     "orientation": "portrait",
     "scheme": "nutria",
     "icon": "./assets/images/app-icon.png",
