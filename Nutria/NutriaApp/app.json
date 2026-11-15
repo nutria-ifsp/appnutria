@@ -7,7 +7,6 @@
     "scheme": "nutria",
     "icon": "./assets/images/app-icon.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": false,
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.nutria.app",
@@ -27,9 +26,16 @@
           "action": "VIEW",
           "autoVerify": true,
           "data": [
-            { "scheme": "https", "host": "nutria-ifsp.github.io", "pathPrefix": "/website/post" }
+            {
+              "scheme": "https",
+              "host": "nutria-ifsp.github.io",
+              "pathPrefix": "/website/post"
+            }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "googleServicesFile": "./google-services.json",
@@ -60,7 +66,11 @@
           "icon": "./assets/images/app-icon.png",
           "color": "#FE4A01"
         }
-      ]
+      ],
+      "expo-font",
+      "expo-sharing",
+      "expo-web-browser",
+      "expo-status-bar"
     ],
     "owner": "alicfb",
     "extra": {
