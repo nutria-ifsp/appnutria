@@ -23,6 +23,7 @@ import { useNoNumbers } from '../../hooks/useNoNumbers';
 import StreakLostPopup from '../../components/StreakLostPopup';
 import StreakMilestonePopup from '../../components/StreakMilestonePopup';
 import StreakPanel from '../../components/StreakPanel';
+import NutritionDashboard from '../../components/NutritionDashboard';
 import GoalsPanel from '../../components/GoalsPanel';
 import SavedPostsGrid from '../../components/SavedPostsGrid';
 import WeeklyPlateGoal from '../../components/WeeklyPlateGoal';
@@ -711,6 +712,8 @@ export default function ProfileTab({ navigation }) {
         {section === 'progress' && (
           <View style={{ paddingTop: SPACING.md }}>
             <StreakPanel />
+            {/* Dashboard de nutrição (IA): some sozinho para quem não tem acesso ou usa o "Modo sem números" */}
+            <NutritionDashboard />
             <GoalsPanel onPosted={() => navigation.navigate('TabsRoot', { refresh: Date.now(), switchTab: 'feed', switchNonce: Date.now() })} />
           </View>
         )}

@@ -106,7 +106,11 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const { text } = await req.json();
+    // "source" é opcional: o formulário manual do app manda "manual" (a pessoa
+    // digitou nome + quantidade); o campo de texto livre manda "texto" (padrão).
+    // Qualquer outro valor é ignorado e vira "texto".
+    const { text, source: sourceParam } = await req.json();
+    const source = sourceParam === "manual" ? "manual" : "texto";
     if (!text || typeof text !== "string" || text.trim().length === 0) {
       return new Response(
         JSON.stringify({ error: "Envie 'text' com a lista de alimentos." }),
@@ -148,7 +152,7 @@ Deno.serve(async (req: Request) => {
         quantity_description: item.quantity_description,
         category: item.category,
         estimated_shelf_life_days: item.estimated_shelf_life_days,
-        source: "texto",
+        source,
       }));
 
       const { data: inserted, error: insertError } = await supabaseClient

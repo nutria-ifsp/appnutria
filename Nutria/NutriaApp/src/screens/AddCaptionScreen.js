@@ -3,6 +3,11 @@
 // Tela de legenda — aparece após escolher a(s) foto(s) na AddMealScreen.
 // Recebe `photoUris` (até MAX_POST_PHOTOS), permite adicionar/remover fotos
 // e publica o post.
+//
+// NOVO (IA): para posts de refeição, quem tem acesso aos recursos de IA vê o painel
+// "Análise nutricional com IA". Ao publicar, a análise (já revisada/editada pela
+// pessoa) é gravada na tabela meal_analyses, ligada ao post recém-criado. Se algo
+// falhar na análise, o post é publicado normalmente — a IA nunca bloqueia a publicação.
 
 import React, { useState, useCallback, useMemo } from 'react';
 import {
@@ -31,6 +36,10 @@ import RecipeLinkField from '../components/RecipeLinkField';
 import RecipeFields from '../components/RecipeFields';
 import { emptyRecipeDraft, validateRecipeDraft, recipePayload } from '../utils/postTypes';
 import { uriToBytes } from '../utils/uploads';
+import { useNoNumbers } from '../hooks/useNoNumbers';
+import { hasPremiumAccess } from '../utils/premium';
+import { saveMealAnalysis } from '../utils/mealAnalysis';
+import MealAnalysisPanel from '../components/MealAnalysisPanel';
 import { rescheduleMealReminders } from '../utils/mealReminders';
 import { FONTS, SPACING } from '../theme';
 
@@ -76,6 +85,15 @@ export default function AddCaptionScreen({ route, navigation }) {
   const [recipeLink, setRecipeLink] = useState(initialRecipeLink ?? null);
   const suggestions = useMentionSuggestions(caption);
 
+  // ── IA: análise nutricional ────────────────────────────────────────────────
+  // O "Modo sem números" esconde calorias/macros, então a análise some junto
+  // (o objetivo dela é justamente mostrar números).
+  const noNumbers = useNoNumbers();
+  const showAnalysis = hasPremiumAccess(profile) && !noNumbers && !isRecipePost;
+  // O painel avisa aqui o que está na tela: itens, total e se há itens editados
+  // que ainda não foram recalculados (pending).
+  const [analysis, setAnalysis] = useState({ hasAnalysis: false, items: [], total: null, pending: false });
+
   const addPhotos = useCallback((uris) => {
     setPhotos(prev => [...prev, ...uris.filter(u => !prev.includes(u))].slice(0, MAX_POST_PHOTOS));
   }, []);
@@ -110,7 +128,8 @@ export default function AddCaptionScreen({ route, navigation }) {
     ]);
   }, [pickFromCamera, pickFromGallery]);
 
-  const handlePublish = useCallback(async () => {
+  // Publica o post. `saveAnalysis` diz se a análise de IA deve ser gravada junto.
+  const doPublish = useCallback(async (saveAnalysis) => {
     if (publishing || photos.length === 0) return;
     if (isRecipePost) {
       const problem = validateRecipeDraft(recipeDraft);
@@ -144,7 +163,7 @@ export default function AddCaptionScreen({ route, navigation }) {
       // image_url = capa (grids, denúncias); image_urls só em posts com 2+ fotos,
       // assim posts de uma foto seguem funcionando mesmo sem a migration 0003.
       // O banco atualiza o streak automaticamente via trigger no INSERT.
-      const { error: insertErr } = await supabase.from('posts').insert({
+      const { data: newPost, error: insertErr } = await supabase.from('posts').insert({
         user_id: userId,
         image_url: urls[0],
         ...(urls.length > 1 ? { image_urls: urls } : {}),
@@ -156,8 +175,18 @@ export default function AddCaptionScreen({ route, navigation }) {
           : { meal_type: mealType, food_groups: foodGroups.length ? foodGroups : null }),
         diets: diets.length ? diets : null,
         ...(!isRecipePost && recipeLink?.id ? { recipe_post_id: recipeLink.id } : {}),
-      });
+      }).select('id').single();   // .select('id').single() devolve o id do post recém-criado
       if (insertErr) throw insertErr;
+
+      // Análise nutricional por IA (opcional): grava ligada ao post recém-criado.
+      // Se falhar, o post continua publicado — a análise é um extra e nunca bloqueia.
+      if (saveAnalysis && showAnalysis && analysis.hasAnalysis && newPost?.id) {
+        try {
+          await saveMealAnalysis({ postId: newPost.id, userId, items: analysis.items });
+        } catch (e) {
+          console.warn('saveMealAnalysis:', e?.message);
+        }
+      }
       rescheduleMealReminders(userId);   // a refeição de hoje já foi registrada
 
       // Receitas não entram na meta semanal
@@ -173,7 +202,23 @@ export default function AddCaptionScreen({ route, navigation }) {
       setPublishing(false);
       setProgress('');
     }
-  }, [photos, caption, mealType, foodGroups, diets, postType, recipeDraft, recipeLink, isRecipePost, publishing, userId, navigation, profile?.weekly_goal]);
+  }, [photos, caption, mealType, foodGroups, diets, postType, recipeDraft, recipeLink, isRecipePost, publishing, userId, navigation, profile?.weekly_goal, analysis, showAnalysis]);
+
+  // Botão "Publicar": se a pessoa editou itens da análise e não recalculou, pergunta o que fazer.
+  const handlePublish = useCallback(() => {
+    if (showAnalysis && analysis.hasAnalysis && analysis.pending) {
+      Alert.alert(
+        'Itens editados sem recalcular',
+        'Você editou itens da análise e ainda não recalculou os valores. Quer voltar e recalcular, ou publicar sem a análise nutricional?',
+        [
+          { text: 'Voltar e recalcular', style: 'cancel' },
+          { text: 'Publicar sem a análise', onPress: () => doPublish(false) },
+        ],
+      );
+      return;
+    }
+    doPublish(true);
+  }, [showAnalysis, analysis, doPublish]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -250,6 +295,18 @@ export default function AddCaptionScreen({ route, navigation }) {
               <CollapsibleSection title="O que tem no seu prato? (opcional)" summary={markedLabel(foodGroups.length)}>
                 <FoodGroupChips value={foodGroups} onChange={setFoodGroups} disabled={publishing} />
               </CollapsibleSection>
+
+              {/* Análise nutricional por IA. Fica sempre montada (sem CollapsibleSection) para o
+                  resultado não se perder se a pessoa rolar a tela ou mexer em outros campos. */}
+              {showAnalysis && (
+                <View style={styles.analysisBox}>
+                  <View style={styles.analysisHeader}>
+                    <Ionicons name="sparkles" size={16} color={colors.primary} />
+                    <Text style={styles.analysisTitle}>Análise nutricional com IA</Text>
+                  </View>
+                  <MealAnalysisPanel photoUri={photos[0]} disabled={publishing} onChange={setAnalysis} />
+                </View>
+              )}
             </>
           )}
 
@@ -312,6 +369,10 @@ const makeStyles = (colors) => StyleSheet.create({
   captionInput:{ fontFamily: FONTS.regular, fontSize: 15, color: colors.textStrong, minHeight: 90, textAlignVertical: 'top', paddingTop: 4, marginTop: SPACING.md },
 
   divider:     { height: 1, backgroundColor: colors.lightGray, marginVertical: SPACING.md },
+
+  analysisBox:    { borderBottomWidth: 1, borderBottomColor: colors.lightGray, paddingVertical: 12 },
+  analysisHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  analysisTitle:  { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong },
 
   streakChip:  { flexDirection: 'row', alignItems: 'center', gap: 8 },
   streakBadge: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
