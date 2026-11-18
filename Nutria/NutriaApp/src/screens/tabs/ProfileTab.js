@@ -23,6 +23,8 @@ import { useNoNumbers } from '../../hooks/useNoNumbers';
 import StreakLostPopup from '../../components/StreakLostPopup';
 import StreakMilestonePopup from '../../components/StreakMilestonePopup';
 import StreakPanel from '../../components/StreakPanel';
+import NutritionDashboard from '../../components/NutritionDashboard';
+import { hasPremiumAccess } from '../../utils/premium';
 import GoalsPanel from '../../components/GoalsPanel';
 import SavedPostsGrid from '../../components/SavedPostsGrid';
 import WeeklyPlateGoal from '../../components/WeeklyPlateGoal';
@@ -153,12 +155,17 @@ function SectionTab({ label, icon, active, onPress }) {
 //   - Segue o dedo via PanResponder durante o arrasto
 //   - Ao soltar: se passou 30% da largura → fecha; senão → volta
 //   - Overlay opacity acompanha translateX interpolado
-const SCREEN_W     = Dimensions.get('window').width;
-const DRAWER_WIDTH = SCREEN_W * 0.68;   // 68% — não cobre status bar
+// CORREÇÃO do menu "deformado" (só os ícones apareciam, sem o fundo branco e sem os títulos):
+// a largura da tela é lida UMA vez, quando o arquivo é carregado. Em alguns momentos do Expo Go
+// essa leitura vem 0 (ou indefinida), e a gaveta ficava com largura zero — os ícones (tamanho
+// fixo) transbordavam e os textos (flex: 1) sumiam. Agora há valores de reserva e um MÍNIMO de
+// 270 px para a gaveta, então ela nunca mais colapsa.
+const SCREEN_W     = Dimensions.get('window').width || Dimensions.get('screen').width || 360;
+const DRAWER_WIDTH = Math.max(Math.round(SCREEN_W * 0.68), 270);   // ~68% da tela, no mínimo 270
 const EDGE_HIT_WIDTH = 24;              // área de borda para abrir arrastando
 const SNAP_THRESHOLD = DRAWER_WIDTH * 0.3;
 
-function SideDrawer({ visible, onClose, onEditProfile, onDietProfile, onWeeklyGoals, onChangeGoal, onUpdateData, onSettings, onPremium, onReportsCenter, isAdmin, onLogout, translateRef }) {
+function SideDrawer({ visible, onClose, onEditProfile, onDietProfile, onWeeklyGoals, onChangeGoal, onUpdateData, onSettings, onPremium, showPremium, onReportsCenter, isAdmin, onLogout, translateRef }) {
   const { colors } = useTheme();
   const drawerStyles = useMemo(() => makeDrawerStyles(colors), [colors]);
   const translateX = useRef(new Animated.Value(DRAWER_WIDTH)).current;
@@ -311,16 +318,19 @@ function SideDrawer({ visible, onClose, onEditProfile, onDietProfile, onWeeklyGo
             <Ionicons name="chevron-forward" size={16} color={colors.textSubtitle} style={{ marginLeft: 'auto' }} />
           </TouchableOpacity>
 
-          <View style={drawerStyles.divider} />
-
-          {/* Premium */}
-          <TouchableOpacity style={drawerStyles.item} onPress={onPremium}>
-            <View style={[drawerStyles.itemIcon, { backgroundColor: '#F3EEFF' }]}>
-              <Ionicons name="diamond-outline" size={20} color="#7C3AED" />
-            </View>
-            <Text style={[drawerStyles.itemText, { color: '#7C3AED' }]}>Assinar Premium</Text>
-            <Ionicons name="chevron-forward" size={16} color="#7C3AED" style={{ marginLeft: 'auto' }} />
-          </TouchableOpacity>
+          {/* "Assinar Premium": só aparece para quem AINDA não tem acesso aos recursos Premium */}
+          {showPremium && (
+            <>
+              <View style={drawerStyles.divider} />
+              <TouchableOpacity style={drawerStyles.item} onPress={onPremium}>
+                <View style={[drawerStyles.itemIcon, { backgroundColor: '#F3EEFF' }]}>
+                  <Ionicons name="diamond-outline" size={20} color="#7C3AED" />
+                </View>
+                <Text style={[drawerStyles.itemText, { color: '#7C3AED' }]}>Assinar Premium</Text>
+                <Ionicons name="chevron-forward" size={16} color="#7C3AED" style={{ marginLeft: 'auto' }} />
+              </TouchableOpacity>
+            </>
+          )}
 
           {/* Central de Denúncias — visível só para administradores */}
           {isAdmin && (
@@ -710,6 +720,8 @@ export default function ProfileTab({ navigation }) {
 
         {section === 'progress' && (
           <View style={{ paddingTop: SPACING.md }}>
+            {/* Dashboard de nutrição (Premium): fica no topo da aba, acima da Ofensiva (calendário, metas e conquistas) */}
+            <NutritionDashboard />
             <StreakPanel />
             <GoalsPanel onPosted={() => navigation.navigate('TabsRoot', { refresh: Date.now(), switchTab: 'feed', switchNonce: Date.now() })} />
           </View>
@@ -727,6 +739,7 @@ export default function ProfileTab({ navigation }) {
         onUpdateData={handleUpdateData}
         onSettings={handleSettings}
         onPremium={handlePremium}
+        showPremium={!hasPremiumAccess(profile)}
         onReportsCenter={handleReportsCenter}
         isAdmin={isAdmin}
         onLogout={handleLogout}
@@ -796,7 +809,8 @@ const makeDrawerStyles = (colors) => StyleSheet.create({
   panel:         {
     position: 'absolute', top: 0, bottom: 0, right: 0,
     width: DRAWER_WIDTH,
-    backgroundColor: colors.surface,
+    minWidth: 270,
+    backgroundColor: colors.surface || '#FFFFFF',
     shadowColor: '#000',
     shadowOffset: { width: -6, height: 0 },
     shadowOpacity: 0.22,

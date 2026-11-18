@@ -47,6 +47,7 @@ import ForgotPasswordScreen from './ForgotPasswordScreen';
 import ResetPasswordScreen  from './ResetPasswordScreen';
 import ReportsCenterScreen  from './ReportsCenterScreen';
 import SettingsScreen       from './SettingsScreen';
+import PantryScreen         from './PantryScreen';
 import NotificationsScreen  from './NotificationsScreen';
 import FilteredPostsScreen  from './FilteredPostsScreen';
 import { useUser }         from '../context/UserContext';
@@ -549,6 +550,8 @@ export default function MainAppScreen() {
       <Stack.Screen name="GroupDetail"     component={GroupDetailScreen} />
       <Stack.Screen name="ReportsCenter"   component={ReportsCenterScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Settings"        component={SettingsScreen} options={{ animation: 'slide_from_right' }} />
+      {/* Despensa (IA): aberta pelo botão "Minha despensa" da aba Sugestões */}
+      <Stack.Screen name="Pantry"          component={PantryScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Notifications"   component={NotificationsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="Goals"           component={GoalsScreen} options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="BlockedUsers"      component={BlockedUsersScreen} options={{ animation: 'slide_from_right' }} />

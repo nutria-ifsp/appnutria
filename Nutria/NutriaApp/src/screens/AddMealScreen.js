@@ -21,6 +21,11 @@ import { FONTS, SPACING, RADIUS } from '../theme';
 const STREAK_BADGE = require('../../assets/images/streak-badge.png');
 const { width: SW } = Dimensions.get('window');
 
+// Ajuste fino da moldura quadrada (em pixels): positivo DESCE a moldura, negativo SOBE.
+// A posição base já é calculada automaticamente (veja `guideStyle` mais abaixo); use este
+// valor só se, no seu celular, ainda for preciso empurrar a moldura um pouco.
+const GUIDE_OFFSET_Y = 0;
+
 // Compressão via quality no takePictureAsync e launchImageLibraryAsync.
 // O expo-image-manipulator requer build nativo — não funciona no Expo Go.
 // quality: 0.4 reduz ~60-70% do tamanho sem perda visível em tela mobile.
@@ -56,6 +61,12 @@ export default function AddMealScreen({ navigation, route }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const cameraRef = useRef(null);
+
+  // Medidas da faixa superior (voltar + ofensiva) e da faixa de controles inferior. Com elas
+  // calculamos o centro da ÁREA LIVRE do visor (entre as duas faixas), que é onde a moldura
+  // quadrada deve ficar — e não o centro da tela inteira, que é "puxado" pelos controles.
+  const [topBarBottom, setTopBarBottom] = useState(null);     // y onde termina a faixa superior
+  const [bottomBarTop, setBottomBarTop] = useState(null);     // y onde começa a faixa inferior
 
   const [permission, requestPermission] = useCameraPermissions();
   const [facing,     setFacing]     = useState('back');
@@ -142,6 +153,22 @@ export default function AddMealScreen({ navigation, route }) {
     );
   }
 
+  // Tamanho e posição da moldura: cabe na área livre (com 16 px de folga em cima e embaixo) e
+  // fica centralizada nela. `marginTop` negativo/positivo desloca a partir do centro da tela.
+  const freeTop = topBarBottom ?? 0;
+  const freeBottom = bottomBarTop ?? Dimensions.get('window').height;
+  const freeHeight = Math.max(freeBottom - freeTop, 0);
+  const guideSize = freeHeight > 0 ? Math.min(SQUARE, freeHeight - 32) : SQUARE;
+  const screenCenterY = Dimensions.get('window').height / 2;
+  const freeCenterY = (freeTop + freeBottom) / 2;
+  const guideStyle = {
+    width: guideSize,
+    height: guideSize,
+    // O wrapper centraliza no meio da tela; o marginTop leva o centro da moldura até o centro
+    // da área livre (+ o ajuste fino).
+    marginTop: topBarBottom != null && bottomBarTop != null ? (freeCenterY - screenCenterY) * 2 + GUIDE_OFFSET_Y * 2 : 0,
+  };
+
   return (
     <View style={styles.fullscreen}>
       {/* Container com reveal circular saindo do canto superior esquerdo */}
@@ -160,7 +187,11 @@ export default function AddMealScreen({ navigation, route }) {
         <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing} />
 
         {/* Overlay superior: voltar + ofensiva */}
-        <SafeAreaView style={styles.overlayTop} edges={['top']}>
+        <SafeAreaView
+          style={styles.overlayTop}
+          edges={['top']}
+          onLayout={(e) => setTopBarBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}
+        >
           <TouchableOpacity
             style={styles.iconCircle}
             onPress={closeWithReveal}
@@ -181,12 +212,18 @@ export default function AddMealScreen({ navigation, route }) {
         </SafeAreaView>
 
         {/* Moldura quadrada indicando o recorte */}
+        {/* O quadrado é centralizado entre a faixa superior e os controles. Antes de as faixas
+            serem medidas (primeiro frame), usa o centro da tela como reserva. */}
         <View style={styles.squareGuideWrap} pointerEvents="none">
-          <View style={styles.squareGuide} />
+          <View style={[styles.squareGuide, guideStyle]} />
         </View>
 
         {/* Controles inferiores */}
-        <SafeAreaView style={styles.overlayBottom} edges={['bottom']}>
+        <SafeAreaView
+          style={styles.overlayBottom}
+          edges={['bottom']}
+          onLayout={(e) => setBottomBarTop(e.nativeEvent.layout.y)}
+        >
           <PostTypeSwitch value={postType} onChange={setPostType} onCamera disabled={processing} />
           <View style={styles.controlsRow}>
             {/* Galeria */}

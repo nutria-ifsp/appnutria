@@ -28,6 +28,7 @@ import { getMealType } from '../utils/mealTypes';
 import MealTypeChips from './MealTypeChips';
 import FoodGroupChips from './FoodGroupChips';
 import PlateSummary from './PlateSummary';
+import MealNutritionSummary from './MealNutritionSummary';
 import DietChips from './DietChips';
 import DietBadges from './DietBadges';
 import CollapsibleSection, { markedLabel } from './CollapsibleSection';
@@ -1221,6 +1222,10 @@ export default function PostCard({
         )}
         <PlateSummary groups={foodGroups} />
         <DietBadges diets={diets} compact style={{ marginBottom: 6 }} />
+
+        {/* Resumo nutricional da IA: só aparece para o DONO do post (e o banco também só
+            deixa o dono ler a análise). Posts sem análise não mostram nada. */}
+        {isOwnPost && !recipePost && !achievementPost && <MealNutritionSummary postId={post.id} analysis={post.meal_analyses} />}
 
         {caption ? (
           <Text style={styles.caption}>
