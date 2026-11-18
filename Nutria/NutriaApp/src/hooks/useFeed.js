@@ -1,4 +1,11 @@
 // src/hooks/useFeed.js
+
+// NOTA (IA): as consultas do feed (carga inicial e "carregar mais") trazem JUNTO o resumo
+// nutricional de cada post (tabela meal_analyses). Como a RLS só deixa o DONO ler a análise,
+// o campo vem preenchido apenas nos posts da própria pessoa (nos demais vem null) — e o
+// PostCard não precisa fazer uma consulta extra por post. A consulta do realtime (post novo
+// recém-publicado) NÃO traz esse campo de propósito: nesse instante a análise ainda está sendo
+// gravada, então o MealNutritionSummary busca por conta própria (e tenta de novo se preciso).
 //
 // Fixes aplicados nesta versão:
 //   - BUG 4: fetchPosts limpa a lista antes de setar (evita duplicate keys)
@@ -57,7 +64,8 @@ export function useFeed(currentUserId, scope = 'all') {
         .from('posts')
         .select(`
           id, image_url, image_urls, meal_type, food_groups, diets, post_type, recipe, recipe_post_id, recipe_removed, caption, likes_count, reactions, created_at,
-          profiles ( id, username, avatar_url, streak, hide_my_counts )
+          profiles ( id, username, avatar_url, streak, hide_my_counts ),
+          meal_analyses ( calories_kcal, carbs_g, protein_g, fat_g, is_estimate )
         `)
         .order('created_at', { ascending: false })
         .range(0, PAGE_SIZE - 1);
@@ -129,7 +137,8 @@ export function useFeed(currentUserId, scope = 'all') {
         .from('posts')
         .select(`
           id, image_url, image_urls, meal_type, food_groups, diets, post_type, recipe, recipe_post_id, recipe_removed, caption, likes_count, reactions, created_at,
-          profiles ( id, username, avatar_url, streak, hide_my_counts )
+          profiles ( id, username, avatar_url, streak, hide_my_counts ),
+          meal_analyses ( calories_kcal, carbs_g, protein_g, fat_g, is_estimate )
         `)
         .order('created_at', { ascending: false })
         .range(from, from + PAGE_SIZE - 1);

@@ -1225,7 +1225,7 @@ export default function PostCard({
 
         {/* Resumo nutricional da IA: só aparece para o DONO do post (e o banco também só
             deixa o dono ler a análise). Posts sem análise não mostram nada. */}
-        {isOwnPost && !recipePost && !achievementPost && <MealNutritionSummary postId={post.id} />}
+        {isOwnPost && !recipePost && !achievementPost && <MealNutritionSummary postId={post.id} analysis={post.meal_analyses} />}
 
         {caption ? (
           <Text style={styles.caption}>

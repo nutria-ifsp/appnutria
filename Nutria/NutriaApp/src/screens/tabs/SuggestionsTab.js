@@ -1,8 +1,10 @@
 // src/screens/tabs/SuggestionsTab.js
 //
 // Aba "Sugestões". Tem duas versões:
-//   - SuggestionsPremium: sugestões de refeição geradas por IA (função suggest-meals),
-//     liberada por hasPremiumAccess() (utils/premium.js);
+//   - SuggestionsPremium (roxo): para quem tem acesso aos recursos Premium (utils/premium.js).
+//     Tem duas abas deslizantes, no mesmo modelo de Perfil | Progresso:
+//       "Sugestões" → receitas geradas por IA, uma refeição por vez (função suggest-meals);
+//       "Despensa"  → lista dos alimentos que a pessoa tem em casa (PantryPanel).
 //   - WaitlistView: o antigo Fake Door Test (lista de espera, premium_waitlist), mostrado
 //     para quem ainda não tem acesso.
 // O componente exportado só escolhe qual das duas mostrar.
@@ -14,13 +16,17 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useNavigation } from '@react-navigation/native';
 import { useUser } from '../../context/UserContext';
 import { useTheme } from '../../context/ThemeContext';
 import { hasPremiumAccess } from '../../utils/premium';
-import { suggestMeals } from '../../utils/aiApi';
+import { suggestMealSection } from '../../utils/aiApi';
 import { GOAL_LABELS } from '../../utils/caloricCalc';
+import { usePremiumColors } from '../../theme/premium';
 import RecipeSuggestionCard from '../../components/RecipeSuggestionCard';
+import PantryPanel from '../../components/PantryPanel';
+import AILoading from '../../components/AILoading';
+import AIErrorView from '../../components/AIErrorView';
+import AIEmptyState from '../../components/AIEmptyState';
 import { FONTS, SPACING, RADIUS } from '../../theme';
 
 const PURPLE       = '#7C3AED';
@@ -199,10 +205,11 @@ const makeStyles = (colors) => StyleSheet.create({
 });
 
 // ════════════════════════════════════════════════════════════════════════════
-// NOVO — Sugestões de refeição com IA
+// NOVO — Sugestões de refeição com IA (roxo Premium) + Despensa
 // ════════════════════════════════════════════════════════════════════════════
 
-// Seções do dia, na ordem em que aparecem (as chaves vêm da função suggest-meals).
+// Ordem das refeições na tela (as chaves são as da função suggest-meals).
+const MEAL_ORDER = ['cafe_da_manha', 'almoco', 'lanche_da_tarde', 'jantar', 'lanche_da_noite'];
 const MEAL_SECTIONS = {
   cafe_da_manha:   '☕ Café da manhã',
   almoco:          '🍽️ Almoço',
@@ -211,7 +218,7 @@ const MEAL_SECTIONS = {
   lanche_da_noite: '🍎 Lanche da noite',
 };
 
-// Data local de hoje como "AAAA-MM-DD" (usada para guardar as sugestões do dia).
+// Data local de hoje como "AAAA-MM-DD" (as sugestões ficam guardadas por dia).
 function todayKey() {
   const d = new Date();
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -219,133 +226,223 @@ function todayKey() {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
+// Aba do topo (mesmo modelo do SectionTab do perfil, mas roxa)
+function TopTab({ label, icon, active, onPress, styles, P, colors }) {
+  return (
+    <TouchableOpacity
+      style={[styles.topTab, active && styles.topTabActive]}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
+    >
+      <Ionicons name={icon} size={17} color={active ? P.main : colors.textSubtitle} />
+      <Text style={[styles.topTabText, active && { color: P.main }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 function SuggestionsPremium() {
   const { session, profile } = useUser();
   const { colors } = useTheme();
-  const navigation = useNavigation();
-  const styles = useMemo(() => makePremiumStyles(colors), [colors]);
+  const P = usePremiumColors();
+  const styles = useMemo(() => makePremiumStyles(colors, P), [colors, P]);
   const userId = session?.user?.id;
 
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [tab, setTab] = useState('suggestions');     // 'suggestions' | 'pantry'
+  // Estado de cada refeição: { status: 'loading' | 'done' | 'error', data, error }
+  const [sections, setSections] = useState({});
+  const [generating, setGenerating] = useState(false);
 
-  // Gerar as 15 receitas gasta IA (e leva alguns segundos), então guardamos o resultado
-  // no celular, por usuário e por dia: ao voltar para a aba, ele reaparece sem gerar de novo.
-  // Se a pessoa mudar a despensa, é só tocar em "Gerar novas sugestões".
-  const cacheKey = `nutria:suggestions:${userId}:${todayKey()}`;
+  // Gerar as receitas gasta IA, então guardamos o resultado no celular, por usuário e por dia:
+  // ao voltar para a aba, ele reaparece sem gerar de novo. Se a pessoa mudar a despensa, é só
+  // tocar em "Gerar novas sugestões".
+  const cacheKey = `nutria:suggestions:v2:${userId}:${todayKey()}`;
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const cached = await AsyncStorage.getItem(cacheKey);
-        if (cached && !cancelled) setData(JSON.parse(cached));
-      } catch { /* sem cache: segue sem nada na tela */ }
+        if (!cached || cancelled) return;
+        const saved = JSON.parse(cached);
+        const restored = {};
+        for (const k of Object.keys(saved)) restored[k] = { status: 'done', data: saved[k] };
+        setSections(restored);
+      } catch { /* sem cache: segue com a tela vazia */ }
     })();
     return () => { cancelled = true; };
   }, [cacheKey]);
 
-  const generate = useCallback(async () => {
-    if (loading) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await suggestMeals();
-      setData(result);
-      AsyncStorage.setItem(cacheKey, JSON.stringify(result)).catch(() => {});
-    } catch (e) {
-      setError(e.message || 'Não foi possível gerar as sugestões. Tente novamente.');
-    } finally {
-      setLoading(false);
+  // Guarda no celular as refeições que deram certo (quando nada está sendo gerado)
+  useEffect(() => {
+    if (generating) return;
+    const done = {};
+    for (const k of Object.keys(sections)) {
+      if (sections[k]?.status === 'done') done[k] = sections[k].data;
     }
-  }, [loading, cacheKey]);
+    if (Object.keys(done).length > 0) {
+      AsyncStorage.setItem(cacheKey, JSON.stringify(done)).catch(() => {});
+    }
+  }, [sections, generating, cacheKey]);
+
+  // Gera UMA refeição (cada uma é uma chamada separada à IA: mais rápida e, se falhar, só ela precisa ser refeita)
+  const generateOne = useCallback(async (mealTime) => {
+    setSections((prev) => ({ ...prev, [mealTime]: { status: 'loading' } }));
+    try {
+      const data = await suggestMealSection(mealTime);
+      setSections((prev) => ({ ...prev, [mealTime]: { status: 'done', data } }));
+    } catch (e) {
+      setSections((prev) => ({ ...prev, [mealTime]: { status: 'error', error: e } }));
+    }
+  }, []);
+
+  // Gera as 5 refeições ao mesmo tempo; cada seção aparece assim que fica pronta.
+  const generateAll = useCallback(async () => {
+    if (generating) return;
+    setGenerating(true);
+    await Promise.all(MEAL_ORDER.map(generateOne));
+    setGenerating(false);
+  }, [generating, generateOne]);
 
   const goalLabel = GOAL_LABELS[profile?.goal];
-  // Com a despensa vazia, não marcamos ingredientes como "não tem na despensa".
-  const showPantryMarks = !!data && data.pantry_status !== 'vazia';
+
+  // Valores derivados
+  const entries = MEAL_ORDER.map((k) => ({ key: k, state: sections[k] }));
+  const hasAny = entries.some((e) => e.state);
+  const doneCount = entries.filter((e) => e.state && e.state.status !== 'loading').length;
+  const allFailed = hasAny && !generating && entries.every((e) => e.state?.status === 'error');
+  const firstError = entries.find((e) => e.state?.status === 'error')?.state.error;
+  // O estado da despensa vem de qualquer refeição já gerada (todas olham a mesma lista)
+  const pantrySample = entries.find((e) => e.state?.status === 'done' && e.state.data?.pantry_status)?.state.data;
+  const pantryStatus = pantrySample?.pantry_status;
+  // Com a despensa vazia, não marcamos ingredientes como "não tem na despensa"
+  const showPantryMarks = !!pantryStatus && pantryStatus !== 'vazia';
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Sugestões de refeições</Text>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Cabeçalho */}
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>Sugestões</Text>
+          <View style={styles.premiumPill}>
+            <Ionicons name="diamond" size={11} color={P.accent} />
+            <Text style={styles.premiumPillText}>PREMIUM</Text>
+          </View>
+        </View>
         {goalLabel ? (
           <View style={styles.goalChip}>
-            <Ionicons name="flag-outline" size={13} color={colors.primary} />
+            <Ionicons name="flag-outline" size={13} color={P.main} />
             <Text style={styles.goalChipText}>Objetivo: {goalLabel}</Text>
           </View>
         ) : null}
-        <Text style={styles.subtitle}>
-          Ideias simples e baratas para o seu dia, de acordo com o seu objetivo e com o que você tem em casa.
-        </Text>
 
-        <View style={styles.buttonRow}>
-          <TouchableOpacity
-            style={[styles.primaryBtn, loading && styles.btnDisabled]}
-            onPress={generate}
-            disabled={loading}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-          >
-            <Ionicons name="sparkles" size={16} color="#FFF" />
-            <Text style={styles.primaryBtnText}>{data ? 'Gerar novas sugestões' : 'Gerar sugestões'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.outlineBtn}
-            onPress={() => navigation.navigate('Pantry')}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-          >
-            <Ionicons name="basket-outline" size={16} color={colors.primary} />
-            <Text style={styles.outlineBtnText}>Minha despensa</Text>
-          </TouchableOpacity>
+        {/* Abas deslizantes: Sugestões | Despensa (mesmo modelo de Perfil | Progresso) */}
+        <View style={styles.topTabs}>
+          <TopTab label="Sugestões" icon="restaurant-outline" active={tab === 'suggestions'} onPress={() => setTab('suggestions')} styles={styles} P={P} colors={colors} />
+          <TopTab label="Despensa" icon="basket-outline" active={tab === 'pantry'} onPress={() => setTab('pantry')} styles={styles} P={P} colors={colors} />
         </View>
 
-        {loading && (
-          <View style={styles.loadingBox}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={styles.loadingText}>Montando suas sugestões… isso pode levar até um minuto.</Text>
+        {tab === 'pantry' ? (
+          <View style={styles.tabBody}>
+            <PantryPanel />
           </View>
-        )}
+        ) : (
+          <View style={styles.tabBody}>
+            <Text style={styles.subtitle}>
+              Ideias simples e baratas para o seu dia, de acordo com o seu objetivo, as suas restrições alimentares e o que você tem em casa.
+            </Text>
 
-        {error && <Text style={styles.errorText}>{error}</Text>}
+            <TouchableOpacity
+              style={[styles.primaryBtn, generating && styles.btnDisabled]}
+              onPress={generateAll}
+              disabled={generating}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+            >
+              <Ionicons name="sparkles" size={16} color={P.onMain} />
+              <Text style={styles.primaryBtnText}>{hasAny ? 'Gerar novas sugestões' : 'Gerar sugestões'}</Text>
+            </TouchableOpacity>
 
-        {data && (
-          <>
-            {data.pantry_status !== 'ok' && (
+            {/* Nada gerado ainda → estado vazio com ícone e mensagem */}
+            {!hasAny && !generating && (
+              <AIEmptyState
+                icon="restaurant-outline"
+                title="Nenhuma sugestão ainda"
+                message="Toque em “Gerar sugestões” para receber ideias de café da manhã, almoço, lanches e jantar — pensadas para o seu objetivo e para o que você tem na despensa."
+              />
+            )}
+
+            {/* IA trabalhando → carregamento com progresso (as seções já prontas aparecem logo abaixo) */}
+            {generating && (
+              <AILoading variant="suggestions" progress={{ done: doneCount, total: MEAL_ORDER.length }} style={{ marginTop: SPACING.md }} />
+            )}
+
+            {/* Tudo falhou → tela de erro (cenoura triste) */}
+            {allFailed && <AIErrorView error={firstError} onRetry={generateAll} style={{ marginTop: SPACING.md }} />}
+
+            {/* Aviso sobre a despensa */}
+            {pantryStatus && pantryStatus !== 'ok' && (
               <View style={styles.pantryBanner}>
-                <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
+                <Ionicons name="information-circle-outline" size={18} color={P.main} />
                 <Text style={styles.pantryBannerText}>
-                  {data.pantry_status === 'vazia'
-                    ? 'Sua despensa está vazia, então as sugestões usam ingredientes comuns. Cadastre o que você tem em casa para receber receitas com base na sua despensa.'
-                    : (data.pantry_status_note || 'Sua despensa não é suficiente para todas as sugestões; algumas usam outros ingredientes.')}
+                  {pantryStatus === 'vazia'
+                    ? 'Sua despensa está vazia, então as sugestões usam ingredientes comuns. Cadastre o que você tem em casa na aba Despensa para receber receitas com base no que já tem.'
+                    : (pantrySample?.pantry_status_note || 'Sua despensa não é suficiente para todas as sugestões; algumas usam outros ingredientes.')}
                 </Text>
               </View>
             )}
 
-            {(data.sections ?? []).map((section) => (
-              <View key={section.meal_time} style={styles.section}>
-                <Text style={styles.sectionTitle}>{MEAL_SECTIONS[section.meal_time] ?? section.meal_time}</Text>
-                {section.applicable === false ? (
-                  <Text style={styles.sectionNote}>
-                    {section.applicability_note || 'Esta refeição normalmente não é necessária para o seu objetivo.'}
-                  </Text>
-                ) : (
-                  (section.suggestions ?? []).map((sug, i) => (
-                    <RecipeSuggestionCard
-                      key={`${section.meal_time}-${sug.type}-${i}`}
-                      suggestion={sug}
-                      showPantryMarks={showPantryMarks}
-                    />
-                  ))
-                )}
-              </View>
-            ))}
+            {/* Seções (cada refeição aparece quando fica pronta) */}
+            {!allFailed && entries.map(({ key, state }) => {
+              if (!state) return null;
+              return (
+                <View key={key} style={styles.section}>
+                  <Text style={styles.sectionTitle}>{MEAL_SECTIONS[key]}</Text>
 
-            <Text style={styles.disclaimer}>
-              Sugestões geradas por IA. Confira os ingredientes (principalmente se você tem alergias) antes de preparar.
-            </Text>
-          </>
+                  {state.status === 'loading' && (
+                    <View style={styles.sectionLoading}>
+                      <ActivityIndicator size="small" color={P.main} />
+                      <Text style={styles.sectionLoadingText}>Preparando sugestões…</Text>
+                    </View>
+                  )}
+
+                  {state.status === 'error' && (
+                    <View style={styles.sectionError}>
+                      <Text style={styles.sectionErrorText}>{state.error?.message ?? 'Não foi possível gerar esta refeição.'}</Text>
+                      {__DEV__ && state.error?.detail ? <Text style={styles.sectionErrorDetail}>{state.error.detail}</Text> : null}
+                      <TouchableOpacity style={styles.retrySmall} onPress={() => generateOne(key)} accessibilityRole="button">
+                        <Ionicons name="refresh" size={14} color={P.main} />
+                        <Text style={styles.retrySmallText}>Tentar de novo</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {state.status === 'done' && (
+                    state.data?.applicable === false ? (
+                      <Text style={styles.sectionNote}>
+                        {state.data.applicability_note || 'Esta refeição normalmente não é necessária para o seu objetivo.'}
+                      </Text>
+                    ) : (
+                      (state.data?.suggestions ?? []).map((sug, i) => (
+                        <RecipeSuggestionCard key={`${key}-${sug.type}-${i}`} suggestion={sug} showPantryMarks={showPantryMarks} />
+                      ))
+                    )
+                  )}
+                </View>
+              );
+            })}
+
+            {hasAny && !generating && (
+              <Text style={styles.disclaimer}>
+                Sugestões geradas por IA. Confira os ingredientes (principalmente se você tem alergias) antes de preparar.
+              </Text>
+            )}
+          </View>
         )}
 
         <View style={{ height: 110 }} />
@@ -354,31 +451,41 @@ function SuggestionsPremium() {
   );
 }
 
-const makePremiumStyles = (colors) => StyleSheet.create({
+const makePremiumStyles = (colors, P) => StyleSheet.create({
   container:    { flex: 1, backgroundColor: colors.background },
-  scroll:       { paddingHorizontal: SPACING.md, paddingTop: SPACING.lg },
+  scroll:       { paddingTop: SPACING.lg },
+  titleRow:     { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: SPACING.md },
   title:        { fontFamily: FONTS.bold, fontSize: 22, color: colors.textStrong },
-  goalChip:     { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, paddingHorizontal: 10, paddingVertical: 5, borderRadius: RADIUS.full, backgroundColor: colors.lightGray },
-  goalChipText: { fontFamily: FONTS.medium, fontSize: 12, color: colors.textStrong },
-  subtitle:     { fontFamily: FONTS.regular, fontSize: 13.5, color: colors.textSubtitle, lineHeight: 20, marginTop: 10 },
+  premiumPill:  { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: P.deep, paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.full },
+  premiumPillText: { fontFamily: FONTS.bold, fontSize: 10.5, color: P.accent, letterSpacing: 0.7 },
+  goalChip:     { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, marginHorizontal: SPACING.md, paddingHorizontal: 10, paddingVertical: 5, borderRadius: RADIUS.full, backgroundColor: P.soft, borderWidth: 1, borderColor: P.border },
+  goalChipText: { fontFamily: FONTS.medium, fontSize: 12, color: P.mid },
 
-  buttonRow:    { flexDirection: 'row', gap: 10, marginTop: SPACING.md },
-  primaryBtn:   { flex: 1.3, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.primary, paddingVertical: 13, borderRadius: RADIUS.md },
-  primaryBtnText: { fontFamily: FONTS.bold, fontSize: 13.5, color: '#FFF' },
-  outlineBtn:   { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 13, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: colors.primary },
-  outlineBtnText: { fontFamily: FONTS.bold, fontSize: 13, color: colors.primary },
+  // Abas (mesmo modelo do perfil: texto + sublinhado), só que em roxo
+  topTabs:      { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: P.border, marginTop: SPACING.md },
+  topTab:       { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  topTabActive: { borderBottomColor: P.main },
+  topTabText:   { fontFamily: FONTS.bold, fontSize: 14, color: colors.textSubtitle },
+  tabBody:      { paddingHorizontal: SPACING.md, paddingTop: SPACING.md },
+
+  subtitle:     { fontFamily: FONTS.regular, fontSize: 13.5, color: colors.textSubtitle, lineHeight: 20 },
+  primaryBtn:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: P.main, paddingVertical: 14, borderRadius: RADIUS.md, marginTop: SPACING.md, shadowColor: P.main, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.28, shadowRadius: 12, elevation: 5 },
+  primaryBtnText: { fontFamily: FONTS.bold, fontSize: 14.5, color: P.onMain },
   btnDisabled:  { opacity: 0.5 },
 
-  loadingBox:   { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: SPACING.md },
-  loadingText:  { flex: 1, fontFamily: FONTS.medium, fontSize: 13, color: colors.textSubtitle, lineHeight: 18 },
-  errorText:    { fontFamily: FONTS.medium, fontSize: 13, color: colors.danger, marginTop: SPACING.sm, lineHeight: 19 },
-
-  pantryBanner: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginTop: SPACING.md, padding: SPACING.sm, borderRadius: RADIUS.md, backgroundColor: colors.lightGray },
+  pantryBanner: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginTop: SPACING.md, padding: SPACING.sm, borderRadius: RADIUS.md, backgroundColor: P.soft, borderWidth: 1, borderColor: P.border },
   pantryBannerText: { flex: 1, fontFamily: FONTS.regular, fontSize: 12.5, color: colors.textStrong, lineHeight: 18 },
 
   section:      { marginTop: SPACING.lg },
-  sectionTitle: { fontFamily: FONTS.bold, fontSize: 17, color: colors.textStrong },
+  sectionTitle: { fontFamily: FONTS.bold, fontSize: 17, color: P.mid },
   sectionNote:  { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, lineHeight: 19, marginTop: 6 },
+  sectionLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, padding: SPACING.sm, borderRadius: RADIUS.md, backgroundColor: P.soft },
+  sectionLoadingText: { fontFamily: FONTS.medium, fontSize: 13, color: P.mid },
+  sectionError: { marginTop: 10, padding: SPACING.sm, borderRadius: RADIUS.md, borderWidth: 1, borderColor: colors.danger },
+  sectionErrorText: { fontFamily: FONTS.medium, fontSize: 13, color: colors.textStrong, lineHeight: 19 },
+  sectionErrorDetail: { fontFamily: FONTS.regular, fontSize: 11, color: colors.textSubtitle, marginTop: 4 },
+  retrySmall:   { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 8 },
+  retrySmallText: { fontFamily: FONTS.bold, fontSize: 13, color: P.main },
 
   disclaimer:   { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, lineHeight: 17, marginTop: SPACING.lg },
 });

@@ -101,6 +101,24 @@ const nutritionSchema = {
     fatsecret_query: { type: Type.STRING },
     is_estimate: { type: Type.BOOLEAN },
     notes: { type: Type.STRING },
+    // Grupos alimentares VISÍVEIS no prato (o app usa para pré-selecionar
+    // "O que tem no seu prato?"). As chaves são as aceitas por posts.food_groups.
+    food_groups: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.STRING,
+        enum: ["vegetais", "frutas", "proteina", "carboidrato", "gordura_boa", "ultraprocessado"],
+      },
+    },
+    // Dietas que a refeição parece atender (o app usa para pré-selecionar
+    // "Essa refeição atende a..."). As chaves são as aceitas por posts.diets.
+    diets: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.STRING,
+        enum: ["vegana", "vegetariana", "sem_gluten", "sem_lactose", "baixo_sodio", "baixo_acucar"],
+      },
+    },
   },
   required: [
     "meal_title",
@@ -109,6 +127,8 @@ const nutritionSchema = {
     "fatsecret_query",
     "is_estimate",
     "notes",
+    "food_groups",
+    "diets",
   ],
 };
 
@@ -152,6 +172,20 @@ Regras:
 8. is_estimate deve ser sempre "true".
 9. Em "notes", registre qualquer observação relevante (ex.: prato
    parcialmente coberto, ângulo ruim, item não identificado).
+10. food_groups: liste os grupos alimentares que aparecem NO PRATO, usando
+    só estas chaves: "vegetais" (legumes, verduras, folhas), "frutas",
+    "proteina" (carnes, peixes, ovos, feijões e outras leguminosas, tofu),
+    "carboidrato" (arroz, massas, pães, batata, mandioca, cereais),
+    "gordura_boa" (abacate, azeite, castanhas, sementes, peixes gordos) e
+    "ultraprocessado" (salgadinhos, refrigerantes, embutidos, biscoitos
+    recheados, fast food industrializado). Marque só o que realmente se vê;
+    se não houver nenhum, devolva uma lista vazia.
+11. diets: liste as dietas que a refeição ATENDE COM CLAREZA, usando só estas
+    chaves: "vegana" (nenhum produto de origem animal), "vegetariana" (sem
+    carne nem peixe), "sem_gluten", "sem_lactose", "baixo_sodio" e
+    "baixo_acucar". Seja CONSERVADOR: na dúvida, NÃO marque (pessoas com
+    alergia ou doença podem confiar nesta marcação). A pessoa poderá
+    corrigir antes de publicar. Se nenhuma se aplicar, devolva lista vazia.
 `.trim();
 
 // ----------------------------------------------------------------------------
@@ -159,6 +193,117 @@ Regras:
 // função toda vez que uma requisição HTTP chega neste endpoint.
 // "req" é a requisição recebida; o que retornamos vira a resposta HTTP.
 // ----------------------------------------------------------------------------
+// ----------------------------------------------------------------------------
+// LIMITE DIÁRIO DE USO (controle de custo)
+// Cada chamada consome 1 da cota do dia da pessoa, guardada no banco (tabela
+// ai_usage, função consume_ai_quota — migration 20260821000000). Passou do
+// limite, a função responde 429 e NÃO chama a IA. Para mudar o limite,
+// altere DAILY_LIMIT abaixo e publique a função de novo.
+// ----------------------------------------------------------------------------
+const FUNCTION_NAME = "analyze-meal";
+const DAILY_LIMIT = 20;
+
+// Devolve null se pode seguir, ou um Response de erro (429/503) se não pode.
+async function enforceQuota(
+  // deno-lint-ignore no-explicit-any
+  supabaseClient: any,
+  headers: Record<string, string>,
+): Promise<Response | null> {
+  const { data, error } = await supabaseClient.rpc("consume_ai_quota", {
+    p_function: FUNCTION_NAME,
+    p_limit: DAILY_LIMIT,
+  });
+  if (error) {
+    console.error("Erro ao verificar a cota de uso:", error);
+    return new Response(
+      JSON.stringify({ error: "Não foi possível verificar o limite de uso agora. Tente novamente em instantes." }),
+      { status: 503, headers },
+    );
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.allowed) {
+    return new Response(
+      JSON.stringify({ error: "Você atingiu o limite de 20 análises de refeição por dia. Volte amanhã!" }),
+      { status: 429, headers },
+    );
+  }
+  return null;
+}
+
+// ----------------------------------------------------------------------------
+// ROBUSTEZ DA CHAMADA AO GEMINI
+//
+// 1) MODELO CONFIGURÁVEL: por padrão usa "gemini-2.5-flash-lite". Se o Google
+//    aposentar esse modelo, NÃO é preciso mexer no código: basta rodar
+//      npx supabase secrets set GEMINI_MODEL=nome-do-novo-modelo
+//    (o valor novo vale já na próxima chamada, sem publicar a função de novo).
+// 2) NOVAS TENTATIVAS: se o Gemini responder "ocupado" (429) ou "instável"
+//    (503), a função espera um pouco e tenta de novo (até 2 vezes).
+// 3) ERROS CLAROS: cada tipo de falha vira uma mensagem amigável + um "code"
+//    (ai_busy, ai_key, ai_model, ai_unavailable, ai_format, ai_error) e um
+//    "detail" técnico. O app mostra a mensagem à pessoa e, em desenvolvimento
+//    (Expo Go), também o detalhe — assim dá para saber o motivo real.
+// ----------------------------------------------------------------------------
+const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash-lite";
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isRetryable(error: unknown): boolean {
+  const status = (error as { status?: number })?.status;
+  const text = String((error as Error)?.message ?? error).toLowerCase();
+  return status === 429 || status === 503 || text.includes("unavailable") || text.includes("overloaded");
+}
+
+// deno-lint-ignore no-explicit-any
+async function generateWithRetry(ai: any, params: any) {
+  const MAX_RETRIES = 2;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await ai.models.generateContent(params);
+    } catch (error) {
+      if (attempt >= MAX_RETRIES || !isRetryable(error)) throw error;
+      await sleep(1500 * (attempt + 1)); // espera 1,5 s e depois 3 s
+    }
+  }
+}
+
+// Transforma qualquer erro numa resposta HTTP com mensagem amigável.
+function errorResponseFrom(
+  error: unknown,
+  fallbackMessage: string,
+  headers: Record<string, string>,
+): Response {
+  const raw = String((error as Error)?.message ?? error);
+  const status = (error as { status?: number })?.status;
+  const text = raw.toLowerCase();
+
+  let http = 500;
+  let code = "ai_error";
+  let message = fallbackMessage;
+
+  if (status === 429 || text.includes("resource_exhausted") || text.includes("quota") || text.includes("rate limit")) {
+    http = 429; code = "ai_busy";
+    message = "A IA está com muitas solicitações no momento. Aguarde alguns segundos e tente de novo.";
+  } else if (status === 401 || status === 403 || text.includes("api key") || text.includes("permission_denied")) {
+    http = 502; code = "ai_key";
+    message = "Não foi possível autenticar com o serviço de IA. A equipe precisa verificar a chave configurada.";
+  } else if (status === 404 || text.includes("is not found") || text.includes("no longer available") || text.includes("not supported")) {
+    http = 502; code = "ai_model";
+    message = "O modelo de IA configurado não está disponível. A equipe precisa atualizar o modelo.";
+  } else if (status === 503 || text.includes("unavailable") || text.includes("overloaded")) {
+    http = 503; code = "ai_unavailable";
+    message = "O serviço de IA está instável agora. Tente novamente em instantes.";
+  } else if (error instanceof SyntaxError) {
+    http = 502; code = "ai_format";
+    message = "A IA devolveu uma resposta em formato inesperado. Tente novamente.";
+  }
+
+  return new Response(
+    JSON.stringify({ error: message, code, detail: raw.slice(0, 300) }),
+    { status: http, headers },
+  );
+}
+
 Deno.serve(async (req: Request) => {
   // Navegadores/apps mandam uma requisição "OPTIONS" antes da de verdade,
   // só para perguntar "posso chamar essa API?" (isso faz parte do CORS).
@@ -198,6 +343,10 @@ Deno.serve(async (req: Request) => {
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
+
+    // Limite diário de uso (veja enforceQuota no topo do arquivo).
+    const quotaError = await enforceQuota(supabaseClient, { ...corsHeaders, "Content-Type": "application/json" });
+    if (quotaError) return quotaError;
 
     // TODO (futuro — depende do Must #3, sistema de pagamento):
     // Antes de chamar o Gemini, consultar a tabela "subscriptions" e
@@ -253,8 +402,8 @@ Deno.serve(async (req: Request) => {
     // "contents" é a lista de partes da mensagem: aqui, uma imagem e um
     // texto curto pedindo a análise.
     // --------------------------------------------------------------------
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-lite",
+    const response = await generateWithRetry(ai, {
+      model: MODEL,
       contents: [
         {
           role: "user",
@@ -303,12 +452,7 @@ Deno.serve(async (req: Request) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
-    // Se qualquer coisa der errado (imagem inválida, Gemini fora do ar,
-    // JSON malformado etc.), caímos aqui em vez de a função travar.
     console.error("Erro em analyze-meal:", error);
-    return new Response(
-      JSON.stringify({ error: "Falha ao analisar a refeição. Tente novamente." }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
+    return errorResponseFrom(error, "Falha ao analisar a refeição. Tente novamente.", { ...corsHeaders, "Content-Type": "application/json" });
   }
 });

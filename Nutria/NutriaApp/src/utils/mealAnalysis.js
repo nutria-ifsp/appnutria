@@ -20,6 +20,8 @@
 //   }
 
 import { supabase } from '../../supabase';
+import { normalizeGroups } from './foodGroups';
+import { normalizeDiets } from './diets';
 
 let keyCounter = 0;
 const nextKey = () => `item-${Date.now()}-${keyCounter++}`;
@@ -90,6 +92,36 @@ export function toStoredItems(items) {
 
 // Há algum item que a pessoa editou e ainda não recalculou?
 export const hasPendingItems = (items) => items.some((it) => it.dirty);
+
+// Um item "em branco" para a pessoa ADICIONAR um alimento que a IA esqueceu.
+// Nasce em modo de edição, ainda sem valores nutricionais (nutrition = null); só entra no total
+// depois de preencher o nome e tocar em "Recalcular".
+export function newEmptyItem() {
+  return {
+    key: nextKey(),
+    name: '',
+    quantity: '',
+    nutrition: null,
+    recognized: true,
+    reason: null,
+    confidence: null,
+    edited: true,
+    draftName: '',
+    draftQuantity: '',
+    dirty: false,
+    editing: true,
+    isNew: true,
+  };
+}
+
+// Pega, da resposta da IA, os grupos alimentares e as dietas sugeridos para o post.
+// Só chaves válidas (normalizeGroups/normalizeDiets descartam qualquer outra coisa).
+export function extractTags(analysis) {
+  return {
+    foodGroups: normalizeGroups(analysis?.food_groups),
+    diets: normalizeDiets(analysis?.diets),
+  };
+}
 
 // Grava a análise no banco, ligada ao post recém-criado.
 // A tabela meal_analyses tem RLS: só o dono (user_id) consegue inserir e ler.

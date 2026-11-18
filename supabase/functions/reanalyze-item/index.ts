@@ -140,6 +140,117 @@ Regras:
     em português do Brasil.
 `.trim();
 
+// ----------------------------------------------------------------------------
+// LIMITE DIÁRIO DE USO (controle de custo)
+// Cada chamada consome 1 da cota do dia da pessoa, guardada no banco (tabela
+// ai_usage, função consume_ai_quota — migration 20260821000000). Passou do
+// limite, a função responde 429 e NÃO chama a IA. Para mudar o limite,
+// altere DAILY_LIMIT abaixo e publique a função de novo.
+// ----------------------------------------------------------------------------
+const FUNCTION_NAME = "reanalyze-item";
+const DAILY_LIMIT = 40;
+
+// Devolve null se pode seguir, ou um Response de erro (429/503) se não pode.
+async function enforceQuota(
+  // deno-lint-ignore no-explicit-any
+  supabaseClient: any,
+  headers: Record<string, string>,
+): Promise<Response | null> {
+  const { data, error } = await supabaseClient.rpc("consume_ai_quota", {
+    p_function: FUNCTION_NAME,
+    p_limit: DAILY_LIMIT,
+  });
+  if (error) {
+    console.error("Erro ao verificar a cota de uso:", error);
+    return new Response(
+      JSON.stringify({ error: "Não foi possível verificar o limite de uso agora. Tente novamente em instantes." }),
+      { status: 503, headers },
+    );
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.allowed) {
+    return new Response(
+      JSON.stringify({ error: "Você atingiu o limite de 40 recálculos de itens por dia. Volte amanhã!" }),
+      { status: 429, headers },
+    );
+  }
+  return null;
+}
+
+// ----------------------------------------------------------------------------
+// ROBUSTEZ DA CHAMADA AO GEMINI
+//
+// 1) MODELO CONFIGURÁVEL: por padrão usa "gemini-2.5-flash-lite". Se o Google
+//    aposentar esse modelo, NÃO é preciso mexer no código: basta rodar
+//      npx supabase secrets set GEMINI_MODEL=nome-do-novo-modelo
+//    (o valor novo vale já na próxima chamada, sem publicar a função de novo).
+// 2) NOVAS TENTATIVAS: se o Gemini responder "ocupado" (429) ou "instável"
+//    (503), a função espera um pouco e tenta de novo (até 2 vezes).
+// 3) ERROS CLAROS: cada tipo de falha vira uma mensagem amigável + um "code"
+//    (ai_busy, ai_key, ai_model, ai_unavailable, ai_format, ai_error) e um
+//    "detail" técnico. O app mostra a mensagem à pessoa e, em desenvolvimento
+//    (Expo Go), também o detalhe — assim dá para saber o motivo real.
+// ----------------------------------------------------------------------------
+const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash-lite";
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isRetryable(error: unknown): boolean {
+  const status = (error as { status?: number })?.status;
+  const text = String((error as Error)?.message ?? error).toLowerCase();
+  return status === 429 || status === 503 || text.includes("unavailable") || text.includes("overloaded");
+}
+
+// deno-lint-ignore no-explicit-any
+async function generateWithRetry(ai: any, params: any) {
+  const MAX_RETRIES = 2;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await ai.models.generateContent(params);
+    } catch (error) {
+      if (attempt >= MAX_RETRIES || !isRetryable(error)) throw error;
+      await sleep(1500 * (attempt + 1)); // espera 1,5 s e depois 3 s
+    }
+  }
+}
+
+// Transforma qualquer erro numa resposta HTTP com mensagem amigável.
+function errorResponseFrom(
+  error: unknown,
+  fallbackMessage: string,
+  headers: Record<string, string>,
+): Response {
+  const raw = String((error as Error)?.message ?? error);
+  const status = (error as { status?: number })?.status;
+  const text = raw.toLowerCase();
+
+  let http = 500;
+  let code = "ai_error";
+  let message = fallbackMessage;
+
+  if (status === 429 || text.includes("resource_exhausted") || text.includes("quota") || text.includes("rate limit")) {
+    http = 429; code = "ai_busy";
+    message = "A IA está com muitas solicitações no momento. Aguarde alguns segundos e tente de novo.";
+  } else if (status === 401 || status === 403 || text.includes("api key") || text.includes("permission_denied")) {
+    http = 502; code = "ai_key";
+    message = "Não foi possível autenticar com o serviço de IA. A equipe precisa verificar a chave configurada.";
+  } else if (status === 404 || text.includes("is not found") || text.includes("no longer available") || text.includes("not supported")) {
+    http = 502; code = "ai_model";
+    message = "O modelo de IA configurado não está disponível. A equipe precisa atualizar o modelo.";
+  } else if (status === 503 || text.includes("unavailable") || text.includes("overloaded")) {
+    http = 503; code = "ai_unavailable";
+    message = "O serviço de IA está instável agora. Tente novamente em instantes.";
+  } else if (error instanceof SyntaxError) {
+    http = 502; code = "ai_format";
+    message = "A IA devolveu uma resposta em formato inesperado. Tente novamente.";
+  }
+
+  return new Response(
+    JSON.stringify({ error: message, code, detail: raw.slice(0, 300) }),
+    { status: http, headers },
+  );
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -171,6 +282,10 @@ Deno.serve(async (req: Request) => {
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
+
+    // Limite diário de uso (veja enforceQuota no topo do arquivo).
+    const quotaError = await enforceQuota(supabaseClient, { ...corsHeaders, "Content-Type": "application/json" });
+    if (quotaError) return quotaError;
 
     // TODO (futuro — depende do Must #3): mesma checagem de assinatura
     // ativa mencionada na "analyze-meal".
@@ -221,8 +336,8 @@ Deno.serve(async (req: Request) => {
 
     // Ainda uma chamada só de texto — sem "inlineData" — por isso mais
     // barata que a "analyze-meal", mesmo processando vários itens juntos.
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-lite",
+    const response = await generateWithRetry(ai, {
+      model: MODEL,
       contents: [
         {
           role: "user",
@@ -258,10 +373,7 @@ Deno.serve(async (req: Request) => {
     });
   } catch (error) {
     console.error("Erro em reanalyze-item:", error);
-    return new Response(
-      JSON.stringify({ error: "Falha ao reanalisar os itens. Tente novamente." }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
+    return errorResponseFrom(error, "Falha ao reanalisar os itens. Tente novamente.", { ...corsHeaders, "Content-Type": "application/json" });
   }
 });
 

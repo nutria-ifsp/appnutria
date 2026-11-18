@@ -21,7 +21,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../context/UserContext';
 import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../../supabase';
-import { startOfWeek } from '../utils/foodGroups';
+import { startOfWeek, normalizeGroups } from '../utils/foodGroups';
+import { normalizeDiets } from '../utils/diets';
+import { usePremiumColors } from '../theme/premium';
 import { buildGoalProgress, DEFAULT_GOAL } from '../utils/weeklyGoals';
 import { MAX_POST_PHOTOS } from '../utils/postImages';
 import { applySuggestion } from '../utils/mentions';
@@ -89,10 +91,19 @@ export default function AddCaptionScreen({ route, navigation }) {
   // O "Modo sem números" esconde calorias/macros, então a análise some junto
   // (o objetivo dela é justamente mostrar números).
   const noNumbers = useNoNumbers();
+  const P = usePremiumColors();   // paleta roxa dos recursos Premium
   const showAnalysis = hasPremiumAccess(profile) && !noNumbers && !isRecipePost;
   // O painel avisa aqui o que está na tela: itens, total e se há itens editados
   // que ainda não foram recalculados (pending).
   const [analysis, setAnalysis] = useState({ hasAnalysis: false, items: [], total: null, pending: false });
+
+  // Depois da análise, a IA sugere os grupos alimentares do prato e as dietas que a refeição
+  // atende. Marcamos esses chips automaticamente, SOMANDO ao que a pessoa já tinha marcado (não
+  // apagamos nada que ela escolheu). Ela pode desmarcar ou marcar mais o que quiser.
+  const handleTags = useCallback(({ foodGroups: groups, diets: suggestedDiets }) => {
+    setFoodGroups((prev) => normalizeGroups([...prev, ...groups]));
+    setDiets((prev) => normalizeDiets([...prev, ...suggestedDiets]));
+  }, []);
 
   const addPhotos = useCallback((uris) => {
     setPhotos(prev => [...prev, ...uris.filter(u => !prev.includes(u))].slice(0, MAX_POST_PHOTOS));
@@ -299,12 +310,20 @@ export default function AddCaptionScreen({ route, navigation }) {
               {/* Análise nutricional por IA. Fica sempre montada (sem CollapsibleSection) para o
                   resultado não se perder se a pessoa rolar a tela ou mexer em outros campos. */}
               {showAnalysis && (
-                <View style={styles.analysisBox}>
+                <View style={[styles.analysisBox, { backgroundColor: colors.surface, borderColor: P.border }]}>
                   <View style={styles.analysisHeader}>
-                    <Ionicons name="sparkles" size={16} color={colors.primary} />
-                    <Text style={styles.analysisTitle}>Análise nutricional com IA</Text>
+                    <Ionicons name="sparkles" size={16} color={P.main} />
+                    <Text style={[styles.analysisTitle, { color: P.mid }]}>Análise nutricional com IA</Text>
+                    <View style={[styles.premiumPill, { backgroundColor: P.deep }]}>
+                      <Text style={[styles.premiumPillText, { color: P.accent }]}>PREMIUM</Text>
+                    </View>
                   </View>
-                  <MealAnalysisPanel photoUri={photos[0]} disabled={publishing} onChange={setAnalysis} />
+                  <MealAnalysisPanel
+                    photoUri={photos[0]}
+                    disabled={publishing}
+                    onChange={setAnalysis}
+                    onTags={handleTags}
+                  />
                 </View>
               )}
             </>
@@ -370,9 +389,11 @@ const makeStyles = (colors) => StyleSheet.create({
 
   divider:     { height: 1, backgroundColor: colors.lightGray, marginVertical: SPACING.md },
 
-  analysisBox:    { borderBottomWidth: 1, borderBottomColor: colors.lightGray, paddingVertical: 12 },
-  analysisHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  analysisTitle:  { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong },
+  analysisBox:    { borderWidth: 1.5, borderRadius: 16, padding: 14, marginVertical: 12 },
+  analysisHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  analysisTitle:  { fontFamily: FONTS.bold, fontSize: 14, flex: 1 },
+  premiumPill:    { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  premiumPillText:{ fontFamily: FONTS.bold, fontSize: 10, letterSpacing: 0.6 },
 
   streakChip:  { flexDirection: 'row', alignItems: 'center', gap: 8 },
   streakBadge: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },

@@ -1,30 +1,37 @@
 // src/components/MealAnalysisPanel.js
 //
-// Painel de análise nutricional por IA, usado na tela de publicação
+// Painel de análise nutricional por IA (recurso Premium, em roxo), usado na tela de publicação
 // (AddCaptionScreen). Fluxo:
 //   1. A pessoa toca em "Analisar com IA" → a foto vai para a função analyze-meal.
-//   2. Aparecem os alimentos identificados, com calorias e macros por item e no total.
-//   3. Cada item pode ser EDITADO (nome e/ou quantidade, em qualquer idioma) ou REMOVIDO.
-//   4. Itens editados são recalculados SÓ POR TEXTO (função reanalyze-item): não reenvia
-//      a foto e não refaz os itens que já estavam certos — gasta menos tokens.
-//   5. O painel avisa o componente pai (onChange) com os itens, o total e se há itens
-//      editados ainda não recalculados; o pai usa isso na hora de publicar.
+//      Enquanto a IA trabalha, aparece a tela de carregamento com mensagens que se alternam.
+//   2. Aparecem os alimentos identificados, com calorias e macros por item e no total. Os
+//      grupos alimentares e as dietas sugeridos pela IA são enviados ao pai (onTags), que
+//      pré-seleciona "O que tem no seu prato?" e "Esta refeição atende a...".
+//   3. Cada item pode ser EDITADO (nome e/ou quantidade, em qualquer idioma) ou REMOVIDO, e é
+//      possível ADICIONAR um alimento que a IA esqueceu.
+//   4. Itens editados/adicionados são recalculados SÓ POR TEXTO (função reanalyze-item): não
+//      reenvia a foto nem refaz os itens que já estavam certos — gasta menos tokens.
+//   5. O painel avisa o pai (onChange) com os itens, o total e se há itens pendentes de
+//      recálculo; o pai usa isso na hora de publicar.
 //
-// Itens que a IA não conseguiu identificar (recognized = false) aparecem com o motivo,
-// ficam FORA da soma e podem ser corrigidos pelo mesmo caminho de edição.
+// Se a IA falhar, aparece a tela de erro (cenoura triste) com botão para voltar à tela principal.
+// Itens que a IA não conseguiu identificar (recognized = false) aparecem com o motivo, ficam
+// FORA da soma e podem ser corrigidos pelo mesmo caminho de edição.
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity,
-  ActivityIndicator, StyleSheet, Alert,
+  View, Text, TextInput, TouchableOpacity, StyleSheet, Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
+import { usePremiumColors } from '../theme/premium';
 import { uriToBase64 } from '../utils/uploads';
 import { analyzeMeal, reanalyzeItems } from '../utils/aiApi';
 import {
-  itemsFromAnalysis, buildItemText, sumNutrition, hasPendingItems,
+  itemsFromAnalysis, buildItemText, sumNutrition, hasPendingItems, newEmptyItem, extractTags,
 } from '../utils/mealAnalysis';
+import AILoading from './AILoading';
+import AIErrorView from './AIErrorView';
 import { FONTS, SPACING, RADIUS } from '../theme';
 
 const AMBER = '#E08E00'; // cor de "atenção" (não existe no tema)
@@ -32,15 +39,17 @@ const AMBER = '#E08E00'; // cor de "atenção" (não existe no tema)
 // Arredonda para 1 casa decimal (a IA às vezes devolve 12.3456) — só para exibir.
 const fmt = (v) => Math.round((Number(v) || 0) * 10) / 10;
 
-export default function MealAnalysisPanel({ photoUri, disabled = false, onChange }) {
+export default function MealAnalysisPanel({ photoUri, disabled = false, onChange, onTags }) {
   const { colors } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const P = usePremiumColors();
+  const styles = useMemo(() => makeStyles(colors, P), [colors, P]);
 
-  // 'idle' (ainda não analisou) | 'analyzing' | 'ready' (resultado na tela)
+  // 'idle' (ainda não analisou) | 'analyzing' | 'ready' (resultado na tela) | 'error'
   const [phase, setPhase] = useState('idle');
   const [items, setItems] = useState([]);
   const [notes, setNotes] = useState('');
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(null);             // falha da análise da foto
+  const [recalcError, setRecalcError] = useState(null); // falha do recálculo
   const [recalculating, setRecalculating] = useState(false);
 
   // Guarda qual foto está em uso, para ignorar a resposta da IA caso a pessoa
@@ -54,6 +63,7 @@ export default function MealAnalysisPanel({ photoUri, disabled = false, onChange
     setItems([]);
     setNotes('');
     setError(null);
+    setRecalcError(null);
   }, [photoUri]);
 
   // Avisa o componente pai sempre que os itens mudam.
@@ -76,6 +86,7 @@ export default function MealAnalysisPanel({ photoUri, disabled = false, onChange
     const requestedUri = photoUri;
     setPhase('analyzing');
     setError(null);
+    setRecalcError(null);
     try {
       const base64 = await uriToBase64(requestedUri);
       const result = await analyzeMeal(base64, 'image/jpeg');
@@ -83,21 +94,24 @@ export default function MealAnalysisPanel({ photoUri, disabled = false, onChange
 
       const list = itemsFromAnalysis(result);
       if (list.length === 0) {
-        setError('Não identificamos alimentos nesta foto. Tente uma foto com o prato bem visível.');
-        setPhase('idle');
+        // A IA respondeu, mas não achou comida: mostramos a mesma tela de erro, com explicação.
+        setError(new Error('Não identificamos alimentos nesta foto. Tente uma foto com o prato bem visível e bem iluminado.'));
+        setPhase('error');
         return;
       }
       setItems(list);
       setNotes(result?.notes ?? '');
       setPhase('ready');
+      // Pré-seleciona "O que tem no seu prato?" e "Esta refeição atende a..." no pai
+      onTags?.(extractTags(result));
     } catch (e) {
       if (photoRef.current !== requestedUri) return;
-      setError(e.message || 'Não foi possível analisar a foto.');
-      setPhase('idle');
+      setError(e);
+      setPhase('error');
     }
-  }, [photoUri, busy, disabled]);
+  }, [photoUri, busy, disabled, onTags]);
 
-  // ── 2) Editar / remover itens ─────────────────────────────────────────────
+  // ── 2) Editar / remover / adicionar itens ─────────────────────────────────
   const patchItem = useCallback((key, patch) => {
     setItems((prev) => prev.map((it) => (it.key === key ? { ...it, ...patch } : it)));
   }, []);
@@ -115,14 +129,27 @@ export default function MealAnalysisPanel({ photoUri, disabled = false, onChange
     }));
   }, []);
 
+  // "Concluir edição": fecha os campos. Um item NOVO deixado em branco é descartado.
+  const finishEdit = useCallback((item) => {
+    if (item.isNew && !item.draftName.trim()) {
+      setItems((prev) => prev.filter((i) => i.key !== item.key));
+    } else {
+      patchItem(item.key, { editing: false });
+    }
+  }, [patchItem]);
+
   const removeItem = useCallback((item) => {
-    Alert.alert('Remover item', `Remover "${item.name || 'este item'}" da análise?`, [
+    Alert.alert('Remover item', `Remover "${item.name || item.draftName || 'este item'}" da análise?`, [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Remover', style: 'destructive', onPress: () => setItems((prev) => prev.filter((i) => i.key !== item.key)) },
     ]);
   }, []);
 
-  // ── 3) Recalcular só os itens editados (texto, sem imagem) ────────────────
+  const addItem = useCallback(() => {
+    setItems((prev) => [...prev, newEmptyItem()]);
+  }, []);
+
+  // ── 3) Recalcular só os itens editados/adicionados (texto, sem imagem) ────
   const handleRecalculate = useCallback(async () => {
     const dirtyItems = items.filter((i) => i.dirty);
     if (dirtyItems.length === 0 || recalculating) return;
@@ -133,6 +160,7 @@ export default function MealAnalysisPanel({ photoUri, disabled = false, onChange
     }
 
     setRecalculating(true);
+    setRecalcError(null);
     try {
       const texts = dirtyItems.map((i) => buildItemText(i.draftName, i.draftQuantity));
       const result = await reanalyzeItems(texts);
@@ -160,17 +188,26 @@ export default function MealAnalysisPanel({ photoUri, disabled = false, onChange
           draftQuantity: quantity,
           dirty: false,
           editing: false,
+          isNew: false,
         };
       }));
     } catch (e) {
-      Alert.alert('Não foi possível recalcular', e.message || 'Tente novamente.');
+      setRecalcError(e);
     } finally {
       setRecalculating(false);
     }
   }, [items, recalculating]);
 
-  // ── Tela ──────────────────────────────────────────────────────────────────
-  if (phase === 'idle' || phase === 'analyzing') {
+  // ── Tela: antes do resultado ──────────────────────────────────────────────
+  if (phase === 'analyzing') {
+    return <AILoading variant="meal" />;
+  }
+
+  if (phase === 'error') {
+    return <AIErrorView error={error} onRetry={handleAnalyze} />;
+  }
+
+  if (phase === 'idle') {
     return (
       <View>
         <Text style={styles.help}>
@@ -178,32 +215,22 @@ export default function MealAnalysisPanel({ photoUri, disabled = false, onChange
           É uma estimativa: você pode corrigir qualquer item. Só você vê esta análise.
         </Text>
 
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
         <TouchableOpacity
-          style={[styles.primaryBtn, (!photoUri || busy || disabled) && styles.btnDisabled]}
+          style={[styles.primaryBtn, (!photoUri || disabled) && styles.btnDisabled]}
           onPress={handleAnalyze}
-          disabled={!photoUri || busy || disabled}
+          disabled={!photoUri || disabled}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel="Analisar a refeição com IA"
         >
-          {phase === 'analyzing' ? (
-            <>
-              <ActivityIndicator size="small" color="#FFF" />
-              <Text style={styles.primaryBtnText}>Analisando sua refeição…</Text>
-            </>
-          ) : (
-            <>
-              <Ionicons name="sparkles" size={16} color="#FFF" />
-              <Text style={styles.primaryBtnText}>Analisar com IA</Text>
-            </>
-          )}
+          <Ionicons name="sparkles" size={16} color={P.onMain} />
+          <Text style={styles.primaryBtnText}>Analisar com IA</Text>
         </TouchableOpacity>
       </View>
     );
   }
 
+  // ── Tela: resultado ───────────────────────────────────────────────────────
   return (
     <View>
       {/* Total da refeição */}
@@ -227,7 +254,9 @@ export default function MealAnalysisPanel({ photoUri, disabled = false, onChange
         <View key={it.key} style={[styles.itemCard, !it.recognized && styles.itemCardError]}>
           {it.editing ? (
             <View>
-              <Text style={styles.fieldLabel}>Alimento (pode escrever em qualquer idioma)</Text>
+              <Text style={styles.fieldLabel}>
+                {it.isNew ? 'Novo alimento (pode escrever em qualquer idioma)' : 'Alimento (pode escrever em qualquer idioma)'}
+              </Text>
               <TextInput
                 style={styles.input}
                 value={it.draftName}
@@ -247,12 +276,8 @@ export default function MealAnalysisPanel({ photoUri, disabled = false, onChange
                 editable={!busy}
                 maxLength={40}
               />
-              <TouchableOpacity
-                style={styles.linkBtn}
-                onPress={() => patchItem(it.key, { editing: false })}
-                accessibilityRole="button"
-              >
-                <Text style={styles.linkBtnText}>Concluir edição</Text>
+              <TouchableOpacity style={styles.linkBtn} onPress={() => finishEdit(it)} accessibilityRole="button">
+                <Text style={styles.linkBtnText}>{it.isNew && !it.draftName.trim() ? 'Cancelar' : 'Concluir edição'}</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -292,7 +317,9 @@ export default function MealAnalysisPanel({ photoUri, disabled = false, onChange
               )}
 
               {it.dirty && (
-                <Text style={styles.warnText}>Editado — recalcule para atualizar os valores.</Text>
+                <Text style={styles.warnText}>
+                  {it.edited && it.nutrition == null && !it.name ? 'Novo item — recalcule para ver os valores.' : 'Editado — recalcule para atualizar os valores.'}
+                </Text>
               )}
               {!it.recognized && !it.dirty && (
                 <Text style={styles.errorText}>{it.reason} Toque no lápis para corrigir.</Text>
@@ -307,32 +334,36 @@ export default function MealAnalysisPanel({ photoUri, disabled = false, onChange
         </View>
       ))}
 
-      {/* Botão de recalcular — só quando há itens editados */}
-      {dirtyCount > 0 && (
-        <TouchableOpacity
-          style={[styles.primaryBtn, recalculating && styles.btnDisabled]}
-          onPress={handleRecalculate}
-          disabled={recalculating}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-        >
-          {recalculating ? (
-            <ActivityIndicator size="small" color="#FFF" />
-          ) : (
-            <Ionicons name="refresh" size={16} color="#FFF" />
-          )}
+      {/* Adicionar um alimento que a IA esqueceu */}
+      <TouchableOpacity style={styles.addBtn} onPress={addItem} disabled={busy} activeOpacity={0.8} accessibilityRole="button">
+        <Ionicons name="add-circle-outline" size={18} color={P.main} />
+        <Text style={styles.addBtnText}>Adicionar alimento que faltou</Text>
+      </TouchableOpacity>
+
+      {/* Recálculo: carregando, erro ou botão */}
+      {recalculating ? (
+        <AILoading variant="recalc" style={{ marginTop: SPACING.sm }} />
+      ) : recalcError ? (
+        <View style={{ marginTop: SPACING.sm }}>
+          <AIErrorView error={recalcError} onRetry={handleRecalculate} />
+          <TouchableOpacity style={styles.linkBtn} onPress={() => setRecalcError(null)}>
+            <Text style={styles.linkBtnText}>Fechar aviso</Text>
+          </TouchableOpacity>
+        </View>
+      ) : dirtyCount > 0 ? (
+        <TouchableOpacity style={styles.primaryBtn} onPress={handleRecalculate} activeOpacity={0.85} accessibilityRole="button">
+          <Ionicons name="refresh" size={16} color={P.onMain} />
           <Text style={styles.primaryBtnText}>
-            {recalculating
-              ? 'Recalculando…'
-              : `Recalcular ${dirtyCount} ${dirtyCount === 1 ? 'item editado' : 'itens editados'}`}
+            {`Recalcular ${dirtyCount} ${dirtyCount === 1 ? 'item' : 'itens'}`}
           </Text>
         </TouchableOpacity>
-      )}
+      ) : null}
 
       {notes ? <Text style={styles.notes}>Observação da IA: {notes}</Text> : null}
 
       <Text style={styles.footnote}>
-        Valores estimados por IA — podem variar. Só você vê esta análise.
+        Valores estimados por IA — podem variar. Só você vê esta análise. Os campos “O que tem no seu prato?”
+        e “Esta refeição atende a…” foram preenchidos a partir da análise; você pode mudar o que quiser.
       </Text>
 
       <TouchableOpacity style={styles.linkBtn} onPress={handleAnalyze} disabled={busy || disabled}>
@@ -351,37 +382,40 @@ function MacroChip({ label, value, styles }) {
   );
 }
 
-const makeStyles = (colors) => StyleSheet.create({
+const makeStyles = (colors, P) => StyleSheet.create({
   help:        { fontFamily: FONTS.regular, fontSize: 13, color: colors.textSubtitle, lineHeight: 19, marginBottom: SPACING.sm },
   errorText:   { fontFamily: FONTS.medium, fontSize: 12.5, color: colors.danger, marginTop: 6, lineHeight: 18 },
   warnText:    { fontFamily: FONTS.medium, fontSize: 12.5, color: AMBER, marginTop: 6, lineHeight: 18 },
 
-  primaryBtn:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.primary, paddingVertical: 13, borderRadius: RADIUS.md, marginTop: SPACING.sm },
-  primaryBtnText: { fontFamily: FONTS.bold, fontSize: 14, color: '#FFF' },
+  primaryBtn:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: P.main, paddingVertical: 13, borderRadius: RADIUS.md, marginTop: SPACING.sm, shadowColor: P.main, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 10, elevation: 4 },
+  primaryBtnText: { fontFamily: FONTS.bold, fontSize: 14, color: P.onMain },
   btnDisabled: { opacity: 0.5 },
 
   linkBtn:     { alignSelf: 'center', paddingVertical: 8, marginTop: 4 },
-  linkBtnText: { fontFamily: FONTS.medium, fontSize: 13, color: colors.primary, textDecorationLine: 'underline' },
+  linkBtnText: { fontFamily: FONTS.medium, fontSize: 13, color: P.main, textDecorationLine: 'underline' },
 
-  totalCard:   { backgroundColor: colors.lightGray, borderRadius: RADIUS.md, padding: SPACING.md, marginBottom: SPACING.sm },
-  totalLabel:  { fontFamily: FONTS.medium, fontSize: 12, color: colors.textSubtitle },
+  addBtn:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, marginTop: 10, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: P.glow, borderStyle: 'dashed' },
+  addBtnText:  { fontFamily: FONTS.bold, fontSize: 13, color: P.main },
+
+  totalCard:   { backgroundColor: P.soft, borderWidth: 1, borderColor: P.border, borderRadius: RADIUS.md, padding: SPACING.md, marginBottom: SPACING.sm },
+  totalLabel:  { fontFamily: FONTS.medium, fontSize: 12, color: P.mid },
   totalKcal:   { fontFamily: FONTS.bold, fontSize: 26, color: colors.textStrong, marginTop: 2 },
   macroRow:    { flexDirection: 'row', gap: 8, marginTop: SPACING.sm },
-  macroChip:   { flex: 1, backgroundColor: colors.background, borderRadius: RADIUS.sm, paddingVertical: 8, alignItems: 'center' },
-  macroValue:  { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong },
+  macroChip:   { flex: 1, backgroundColor: colors.background, borderRadius: RADIUS.sm, paddingVertical: 8, alignItems: 'center', borderWidth: 1, borderColor: P.border },
+  macroValue:  { fontFamily: FONTS.bold, fontSize: 14, color: P.main },
   macroLabel:  { fontFamily: FONTS.regular, fontSize: 11, color: colors.textSubtitle, marginTop: 1 },
   pendingNote: { fontFamily: FONTS.regular, fontSize: 12, color: AMBER, marginTop: SPACING.xs, lineHeight: 17 },
 
-  itemCard:    { borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.md, padding: SPACING.sm, marginTop: 8, backgroundColor: colors.surface },
+  itemCard:    { borderWidth: 1, borderColor: P.border, borderRadius: RADIUS.md, padding: SPACING.sm, marginTop: 8, backgroundColor: colors.surface },
   itemCardError: { borderColor: colors.danger },
   itemTop:     { flexDirection: 'row', alignItems: 'center', gap: 12 },
   itemName:    { fontFamily: FONTS.bold, fontSize: 14, color: colors.textStrong },
   itemQty:     { fontFamily: FONTS.regular, fontSize: 12.5, color: colors.textSubtitle, marginTop: 1 },
-  itemKcal:    { fontFamily: FONTS.bold, fontSize: 13, color: colors.primary },
+  itemKcal:    { fontFamily: FONTS.bold, fontSize: 13, color: P.main },
   itemMacros:  { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: 6 },
 
   fieldLabel:  { fontFamily: FONTS.medium, fontSize: 12, color: colors.textSubtitle, marginTop: 8, marginBottom: 4 },
-  input:       { fontFamily: FONTS.regular, fontSize: 14, color: colors.textStrong, borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.sm, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: colors.background },
+  input:       { fontFamily: FONTS.regular, fontSize: 14, color: colors.textStrong, borderWidth: 1, borderColor: P.border, borderRadius: RADIUS.sm, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: colors.background },
 
   notes:       { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, fontStyle: 'italic', marginTop: SPACING.sm, lineHeight: 17 },
   footnote:    { fontFamily: FONTS.regular, fontSize: 12, color: colors.textSubtitle, marginTop: SPACING.sm, lineHeight: 17 },
